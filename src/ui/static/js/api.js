@@ -161,6 +161,30 @@ export class AuditGuardAPI {
     });
   }
 
+  /**
+   * Fetch the printable report HTML with the Bearer token. A plain navigation (window.open on the API URL)
+   * cannot send the Authorization header, so the export route would answer 401.
+   */
+  async getReportHtml(threadId) {
+    const res = await fetch(`/api/v1/investigations/${encodeURIComponent(threadId)}/export`, {
+      headers: this._authHeaders(),
+    });
+    const text = await res.text();
+    if (!res.ok) {
+      if (res.status === 401) this.clearToken();
+      let data = {};
+      try {
+        data = text ? JSON.parse(text) : {};
+      } catch {
+        data = {};
+      }
+      const err = new Error(AuditGuardAPI._detailMessage(data, res.status));
+      err.status = res.status;
+      throw err;
+    }
+    return text;
+  }
+
   forgetCustomer(customerId) {
     return this._json(`/api/v1/memory/${encodeURIComponent(customerId)}`, {
       method: "DELETE",

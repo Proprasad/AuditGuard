@@ -128,3 +128,22 @@ def test_case_switch_resets_workspace_and_guards_stale_streams():
     assert "graphView.clear(" in app_js
     assert "clear(message =" in graph_js
     assert "if (ctrl.signal.aborted)" in api_js
+
+
+def test_report_export_sends_bearer_token():
+    """The export route needs `Authorization: Bearer`; a bare navigation to it cannot send that header (401)."""
+    app_js = (STATIC_DIR / "js" / "app.js").read_text(encoding="utf-8")
+    api_js = (STATIC_DIR / "js" / "api.js").read_text(encoding="utf-8")
+
+    assert not re.search(r"window\.open\([^)]*/export", app_js), "export must not navigate to the API URL directly"
+    assert "api.getReportHtml(" in app_js
+    method = api_js[api_js.index("async getReportHtml(") :]
+    method = method[: method.index("\n  }\n")]
+    assert "/export" in method and "this._authHeaders()" in method
+
+
+def test_export_route_rejects_missing_token(client):
+    # What the old `window.open(...)` export produced; tests/test_api.py covers the authenticated 200.
+    resp = client.get("/api/v1/investigations/any-thread/export")
+    assert resp.status_code == 401
+    assert resp.json()["detail"] == "UNAUTHORIZED: Bearer token required"

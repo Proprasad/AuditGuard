@@ -7,7 +7,7 @@
  * - Renders glowing FinTech circular node badges (Green Source, Blue Intermediary, Amber Destination,
  *   Red High-Risk KYC Halo, Grey Unknown) + directed edges with formatted INR labels + dashed detected paths
  */
-import { formatINR } from "./api.js?v=1.2.1";
+import { formatINR } from "./api.js?v=1.2.2";
 
 const SVG_NS = "http://www.w3.org/2000/svg";
 

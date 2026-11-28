@@ -3,9 +3,9 @@
  * Coordinates all 9 Sidebar Views, 5 Center Workspace Tabs, Live SSE Trace Streaming,
  * Interactive Transaction Graph, Decimal Charts, Evidence Inspector, and SHA-256 Human Gate.
  */
-import { AuditGuardAPI, formatINR } from "./api.js?v=1.2.1";
-import { TransactionGraphView } from "./graph-view.js?v=1.2.1";
-import { renderDonutChart, renderTimelineChart } from "./charts.js?v=1.2.1";
+import { AuditGuardAPI, formatINR } from "./api.js?v=1.2.2";
+import { TransactionGraphView } from "./graph-view.js?v=1.2.2";
+import { renderDonutChart, renderTimelineChart } from "./charts.js?v=1.2.2";
 
 const api = new AuditGuardAPI();
 
@@ -90,6 +90,27 @@ function ensureLogin() {
 
 function renderCurrentUser() {
   document.getElementById("currentUserLabel").textContent = api.currentUser() || "Not signed in";
+}
+
+async function exportReport() {
+  if (!state.threadId) return;
+  // Open the tab synchronously inside the click so popup blockers allow it, then fill it once the
+  // authenticated fetch returns.
+  const win = window.open("", "_blank");
+  try {
+    const html = await api.getReportHtml(state.threadId);
+    const url = URL.createObjectURL(new Blob([html], { type: "text/html" }));
+    if (win) win.location.href = url;
+    else window.open(url, "_blank");
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+  } catch (err) {
+    if (win) win.close();
+    if (err.status === 401) {
+      ensureLogin();
+      return;
+    }
+    openModal("Export failed", `<p>${esc(err.message)}</p>`);
+  }
 }
 
 async function logoutAndReload() {
@@ -221,10 +242,7 @@ function bindUIEvents() {
   document.getElementById("btnRunInvestigation").addEventListener("click", () => runLiveInvestigation());
   document.getElementById("btnLogout").addEventListener("click", () => logoutAndReload());
 
-  document.getElementById("btnExportReport").addEventListener("click", () => {
-    if (!state.threadId) return;
-    window.open(`/api/v1/investigations/${encodeURIComponent(state.threadId)}/export`, "_blank");
-  });
+  document.getElementById("btnExportReport").addEventListener("click", () => exportReport());
 
   document.getElementById("btnBackToQueue").addEventListener("click", () => switchSidebarView("alerts"));
 
