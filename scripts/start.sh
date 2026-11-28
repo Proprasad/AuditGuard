@@ -50,7 +50,12 @@ start_local() {
   local host="${HOST:-127.0.0.1}" port="${PORT:-8000}" pid_dir="runs/local"
   local pid_file="$pid_dir/api.pid" log_file="$pid_dir/api.log"
   local py=".venv/bin/python"
-  [[ -x "$py" ]] || py="$(command -v python3)"
+  [[ -x "$py" ]] || py="$(command -v python3 || true)"
+  if [[ -z "$py" ]] || ! "$py" -c 'import uvicorn, fastapi' 2>/dev/null; then
+    echo "No Python with AuditGuard's dependencies found (tried .venv/bin/python, then python3: ${py:-none})." >&2
+    echo "Create the venv first:  python3.11 -m venv .venv && .venv/bin/python -m pip install -e \".[ui,dev]\"" >&2
+    exit 1
+  fi
   mkdir -p "$pid_dir"
   if [[ -f "$pid_file" ]] && kill -0 "$(cat "$pid_file")" 2>/dev/null; then
     echo "AuditGuard (local) already running: PID $(cat "$pid_file"), http://$host:$port/"
@@ -76,9 +81,11 @@ start_local() {
 COMPOSE_HOST_PORTS=(8000 8001 8010 8011 8012 8013 3100 9090 3001)
 
 # Host ports already published by this project's own containers (a re-run or a half-started stack).
+# No containers yet is the normal first-run case: grep then exits 1, which pipefail + set -e would turn into a
+# silent exit, so it must not fail the pipeline.
 own_ports() {
   docker ps --filter "label=com.docker.compose.project=auditguard-v3" --format '{{.Ports}}' \
-    | grep -oE '127\.0\.0\.1:[0-9]+' | cut -d: -f2 | sort -u
+    | { grep -oE '127\.0\.0\.1:[0-9]+' || true; } | cut -d: -f2 | sort -u
 }
 
 foreign_busy() {  # port, own-ports list
