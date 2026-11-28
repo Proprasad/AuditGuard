@@ -21,7 +21,7 @@ import pytest
 
 from src.agent.c1_single import run_investigation
 from src.guardrails.hooks import decode_llm_tool_content
-from src.guardrails.verifier import load_corpus_category_map, verify_inr_math, verify_worksheet
+from src.core.verifier import load_corpus_category_map, verify_inr_math, verify_worksheet
 from src.models import Alert, DispositionDecision, RiskLevel
 from tests.fakes import FakeLLM, make_text_turn, make_tool_turn
 

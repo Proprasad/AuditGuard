@@ -322,7 +322,7 @@ class InvestigateResponse(StrictModel):
 class PrepareDecisionRequest(StrictModel):
     """Request an analyst/reviewer-signed single-use approval token (15-minute TTL)."""
 
-    thread_id: Optional[str] = None
+    thread_id: Optional[str] = None  # ignored: the thread comes from the URL (accepted for client compatibility)
     approved_hash: Optional[str] = None
 
 

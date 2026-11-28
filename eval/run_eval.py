@@ -36,7 +36,7 @@ from eval.shortcuts import evaluate_shortcuts
 from eval.stats import compute_paired_mode_table
 from src.agent.llm_client import is_live_llm_active
 from src.core.canonical import loads_json
-from src.guardrails.verifier import verify_worksheet
+from src.core.verifier import verify_worksheet
 from src.llm.client import LLMClient, LLMClientProtocol
 from src.mcp_servers import bank_records
 from src.memory.store import memory_store
@@ -369,6 +369,19 @@ def _resolve_eval_llm(
     return "live", LLMClient(mode="live", run_id=run_id, timeout_s=90.0)
 
 
+_OFFLINE_FALLBACK = {
+    "c1_single": "offline (rule_engine fallback, no LLM)",
+    "c2_multi": "offline (deterministic C2 specialists, no LLM)",
+}
+
+
+def execution_label(mode: str, llm_mode: str) -> str:
+    """What actually ran (audit S8): without an LLM, C1 is the rule_engine graph and C2 its deterministic twin."""
+    if mode in DETERMINISTIC_MODES:
+        return "deterministic"
+    return _OFFLINE_FALLBACK.get(mode, llm_mode) if llm_mode == "offline" else llm_mode
+
+
 async def _execute_matrix_spec(
     *,
     label: str,
@@ -387,7 +400,7 @@ async def _execute_matrix_spec(
     mode_name = str(spec_kwargs["mode"])
     is_det = mode_name in DETERMINISTIC_MODES
     n_reps = 1 if is_det else max(1, eff_repeats)
-    exec_label = "deterministic" if is_det else llm_mode_str
+    exec_label = execution_label(mode_name, llm_mode_str)
     sem = asyncio.Semaphore(max(1, concurrency))
     repeat_runs: list[list[dict[str, Any]]] = []
 

@@ -141,7 +141,8 @@ class LongTermMemoryStore:
     def save_entity_profile(self, customer_id: str, profile: dict[str, Any]) -> None:
         now = utc_now_iso()
         rec = {**profile, "customer_id": customer_id, "updated_at": now}
-        self._entity_profiles[customer_id] = rec
+        if not self._persist:  # durable stores read from the DB; an in-memory copy would only grow (AG-36)
+            self._entity_profiles[customer_id] = rec
         if self._persist:
             with self._db() as conn:
                 conn.execute(
@@ -165,7 +166,8 @@ class LongTermMemoryStore:
             return False
         now = utc_now_iso()
         rec = {**episode, "archived_at": now}
-        self._case_episodes.setdefault(customer_id, []).append(rec)
+        if not self._persist:
+            self._case_episodes.setdefault(customer_id, []).append(rec)
         if self._persist:
             with self._db() as conn:
                 conn.execute(
@@ -203,7 +205,8 @@ class LongTermMemoryStore:
     def add_lesson(self, lesson: ReflexionLesson) -> bool:
         if self.is_playbook_frozen():
             return False
-        self._reflexion_playbook[lesson.lesson_id] = lesson
+        if not self._persist:
+            self._reflexion_playbook[lesson.lesson_id] = lesson
         if self._persist:
             with self._db() as conn:
                 conn.execute(
@@ -278,7 +281,8 @@ class LongTermMemoryStore:
         count = 0
         for item in raw.get("lessons", []):
             lesson = ReflexionLesson(**item)
-            self._reflexion_playbook[lesson.lesson_id] = lesson
+            if not self._persist:
+                self._reflexion_playbook[lesson.lesson_id] = lesson
             if self._persist:
                 with self._db() as conn:
                     conn.execute(

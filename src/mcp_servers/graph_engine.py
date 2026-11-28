@@ -6,10 +6,10 @@ Tools: find_candidate_fund_flows, compute_flow_conservation, compare_graph_runs
 from __future__ import annotations
 
 import os
-from typing import Any, Optional
+from typing import Any, Literal, Optional
 
 from fastmcp import FastMCP
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import AliasChoices, BaseModel, ConfigDict, Field
 
 from src.mcp_servers.annotations import READ_ONLY_TOOL
 from src.config import get_policy
@@ -31,12 +31,20 @@ class _Strict(BaseModel):
 
 
 class TransactionEdge(_Strict):
+    """One transfer. Accepts bank-records rows as-is (`sender_account`/`receiver_account`, `currency`, `channel`)
+    as well as the compact `sender`/`receiver` shape, so callers need no adapter (audit AG-34). Unknown fields are
+    still rejected."""
+
+    model_config = ConfigDict(extra="forbid", populate_by_name=True)
+
     tx_id: str
-    sender: str
-    receiver: str
+    sender: str = Field(validation_alias=AliasChoices("sender", "sender_account"))
+    receiver: str = Field(validation_alias=AliasChoices("receiver", "receiver_account"))
     amount_inr: Money
     timestamp: str
     memo: Optional[str] = None
+    currency: Optional[Literal["INR"]] = None
+    channel: Optional[str] = None
 
 
 class FindCandidateFlowsInput(_Strict):

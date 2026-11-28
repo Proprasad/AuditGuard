@@ -32,7 +32,8 @@ AuditGuard never autonomously files STRs or freezes accounts; every committed ca
    - `c0_fixed`: Deterministic 14-day / 4-hop fixed baseline (`0` LLM calls, `0` replans).
    - `rule_engine`: Deterministic bounded-replan baseline with corroboration (`allow_llm=False`).
    - `c1_single`: Single-agent LLM ReAct tool-calling loop (`src/agent/loop.py`, 6-slot versioned prompt `config/prompts/c1_investigator.yaml`).
-   - `c2_multi`: Supervisor LLM + 4 RBAC-scoped specialist LLMs (`flow_tracer`, `benign_investigator`, `regulatory_analyst`, `reporter_critic`) in `src/agent/c2_loop.py` with parallel fan-out (`asyncio.gather`) and shared `BudgetLedger`.
+   - `c2_multi`: Supervisor LLM + 4 RBAC-scoped specialist LLMs (`flow_tracer`, `benign_investigator`, `regulatory_analyst`, `reporter_critic`) as durable LangGraph stages (`src/agent/c2_stages.py`, building blocks in `src/agent/c2_loop.py`) with parallel fan-out (`asyncio.gather`), a shared `BudgetLedger`, and replans bounded by `budgets.max_replans`.
+   - **Without an LLM**, `c1_single` runs the `rule_engine` graph and `c2_multi` a deterministic specialist graph; worksheets and eval summaries label this explicitly (`offline fallback`).
 3. **Guarded MCP Tool Layer:** All tool invocations route through `GuardedToolbox` (`src/agent/tooling.py`) and `src/guardrails/hooks.py`, enforcing RBAC allow-lists, policy bounds (`config/models.yaml`), call/cost budgets, prompt-injection sanitization, `<untrusted_data>` wrapping, and PII masking.
 4. **Deterministic Verifier & Human Gate:** `verify_worksheet` (`src/core/verifier.py`) validates INR arithmetic against `calc_log`/evidence, citation existence against the corpus, evidence IDs, and prohibited guilt language (fail-closed). The graph pauses at `human_gate` (`interrupt()`) until `POST /api/v1/investigations/{thread_id}/decision/prepare` + `POST /api/v1/investigations/{thread_id}/decision` supply a valid `approved_hash` and single-use HMAC `approval_token` to run `commit_disposition`.
 
@@ -58,13 +59,14 @@ AuditGuard never autonomously files STRs or freezes accounts; every committed ca
 - `src/models.py`: Strict Pydantic v2 domain models (`StrictModel`, `Alert`, `FundFlowPath`, `DispositionWorksheet`, `InvestigationState`, API request/response schemas).
 - `src/agent/`:
   - `graph.py`: Compiled LangGraph `StateGraph` definitions, `AsyncSqliteSaver`/`AsyncPostgresSaver`, `human_gate`, `commit_disposition`, `run_graph`, `resume_gate`, `resume_and_commit_gate`.
-  - `loop.py` & `c2_loop.py`: Real LLM tool-calling loops for `c1_single` and `c2_multi`.
+  - `loop.py`, `loop_context.py`, `c2_loop.py`, `c2_stages.py`: Real LLM tool-calling loops for `c1_single` and `c2_multi` (alert message + scoped subject history, observation-gated lessons, untrusted tool envelopes, live context trimming).
+  - `hypothesis_eval.py` & `critique.py`: competing-hypothesis evaluation and the independent critic.
   - `c1_single.py`, `c2_multi.py`, `c0_fixed.py`, `rule_engine.py`: Top-level entry functions per agent mode.
   - `planning.py`, `nodes.py`, `gathering.py`, `reasoning.py`, `drafting.py`, `specialists.py`, `telemetry.py`: Shared `RunContext`, `resolve_model_for_role`, deterministic graph nodes, and telemetry helpers.
   - `tools.py`, `tool_schemas.py`, `tooling.py`, `prompts.py`, `llm_client.py`: OpenAI tool schemas, pure `Decimal` `calc` tool, `GuardedToolbox`, prompt rendering, and runtime `system_flags` LLM configuration.
 - `src/llm/`: `client.py` (async OpenRouter client), `replay.py` (cassette store & SHA-256 envelope hashing), `cost.py`, `schemas.py`.
 - `src/core/`: Pure deterministic safety & math core — `canonical.py` (Decimal types & SHA-256 hashing), `policy.py` (`PolicyConfig`, `BudgetLedger`), `graph_math.py` (`nx.MultiDiGraph` & aggregate-root flow conservation), `corroboration.py`, `adapters.py`, `scoring.py`, `verifier.py`, `verifier_patterns.py`.
-- `src/guardrails/`: `hooks.py` (RBAC tool allow-lists & pre/post MCP hooks), `guardrails.py` (prompt-injection & PII defenses), `verifier.py`.
+- `src/guardrails/`: `hooks.py` (RBAC tool allow-lists, pre/post MCP hooks, LLM-boundary `<untrusted_data>` envelope), `guardrails.py` (prompt-injection, tipping-off & PII defenses). The verifier lives in `src/core/verifier.py`.
 - `src/mcp_servers/`: 4 FastMCP servers (`bank_records.py`, `graph_engine.py`, `compliance_kb.py`, `case_actions.py`), `client.py` (inprocess/HTTP dispatcher), `http_auth.py`.
 - `src/api/`: Thin HTTP layer — `main.py` (FastAPI app, lifespan, middleware, static mount), `auth.py` (JWT & revocation), `users.py`, `ratelimit.py`, `metrics.py`, `deps.py`, `routes/{ui,data,investigations}.py`, `services/{runner,approval,threads,erasure}.py`.
 - `src/db/`: `database.py` (SQLite/PostgreSQL schema, checkpoints, events, audit logs), `case_repo.py`, `read_repo.py`, `seeder.py`, `postgres_backend.py`.
@@ -135,7 +137,7 @@ python -m src.cli investigate ALT-2026-0412 --mode c1_single --llm replay --cass
 | Check | Status | Exact Repository Command |
 |---|---|---|
 | **Build / Editable Package** | Available (Python only; no JS bundler) | `python -m pip install --no-deps -e .` (or `docker compose build` if Docker is available) |
-| **Lint (Python)** | Available (`ruff`) | `python -m ruff check src/ eval/ data/generator_v2/ data/regulatory_corpus/ tests/ scripts/ --select E,F,B,S,DTZ,BLE,T20,C901` |
+| **Lint (Python)** | Available (`ruff`) | `python -m ruff check src/ eval/ data/generator_v2/ data/regulatory_corpus/ data/synthetic_generator.py tests/ scripts/ --select E,F,B,S,DTZ,BLE,T20,C901` |
 | **Type-check (Python)** | Available (`mypy --strict`) | `python -m mypy src/ --strict` |
 | **Unit & Integration Tests** | Available (`pytest`) | `python -m pytest tests/ -q` |
 | **Frontend DOM & SSE Contract Tests** | Available (`pytest`) | `python -m pytest tests/test_frontend_integrity.py -q` |

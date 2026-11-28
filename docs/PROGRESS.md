@@ -26,3 +26,11 @@ Fixed or added: AG-04/32, 05, 06, 07/08 (opt-in), 09, 10, 11, 12, 14, 18, 19/21,
 - E1 offline, E2 and retrieval are identical. Only the C2 smoke numbers moved (re-recorded C2 only, $0.07).
 
 Details are in [audit/REMEDIATION_LOG.md](audit/REMEDIATION_LOG.md).
+
+## 2026-11-28: Audit Wave 3 (tests, simplification, complexity)
+
+- Simplifications S1–S6 and S8 applied, one at a time, each verified.
+- Fixed AG-26, 31, 34, 36, 37 and 39.
+- Added the remaining §7 tests (concurrency, kill-and-resume at every C2 stage).
+- Tests: 290 → 312. All metrics, graph topologies and the smoke cassette are unchanged.
+- Human-only follow-ups are in [audit/HUMAN_TASKS.md](audit/HUMAN_TASKS.md).

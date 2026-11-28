@@ -165,13 +165,6 @@ async def prepare_human_decision(
         ) from exc
 
 
-@router.post("/decision/prepare", dependencies=api_deps)
-async def prepare_decision_root(request: PrepareDecisionRequest, principal: Principal = SENIOR) -> dict[str, Any]:
-    if not request.thread_id:
-        raise HTTPException(status_code=422, detail={"code": "MISSING_THREAD_ID", "message": "thread_id is required"})
-    return await prepare_human_decision(request.thread_id, request, principal)
-
-
 @router.post("/api/v1/investigations/{thread_id}/decision", dependencies=api_deps)
 async def submit_human_decision(
     thread_id: str,

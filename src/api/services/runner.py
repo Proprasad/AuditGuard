@@ -163,7 +163,7 @@ def _node_events(node: str, inv: dict[str, Any]) -> list[tuple[str, dict[str, An
                 },
             )
         ]
-    if node in ("draft", "reporter_critic", "agent_loop", "c2_agent_team"):
+    if node in ("draft", "reporter_critic", "agent_loop"):
         return _draft_completion_events(node, inv)
     return []
 
@@ -224,7 +224,7 @@ def _llm_loop_summary_events(node: str, inv: dict[str, Any]) -> list[tuple[str, 
 
 
 def _draft_completion_events(node: str, inv: dict[str, Any]) -> list[tuple[str, dict[str, Any]]]:
-    events = _llm_loop_summary_events(node, inv) if node in ("agent_loop", "c2_agent_team") else []
+    events = _llm_loop_summary_events(node, inv) if node == "agent_loop" else []
     events.extend(
         ("agent_updated", {"category": "agent", "agent": a, "message": f"{a['agent_name']}: {a['summary']}"})
         for a in inv.get("agent_runs", [])

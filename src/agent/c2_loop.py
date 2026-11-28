@@ -1,15 +1,13 @@
 """
-AuditGuard v3 C2 Multi-Agent Supervisor + 4 RBAC Specialist LLMs (`src/agent/c2_loop.py`).
+C2 building blocks used by the LangGraph stage nodes in `src/agent/c2_stages.py` (`src/agent/c2_loop.py`).
 
-Architecture:
-  1. Supervisor LLM (`c2_supervisor`) emits typed `SpecialistHandOff`s with per-specialist slices of
-     the shared `15` calls / `$0.15` `BudgetLedger`.
-  2. `flow_tracer` LLM runs initial graph & transaction reconstruction within its RBAC allow-list.
-  3. `benign_investigator` and `regulatory_analyst` LLMs fan out **in parallel** (`asyncio.gather`).
-  4. Supervisor LLM inspects the `SpecialistFinding`s and may request at most ONE bounded replan
-     from `flow_tracer`.
-  5. `reporter_critic` LLM drafts via `finish(...)`, runs `verify_worksheet`, and may execute ONE
-     correction round before fail-closed fallback.
+  * `_supervisor_plan`: supervisor LLM emits typed `SpecialistHandOff`s with slices of the shared `BudgetLedger`.
+  * `_run_evidence_specialist`: one RBAC-scoped specialist LLM tool loop (flow_tracer, benign_investigator,
+    regulatory_analyst; the latter two run in parallel).
+  * `_supervisor_should_replan`: supervisor replan check, bounded by `budgets.max_replans` on the supervisor-side
+    `replan_attempts` counter in `c2_stages` (audit AG-12).
+  * `_run_reporter_critic`: drafts via `finish(...)`, runs `verify_worksheet`, and may run ONE correction round
+    before the fail-closed fallback.
 """
 
 from __future__ import annotations
@@ -18,27 +16,23 @@ import asyncio
 from decimal import Decimal
 import json
 import re
-import time
 from typing import Any, Optional
 
 from pydantic import Field, ValidationError
 
 from src.agent.loop import execute_tool_turn_batch, persist_forced_finish
-from src.agent.loop_context import retrieve_frozen_lessons, tool_message
-from src.agent.planning import RunContext, emit_tool_event, resolve_model_for_role, sync_budget
+from src.agent.loop_context import tool_message
+from src.agent.planning import RunContext, emit_tool_event, resolve_model_for_role
 from src.agent.prompts import render_c2_supervisor_prompt, render_specialist_prompt
-from src.agent.telemetry import compute_network_flow_summary
 from src.agent.tooling import is_error
 from src.agent.tools import AgentToolRuntime, build_openai_tools
 from src.core.canonical import Ratio
-from src.db.database import utc_now_iso
 from src.memory.store import memory_store, trim_live_context
 from src.memory.subject_history import render_subject_history, subject_history
 from src.reflexion.retrieval import observed_feature_text, select_lessons
 from src.llm.client import LLMClientProtocol
 from src.models import (
     DispositionWorksheet,
-    InvestigationPlan,
     InvestigationState,
     SpecialistFinding,
     SpecialistHandOff,
@@ -376,184 +370,3 @@ async def _run_reporter_critic(
     return worksheet, finding
 
 
-def _merge_specialist_runtimes(
-    flow_rt: AgentToolRuntime, benign_rt: AgentToolRuntime, reg_rt: AgentToolRuntime, ctx: RunContext
-) -> AgentToolRuntime:
-    merged = AgentToolRuntime(
-        role="reporter_critic", box=ctx.box("reporter_critic"), alert=flow_rt.alert, replanning_enabled=False,
-        initial_transactions=flow_rt.transactions, initial_paths=flow_rt.fund_flow_paths,
-        initial_registry={**flow_rt.evidence_registry, **benign_rt.evidence_registry, **reg_rt.evidence_registry},
-        initial_baseline_paths=flow_rt.initial_fund_flow_paths,
-    )
-    merged.root_account, merged.network_accounts = flow_rt.root_account, list(flow_rt.network_accounts)
-    merged.kyc_profiles, merged.regulatory_clauses = list(benign_rt.kyc_profiles), list(reg_rt.regulatory_clauses)
-    merged.regulatory_snippets = list(reg_rt.regulatory_snippets)
-    merged.calc_log = [*flow_rt.calc_log, *benign_rt.calc_log]
-    merged.degraded_evidence = sorted(
-        {*flow_rt.degraded_evidence, *benign_rt.degraded_evidence, *reg_rt.degraded_evidence}
-    )
-    merged.graph_runs, merged.replan_records = list(flow_rt.graph_runs), list(flow_rt.replan_records)
-    merged.replan_count, merged.last_replan_reason = flow_rt.replan_count, flow_rt.last_replan_reason
-    merged.current_graph_params = flow_rt.current_graph_params
-    return merged
-
-
-async def _maybe_replan_flow(
-    ctx: RunContext, llm_client: LLMClientProtocol, findings: list[SpecialistFinding], flow_rt: AgentToolRuntime
-) -> None:
-    replan_req = await _supervisor_should_replan(ctx, llm_client, findings, flow_rt)
-    if replan_req is None:
-        return
-    flow_rt.replanning_enabled = True
-    replan_ho = SpecialistHandOff(
-        task_id="HO-FLOW-REPLAN", target_agent="flow_tracer",
-        allowed_tool_budget=ctx.policy.agent_limits.c2_replan_handoff_budget,
-        objective=(
-            f"Call replan_graph(time_window_days={replan_req.time_window_days}, "
-            f"max_hops={replan_req.max_hops}, amount_tolerance='{replan_req.amount_tolerance}', "
-            f"reason={replan_req.reason!r})"
-        ),
-    )
-    findings[0] = await _run_evidence_specialist(
-        handoff=replan_ho, runtime=flow_rt, ctx=ctx, llm_client=llm_client,
-        context_summary={"replan_directive": replan_req.model_dump(mode="json")},
-        replanning_enabled=True, max_turns=ctx.policy.agent_limits.c2_replan_max_turns,
-    )
-
-
-async def _gather_c2_specialists(
-    state: InvestigationState, ctx: RunContext, llm_client: LLMClientProtocol, handoffs: dict[str, SpecialistHandOff]
-) -> tuple[AgentToolRuntime, list[SpecialistFinding]]:
-    flow_rt = AgentToolRuntime(
-        role="flow_tracer", box=ctx.box("flow_tracer"), alert=state.alert,
-        replanning_enabled=False, initial_registry=state.evidence_registry,
-    )
-    f_flow = await _run_evidence_specialist(
-        handoff=handoffs["flow_tracer"], runtime=flow_rt, ctx=ctx, llm_client=llm_client,
-        context_summary={"alert_id": state.alert.alert_id, "root_account": state.alert.root_account},
-    )
-    benign_rt = AgentToolRuntime(
-        role="benign_investigator", box=ctx.box("benign_investigator"), alert=state.alert,
-        replanning_enabled=False, initial_transactions=flow_rt.transactions, initial_paths=flow_rt.fund_flow_paths,
-    )
-    reg_rt = AgentToolRuntime(
-        role="regulatory_analyst", box=ctx.box("regulatory_analyst"), alert=state.alert, replanning_enabled=False
-    )
-    shared_ctx = {
-        "alert_id": state.alert.alert_id, "root_account": flow_rt.root_account,
-        "network_accounts": flow_rt.network_accounts[:8],
-        "path_nodes": list(dict.fromkeys(n for p in flow_rt.fund_flow_paths for n in p.nodes))[:8],
-        "flow_finding": f_flow.summary,
-    }
-    f_benign, f_reg = await asyncio.gather(
-        _run_evidence_specialist(
-            handoff=handoffs["benign_investigator"], runtime=benign_rt, ctx=ctx,
-            llm_client=llm_client, context_summary=shared_ctx,
-        ),
-        _run_evidence_specialist(
-            handoff=handoffs["regulatory_analyst"], runtime=reg_rt, ctx=ctx,
-            llm_client=llm_client, context_summary=shared_ctx,
-        ),
-    )
-    findings = [f_flow, f_benign, f_reg]
-    await _maybe_replan_flow(ctx, llm_client, findings, flow_rt)
-    return _merge_specialist_runtimes(flow_rt, benign_rt, reg_rt, ctx), findings
-
-
-def _c2_state_update(
-    state: InvestigationState,
-    ctx: RunContext,
-    merged_rt: AgentToolRuntime,
-    steps: list[str],
-    lessons: list[str],
-    handoffs: dict[str, SpecialistHandOff],
-    findings: list[SpecialistFinding],
-    worksheet: DispositionWorksheet,
-    elapsed_ms: float,
-) -> dict[str, Any]:
-    now = utc_now_iso()
-    agent_runs = [
-        {
-            "agent_id": f.agent_name,
-            "agent_name": f.agent_name,
-            "task": handoffs[f.agent_name].objective if f.agent_name in handoffs else f.task_id,
-            "status": "completed",
-            "started_at": now,
-            "duration_ms": round(elapsed_ms / 4, 1),
-            "tool_calls": f.tool_calls,
-            "summary": f.summary,
-        }
-        for f in findings
-    ]
-    plan = InvestigationPlan(
-        steps=steps,
-        graph_params=merged_rt.current_graph_params,
-        focus_accounts=list(dict.fromkeys([merged_rt.root_account, *merged_rt.network_accounts[:5]])),
-        clause_ids=[c["clause_id"] for c in merged_rt.regulatory_clauses if c.get("clause_id")],
-        replan_count=merged_rt.replan_count,
-        replan_reason=merged_rt.last_replan_reason,
-    )
-    flow_summary = compute_network_flow_summary(
-        merged_rt.root_account, merged_rt.transactions, merged_rt.fund_flow_paths, merged_rt.kyc_profiles
-    )
-    return {
-        "alert": state.alert.model_copy(
-            update={"root_account": merged_rt.root_account, "network_accounts": merged_rt.network_accounts}
-        ),
-        "plan": plan,
-        "replan_count": merged_rt.replan_count,
-        "transactions": merged_rt.transactions,
-        "fund_flow_paths": merged_rt.fund_flow_paths,
-        "kyc_profiles": merged_rt.kyc_profiles,
-        "regulatory_clauses": merged_rt.regulatory_clauses,
-        "regulatory_snippets": merged_rt.regulatory_snippets,
-        "evidence_registry": merged_rt.evidence_registry,
-        "calc_log": merged_rt.calc_log,
-        "retrieved_lessons": lessons,
-        "specialist_handoffs": [h.model_dump(mode="json") for h in handoffs.values()],
-        "specialist_findings": [f.model_dump(mode="json") for f in findings],
-        "degraded_evidence": sorted({*worksheet.degraded_evidence, *merged_rt.degraded_evidence}),
-        "active_hypotheses": worksheet.hypotheses,
-        "worksheet": worksheet,
-        "flow_summary": flow_summary,
-        "reasoning_mode": "llm_tool_loop",
-        "error": (
-            "verification_failed"
-            if (ctx.deterministic_verifier and worksheet.verification_status == "failed")
-            else None
-        ),
-        "is_complete": True,
-        "current_node": "interrupt_required",
-        "current_step": state.current_step + 1,
-        "workflow_steps": [
-            {"step": 1, "name": "Alert Intake & Validation", "status": "completed"},
-            {"step": 2, "name": "Supervisor Typed Hand-Offs", "status": "completed"},
-            {"step": 3, "name": "Parallel Specialist Execution", "status": "completed"},
-            {"step": 4, "name": "Supervisor Review & Replan Check", "status": "completed"},
-            {"step": 5, "name": "Reporter Critic & Deterministic Verifier", "status": "completed"},
-            {"step": 6, "name": "Human Approval", "status": "waiting_approval"},
-            {"step": 7, "name": "Case Commit & Reporting", "status": "pending"},
-        ],
-        "agent_runs": agent_runs,
-        **sync_budget(ctx),
-    }
-
-
-async def run_c2_agent_team(
-    state: InvestigationState,
-    ctx: RunContext,
-    llm_client: LLMClientProtocol,
-) -> dict[str, Any]:
-    """Execute Supervisor + 4 RBAC Specialist LLMs with parallel fan-out and bounded replanning."""
-    t0 = time.perf_counter()
-    lessons = await retrieve_frozen_lessons(state, ctx)
-    steps, handoffs, _ = await _supervisor_plan(state, ctx, llm_client, lessons)
-    merged_rt, findings = await _gather_c2_specialists(state, ctx, llm_client, handoffs)
-    worksheet, f_critic = await _run_reporter_critic(
-        handoff=handoffs["reporter_critic"], merged_rt=merged_rt, state=state,
-        ctx=ctx, llm_client=llm_client, findings=findings,
-    )
-    findings.append(f_critic)
-    return _c2_state_update(
-        state, ctx, merged_rt, steps, lessons, handoffs, findings, worksheet, (time.perf_counter() - t0) * 1000
-    )

@@ -15,10 +15,12 @@ standardized `CompetingHypothesisAssessment`, `EvidenceClaim`, and `CriticAssess
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
 from decimal import Decimal
 import re
 from typing import Any, Literal
 
+from src.agent.critique import run_independent_critique
 from src.agent.planning import RunContext, sync_budget
 from src.core.adapters import is_registered
 from src.core.canonical import to_money
@@ -26,9 +28,6 @@ from src.core.claims import build_evidence_claims
 from src.core.corroboration import assess_registration_corroboration, detect_missing_data
 from src.core.investigation_contracts import (
     CompetingHypothesisAssessment,
-    CriticAssessment,
-    CriticChallenge,
-    EvidenceClaim,
     EvidenceQuality,
     HypothesisEvaluation,
     HypothesisOutcome,
@@ -117,6 +116,16 @@ def _root_kyc_record(root_account: str, kyc_profiles: Sequence[Mapping[str, Any]
     return kyc_profiles[0] if kyc_profiles else {}
 
 
+_Outcomes = tuple[
+    HypothesisOutcome, HypothesisOutcome, Literal["suspicious", "benign", "tie_inconclusive"], HypothesisOutcome, str
+]
+
+
+def _tie(outcome: HypothesisOutcome, note: str) -> _Outcomes:
+    """Neither hypothesis leads: both sides and the overall outcome share `outcome`."""
+    return outcome, outcome, "tie_inconclusive", outcome, note
+
+
 def _classify_outcomes(
     *,
     has_multi_hop: bool,
@@ -130,17 +139,12 @@ def _classify_outcomes(
     has_tool_errors: bool,
     can_replan_more: bool,
     has_transactions: bool,
-) -> tuple[
-    HypothesisOutcome, HypothesisOutcome, Literal["suspicious", "benign", "tie_inconclusive"], HypothesisOutcome, str
-]:
+) -> _Outcomes:
     benign_strong = (corroborated_benign or merchants_verified_low_risk or recurring_payroll_clean) and not flagged_path
     susp_strong = has_multi_hop and not corroborated_benign and not recurring_payroll_clean
 
     if has_tool_errors and not has_multi_hop and not benign_strong:
-        return (
-            "insufficient_evidence",
-            "insufficient_evidence",
-            "tie_inconclusive",
+        return _tie(
             "insufficient_evidence",
             "Tool failures degraded evidence; lack of confirming records is not proof contradicting either hypothesis.",
         )
@@ -148,10 +152,7 @@ def _classify_outcomes(
         next_out: HypothesisOutcome = (
             "additional_investigation_required" if can_replan_more else "insufficient_evidence"
         )
-        return (
-            next_out,
-            next_out,
-            "tie_inconclusive",
+        return _tie(
             next_out,
             "Key identity, counterparty, or downstream transfer records are missing; absence of evidence does not "
             "establish either criminal intent or benign legitimacy.",
@@ -178,10 +179,7 @@ def _classify_outcomes(
             "the illicit layering hypothesis.",
         )
     if susp_strong and benign_strong:
-        return (
-            "additional_investigation_required",
-            "additional_investigation_required",
-            "tie_inconclusive",
+        return _tie(
             "additional_investigation_required",
             "Both suspicious topology and plausible benign commercial indicators exist; contradicting evidence "
             "prevents confident closure without deeper investigation or human review.",
@@ -195,29 +193,36 @@ def _classify_outcomes(
             "Outbound transfers are observed without multi-hop consolidation in the current window; additional "
             "bounded graph/counterparty investigation is required rather than inferring guilt or innocence.",
         )
-    return (
-        "insufficient_evidence",
-        "insufficient_evidence",
-        "tie_inconclusive",
+    return _tie(
         "insufficient_evidence",
         "Available evidence is insufficient to support or conclusively contradict either hypothesis.",
     )
 
 
-def evaluate_competing_hypotheses(
-    *,
+@dataclass(frozen=True)
+class _CaseSignals:
+    root_kyc: Mapping[str, Any]
+    corr: Any
+    missing_rep: Any
+    multi: list[FundFlowPath]
+    flagged_path: bool
+    risk: str
+    income: Decimal
+    income_mismatch: bool
+    merchants_ok: bool
+    corpus_low: str
+    missing_ubo: bool
+
+
+def _case_signals(
     alert: Alert,
     transactions: Sequence[Mapping[str, Any]],
     fund_flow_paths: Sequence[FundFlowPath],
     kyc_profiles: Sequence[Mapping[str, Any]],
-    regulatory_clauses: Sequence[Mapping[str, Any]],
     evidence_registry: Mapping[str, Any],
-    degraded_evidence: Sequence[str] = (),
-    tool_errors: Sequence[Mapping[str, Any]] = (),
-    replan_count: int = 0,
-    max_replans: int = 3,
-) -> CompetingHypothesisAssessment:
-    """Evaluate competing suspicious vs. benign hypotheses using grounded case evidence."""
+    degraded_evidence: Sequence[str],
+    at_max_window: bool,
+) -> _CaseSignals:
     root = alert.root_account
     root_kyc = _root_kyc_record(root, kyc_profiles)
     recipients = [k for k in kyc_profiles if str(k.get("account_id") or "") != root]
@@ -232,21 +237,34 @@ def evaluate_competing_hypotheses(
         kyc_profiles,
         degraded_evidence,
         corr,
-        at_max_window=replan_count >= max_replans,
+        at_max_window=at_max_window,
     )
-    multi = [p for p in fund_flow_paths if p.hop_count >= 2]
-    flagged_path = any(p.is_suspicious for p in fund_flow_paths)
-    risk = str(root_kyc.get("risk_category") or "").lower()
     raw_inc = root_kyc.get("declared_annual_income_inr")
     income = to_money(raw_inc) if raw_inc not in (None, "") else Decimal("0.00")
-    income_mismatch = income > 0 and alert.total_amount_inr > income
-    merchants_ok = bool(recipients) and all(is_registered(k) for k in recipients)
     corpus_low = _clean_text_corpus(transactions, kyc_profiles)
-    missing_ubo = (not root_kyc) or any(c in corpus_low for c in _OWNERSHIP_GAP_CUES)
+    return _CaseSignals(
+        root_kyc=root_kyc,
+        corr=corr,
+        missing_rep=missing_rep,
+        multi=[p for p in fund_flow_paths if p.hop_count >= 2],
+        flagged_path=any(p.is_suspicious for p in fund_flow_paths),
+        risk=str(root_kyc.get("risk_category") or "").lower(),
+        income=income,
+        income_mismatch=income > 0 and alert.total_amount_inr > income,
+        merchants_ok=bool(recipients) and all(is_registered(k) for k in recipients),
+        corpus_low=corpus_low,
+        missing_ubo=(not root_kyc) or any(c in corpus_low for c in _OWNERSHIP_GAP_CUES),
+    )
 
-    susp_typs = _detect_suspicious_typologies(fund_flow_paths, income_mismatch, risk == "high", missing_ubo)
-    benign_typs = _detect_benign_typologies(corpus_low, corr.registry_active, corr.recurring_payroll_12m, merchants_ok)
 
+def _evidence_ids(
+    transactions: Sequence[Mapping[str, Any]],
+    fund_flow_paths: Sequence[FundFlowPath],
+    kyc_profiles: Sequence[Mapping[str, Any]],
+    regulatory_clauses: Sequence[Mapping[str, Any]],
+    evidence_registry: Mapping[str, Any],
+) -> tuple[list[str], list[str]]:
+    """`(suspicious_ids, benign_ids)`: registered evidence each hypothesis can cite."""
     path_ids = [p.path_id for p in fund_flow_paths if p.path_id in evidence_registry]
     tx_ids = [str(t["tx_id"]) for t in transactions[:6] if t.get("tx_id") and str(t["tx_id"]) in evidence_registry]
     kyc_ids = [
@@ -256,11 +274,17 @@ def evaluate_competing_hypotheses(
     ]
     reg_ids = [k for k in evidence_registry if str(k).startswith(("REGISTRY-", "CP-"))][:4]
     clause_ids = [str(c["clause_id"]) for c in regulatory_clauses[:3] if c.get("clause_id")]
+    susp = list(dict.fromkeys([*path_ids, *tx_ids[:4], *kyc_ids[:2], *clause_ids[:2]]))
+    benign = list(dict.fromkeys([*kyc_ids, *reg_ids, *tx_ids[:3], *clause_ids[:2]]))
+    return susp, benign
 
+
+def _claims(alert: Alert, sig: _CaseSignals) -> tuple[list[str], list[str], list[str]]:
+    """`(suspicious_claims, benign_claims, contradictions)` grounded in the case signals."""
+    corr, multi, risk, root = sig.corr, sig.multi, sig.risk, alert.root_account
     susp_claims: list[str] = []
     benign_claims: list[str] = []
     contradictions: list[str] = []
-
     if multi:
         p0 = multi[0]
         susp_claims.append(
@@ -268,8 +292,10 @@ def evaluate_competing_hypotheses(
             f"(outflow INR {p0.total_outflow_inr}, consolidated INR {p0.total_consolidated_inr}, "
             f"retention {p0.retention_pct}%)."
         )
-    if income_mismatch:
-        susp_claims.append(f"Alert amount INR {alert.total_amount_inr} exceeds declared annual income INR {income}.")
+    if sig.income_mismatch:
+        susp_claims.append(
+            f"Alert amount INR {alert.total_amount_inr} exceeds declared annual income INR {sig.income}."
+        )
     if risk == "high":
         susp_claims.append(f"Root account {root} carries HIGH KYC risk category.")
     if corr.registry_active and corr.corroborated_benign:
@@ -287,84 +313,131 @@ def evaluate_competing_hypotheses(
             f"Recurring 12-month counterparty cadence ({corr.counterparty_tx_count} tx "
             f"over {corr.counterparty_span_days}d)."
         )
-    if merchants_ok and risk == "low" and not multi:
+    if sig.merchants_ok and risk == "low" and not multi:
         benign_claims.append("Low-risk customer transacting directly with commercially registered counterparties.")
     if multi and corr.registry_active and risk == "low":
         contradictions.append("Low-risk registered entity exhibits multi-hop scatter-gather consolidation.")
+    return susp_claims, benign_claims, contradictions
 
-    missing_items = list(missing_rep.missing_evidence_items)
+
+def _missing_items(
+    sig: _CaseSignals, kyc_profiles: Sequence[Mapping[str, Any]], regulatory_clauses: Sequence[Mapping[str, Any]]
+) -> list[str]:
+    items = list(sig.missing_rep.missing_evidence_items)
     if not kyc_profiles:
-        missing_items.append("Root and counterparty KYC profiles not retrieved.")
+        items.append("Root and counterparty KYC profiles not retrieved.")
     if not regulatory_clauses:
-        missing_items.append("Applicable PMLA/RBI/FIU-IND regulatory clauses not retrieved.")
-    if missing_ubo and "Beneficial ownership (UBO) documentation unavailable" not in missing_items:
-        missing_items.append("Beneficial ownership (UBO) documentation unavailable.")
-    missing_items = list(dict.fromkeys(missing_items))
+        items.append("Applicable PMLA/RBI/FIU-IND regulatory clauses not retrieved.")
+    if sig.missing_ubo and "Beneficial ownership (UBO) documentation unavailable" not in items:
+        items.append("Beneficial ownership (UBO) documentation unavailable.")
+    return list(dict.fromkeys(items))
 
+
+def _next_step(overall: str) -> str:
+    if overall == "additional_investigation_required":
+        return "Expand graph window/hops or fetch counterparty history to resolve evidence gap."
+    if overall == "insufficient_evidence":
+        return "Request out-of-band KYC, UBO, or external-bank documentation before disposition."
+    return "Submit evidence-grounded worksheet for independent critique, verification, and human review."
+
+
+@dataclass(frozen=True)
+class _Shared:
+    missing: list[str]
+    contradictions: list[str]
+    limitations: list[str]
+    next_step: str
+    degraded: Sequence[str]
+    tool_errors: Sequence[Mapping[str, Any]]
+
+
+def _hypothesis(
+    hyp_id: str,
+    label: HypothesisLabel,
+    explanation: str,
+    typologies: list[str],
+    outcome: Any,
+    own: tuple[list[str], list[str]],
+    rival: tuple[list[str], list[str]],
+    common: _Shared,
+) -> HypothesisEvaluation:
+    """One side of the competing pair; `own`/`rival` are `(evidence_ids, claims)`."""
+    own_ids, own_claims = own
+    rival_ids, rival_claims = rival
+    return HypothesisEvaluation(
+        hypothesis_id=hyp_id,
+        label=label,
+        explanation=explanation,
+        candidate_typologies=typologies,
+        outcome=outcome,
+        supporting_evidence_ids=own_ids if own_claims else [],
+        contradicting_evidence_ids=rival_ids if rival_claims else [],
+        supporting_claims=own_claims,
+        contradicting_claims=rival_claims,
+        evidence_quality=_evidence_quality(own_ids, common.degraded, common.tool_errors),
+        missing_information=common.missing,
+        unresolved_contradictions=common.contradictions,
+        limitations=common.limitations,
+        recommended_next_step=common.next_step,
+    )
+
+
+def evaluate_competing_hypotheses(
+    *,
+    alert: Alert,
+    transactions: Sequence[Mapping[str, Any]],
+    fund_flow_paths: Sequence[FundFlowPath],
+    kyc_profiles: Sequence[Mapping[str, Any]],
+    regulatory_clauses: Sequence[Mapping[str, Any]],
+    evidence_registry: Mapping[str, Any],
+    degraded_evidence: Sequence[str] = (),
+    tool_errors: Sequence[Mapping[str, Any]] = (),
+    replan_count: int = 0,
+    max_replans: int = 3,
+) -> CompetingHypothesisAssessment:
+    """Evaluate competing suspicious vs. benign hypotheses using grounded case evidence."""
+    sig = _case_signals(
+        alert, transactions, fund_flow_paths, kyc_profiles, evidence_registry, degraded_evidence,
+        at_max_window=replan_count >= max_replans,
+    )
+    corr, multi, risk = sig.corr, sig.multi, sig.risk
+    susp_typs = _detect_suspicious_typologies(fund_flow_paths, sig.income_mismatch, risk == "high", sig.missing_ubo)
+    benign_typs = _detect_benign_typologies(
+        sig.corpus_low, corr.registry_active, corr.recurring_payroll_12m, sig.merchants_ok
+    )
+    susp_claims, benign_claims, contradictions = _claims(alert, sig)
+    missing_items = _missing_items(sig, kyc_profiles, regulatory_clauses)
     s_out, b_out, leader, overall, distinction = _classify_outcomes(
         has_multi_hop=bool(multi),
-        flagged_path=flagged_path,
+        flagged_path=sig.flagged_path,
         corroborated_benign=corr.corroborated_benign,
-        merchants_verified_low_risk=(merchants_ok and risk == "low" and not multi),
+        merchants_verified_low_risk=(sig.merchants_ok and risk == "low" and not multi),
         recurring_payroll_clean=(corr.recurring_payroll_12m and not multi),
         registry_uncorroborated=(corr.registry_active and not corr.corroborated_benign),
         has_kyc=bool(kyc_profiles),
-        has_missing_data=missing_rep.has_explicit_missing_data or (not kyc_profiles),
+        has_missing_data=sig.missing_rep.has_explicit_missing_data or (not kyc_profiles),
         has_tool_errors=bool(tool_errors),
         can_replan_more=(replan_count < max_replans),
         has_transactions=bool(transactions),
     )
-
-    next_step = (
-        "Expand graph window/hops or fetch counterparty history to resolve evidence gap."
-        if overall == "additional_investigation_required"
-        else "Request out-of-band KYC, UBO, or external-bank documentation before disposition."
-        if overall == "insufficient_evidence"
-        else "Submit evidence-grounded worksheet for independent critique, verification, and human review."
+    next_step = _next_step(overall)
+    susp_ev_ids, benign_ev_ids = _evidence_ids(
+        transactions, fund_flow_paths, kyc_profiles, regulatory_clauses, evidence_registry
     )
-    susp_ev_ids = list(dict.fromkeys([*path_ids, *tx_ids[:4], *kyc_ids[:2], *clause_ids[:2]]))
-    benign_ev_ids = list(dict.fromkeys([*kyc_ids, *reg_ids, *tx_ids[:3], *clause_ids[:2]]))
     limitations = [
         *(f"Degraded evidence: {d}" for d in degraded_evidence[:3]),
         *(f"Tool failure: {e.get('tool')}:{e.get('error_code')}" for e in tool_errors[:3]),
     ] or ["Visibility limited to internal bank records and indexed synthetic registry data."]
-
-    susp_eval = HypothesisEvaluation(
-        hypothesis_id="HYP-SUSPICIOUS",
-        label=HypothesisLabel.SUSPICIOUS,
-        explanation=(
-            f"Evaluated suspicious typologies ({', '.join(susp_typs)}) against reconstructed graph paths and KYC."
-        ),
-        candidate_typologies=susp_typs,
-        outcome=s_out,
-        supporting_evidence_ids=susp_ev_ids if susp_claims else [],
-        contradicting_evidence_ids=benign_ev_ids if benign_claims else [],
-        supporting_claims=susp_claims,
-        contradicting_claims=benign_claims,
-        evidence_quality=_evidence_quality(susp_ev_ids, degraded_evidence, tool_errors),
-        missing_information=missing_items,
-        unresolved_contradictions=contradictions,
-        limitations=limitations,
-        recommended_next_step=next_step,
+    common = _Shared(missing_items, contradictions, limitations, next_step, degraded_evidence, tool_errors)
+    susp_eval = _hypothesis(
+        "HYP-SUSPICIOUS", HypothesisLabel.SUSPICIOUS,
+        f"Evaluated suspicious typologies ({', '.join(susp_typs)}) against reconstructed graph paths and KYC.",
+        susp_typs, s_out, (susp_ev_ids, susp_claims), (benign_ev_ids, benign_claims), common,
     )
-    benign_eval = HypothesisEvaluation(
-        hypothesis_id="HYP-BENIGN",
-        label=HypothesisLabel.BENIGN,
-        explanation=(
-            f"Evaluated legitimate explanations ({', '.join(benign_typs)}) "
-            "using KYC, registry, and counterparty cadence."
-        ),
-        candidate_typologies=benign_typs,
-        outcome=b_out,
-        supporting_evidence_ids=benign_ev_ids if benign_claims else [],
-        contradicting_evidence_ids=susp_ev_ids if susp_claims else [],
-        supporting_claims=benign_claims,
-        contradicting_claims=susp_claims,
-        evidence_quality=_evidence_quality(benign_ev_ids, degraded_evidence, tool_errors),
-        missing_information=missing_items,
-        unresolved_contradictions=contradictions,
-        limitations=limitations,
-        recommended_next_step=next_step,
+    benign_eval = _hypothesis(
+        "HYP-BENIGN", HypothesisLabel.BENIGN,
+        f"Evaluated legitimate explanations ({', '.join(benign_typs)}) using KYC, registry, and counterparty cadence.",
+        benign_typs, b_out, (benign_ev_ids, benign_claims), (susp_ev_ids, susp_claims), common,
     )
     return CompetingHypothesisAssessment(
         suspicious=susp_eval,
@@ -375,115 +448,6 @@ def evaluate_competing_hypotheses(
         unresolved_contradictions=contradictions,
         missing_information=missing_items,
         recommended_next_step=next_step,
-    )
-
-
-def run_independent_critique(
-    *,
-    assessment: CompetingHypothesisAssessment,
-    specialist_findings: Sequence[Mapping[str, Any]],
-    claims: Sequence[EvidenceClaim],
-    recommended_disposition: str,
-    regulatory_citations: Sequence[str],
-    degraded_evidence: Sequence[str] = (),
-    tool_errors: Sequence[Mapping[str, Any]] = (),
-) -> CriticAssessment:
-    """
-    Independent structural/semantic critique separated from deterministic Verifier v2 checks.
-    Flags unsupported conclusions, specialist inconsistencies, ignored contradictions, and gaps.
-    """
-    challenges: list[CriticChallenge] = []
-    inconsistencies: list[str] = []
-    ignored_contradictions: list[str] = []
-    reg_gaps: list[str] = []
-    uncertain: list[str] = []
-    idx = 1
-
-    def add_challenge(
-        category: Any, severity: Literal["high", "medium", "low"], desc: str, ev_ids: Sequence[str] = ()
-    ) -> None:
-        nonlocal idx
-        challenges.append(
-            CriticChallenge(
-                challenge_id=f"CRT-{idx:02d}",
-                category=category,
-                severity=severity,
-                description=desc,
-                evidence_ids=list(ev_ids)[:6],
-            )
-        )
-        idx += 1
-
-    bad_claims = [c for c in claims if c.verification_status in ("ungrounded", "wrong_case")]
-    if bad_claims:
-        add_challenge(
-            "unsupported_conclusion",
-            "high",
-            f"{len(bad_claims)} material claim(s) failed deterministic grounding/case-ownership checks.",
-            [eid for c in bad_claims for eid in c.evidence_ids],
-        )
-
-    if recommended_disposition == "close_benign" and assessment.benign.outcome != "supported":
-        add_challenge(
-            "unsupported_benign",
-            "high",
-            f"Disposition 'close_benign' proposed while benign hypothesis outcome is {assessment.benign.outcome!r}.",
-            assessment.benign.contradicting_evidence_ids,
-        )
-    if recommended_disposition == "escalate_str" and assessment.suspicious.outcome == "contradicted":
-        add_challenge(
-            "unjustified_suspicious",
-            "high",
-            "Disposition 'escalate_str' proposed despite suspicious hypothesis being contradicted "
-            "by corroborated benign evidence.",
-            assessment.benign.supporting_evidence_ids,
-        )
-
-    if assessment.unresolved_contradictions:
-        ignored_contradictions.extend(assessment.unresolved_contradictions)
-        summary_c = "; ".join(assessment.unresolved_contradictions[:2])
-        add_challenge(
-            "contradictory_evidence",
-            "medium",
-            f"Unresolved contradiction(s) require reviewer review: {summary_c}",
-        )
-
-    if not regulatory_citations:
-        reg_gaps.append("No verified regulatory citations attached to support the proposed disposition.")
-        add_challenge("missing_regulatory_support", "high", reg_gaps[-1])
-
-    flow_findings = [f for f in specialist_findings if f.get("agent_name") == "flow_tracer"]
-    benign_findings = [f for f in specialist_findings if f.get("agent_name") == "benign_investigator"]
-    if flow_findings and benign_findings:
-        flow_replan = any(bool(f.get("recommended_replan")) for f in flow_findings)
-        benign_txt = " ".join(str(f.get("summary") or "").lower() for f in benign_findings)
-        benign_claimed = "benign" in benign_txt or "registered" in benign_txt
-        if flow_replan and benign_claimed and assessment.benign.outcome != "supported":
-            msg = (
-                "flow_tracer flagged unresolved/suspicious flow gap while benign_investigator "
-                "suggested benign context without full corroboration."
-            )
-            inconsistencies.append(msg)
-            add_challenge("specialist_inconsistency", "medium", msg)
-
-    if tool_errors or assessment.overall_outcome in ("insufficient_evidence", "additional_investigation_required"):
-        uncertain.append(f"Overall investigation outcome is {assessment.overall_outcome!r}; human review required.")
-        add_challenge(
-            "incomplete_investigation",
-            "medium" if not tool_errors else "high",
-            f"Investigation incomplete (outcome={assessment.overall_outcome}, "
-            f"tool_errors={len(tool_errors)}, degraded={len(degraded_evidence)}).",
-        )
-
-    high_sev = any(c.severity == "high" for c in challenges)
-    return CriticAssessment(
-        challenges=challenges,
-        inconsistencies_found=inconsistencies,
-        ignored_contradictions=ignored_contradictions,
-        regulatory_grounding_gaps=reg_gaps,
-        uncertain_findings=uncertain,
-        passed_independent_critique=not high_sev,
-        requires_additional_investigation=assessment.overall_outcome == "additional_investigation_required",
     )
 
 

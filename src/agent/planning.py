@@ -31,6 +31,10 @@ TOOL_CAPABILITIES = [
 _LESSON_PARAM_RE = re.compile(r"\b(time_window_days|max_hops|amount_tolerance)\b", re.IGNORECASE)
 
 
+class UnknownToolboxRole(KeyError):
+    """A node asked for a toolbox role this run context does not provide (audit AG-39)."""
+
+
 @dataclass
 class RunContext:
     mode: str
@@ -64,7 +68,16 @@ class RunContext:
     last_graph_output: Optional[dict[str, Any]] = None
 
     def box(self, name: str) -> GuardedToolbox:
-        return self.boxes.get(name) or self.boxes["primary"]
+        """
+        The toolbox for `name`. Single-agent modes (C0, rule_engine, C1) have one toolbox, so every phase runs under
+        that agent's own allow-list. In multi-agent C2, where `primary` is the write-capable `reporter_critic`, an
+        unknown role raises instead of silently borrowing those rights (audit AG-39).
+        """
+        if name in self.boxes:
+            return self.boxes[name]
+        if set(self.boxes) == {"primary"}:
+            return self.boxes["primary"]
+        raise UnknownToolboxRole(f"no toolbox {name!r} in {self.mode} context (have {sorted(self.boxes)})")
 
 
 TOOL_EVENT_NODE = "tool_executed"

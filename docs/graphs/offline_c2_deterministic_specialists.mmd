@@ -1,0 +1,33 @@
+---
+config:
+  flowchart:
+    curve: linear
+---
+graph TD;
+	__start__([<p>__start__</p>]):::first
+	supervisor_plan(supervisor_plan)
+	flow_tracer(flow_tracer)
+	parallel_specialists(parallel_specialists)
+	supervisor_hypotheses(supervisor_hypotheses)
+	supervisor_critique(supervisor_critique)
+	supervisor_replan(supervisor_replan)
+	reporter_critic(reporter_critic)
+	human_gate(human_gate)
+	commit_disposition(commit_disposition)
+	__end__([<p>__end__</p>]):::last
+	__start__ --> supervisor_plan;
+	commit_disposition -.-> __end__;
+	commit_disposition -.-> human_gate;
+	flow_tracer --> parallel_specialists;
+	human_gate -.-> __end__;
+	human_gate -.-> commit_disposition;
+	parallel_specialists --> supervisor_hypotheses;
+	reporter_critic --> human_gate;
+	supervisor_critique -. &nbsp;draft&nbsp; .-> reporter_critic;
+	supervisor_critique -. &nbsp;replan&nbsp; .-> supervisor_replan;
+	supervisor_hypotheses --> supervisor_critique;
+	supervisor_plan --> flow_tracer;
+	supervisor_replan --> flow_tracer;
+	classDef default fill:#f2f0ff,line-height:1.2
+	classDef first fill-opacity:0
+	classDef last fill:#bfb6fc

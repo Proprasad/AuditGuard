@@ -30,6 +30,7 @@ from langchain_core.runnables.config import var_child_runnable_config
 from langgraph.graph import END, START, StateGraph
 from langgraph.types import Command, interrupt
 from pydantic_core import to_jsonable_python
+import weakref
 
 from src.agent import c0_fixed, nodes
 from src.agent.c2_stages import make_c2_stage_nodes, route_c2_after_replan_check
@@ -54,8 +55,11 @@ LIST_UNION_KEYS = frozenset({"degraded_evidence", "regulatory_snippets", "retrie
 APPEND_LOG_KEYS = frozenset({"calc_log", "tool_execution_log"})  # append-only: never drop, never duplicate
 C2_ROLES = ("flow_tracer", "benign_investigator", "regulatory_analyst", "reporter_critic")
 _THREAD_LOCKS: dict[str, asyncio.Lock] = {}
-_SAVER_INIT_LOCKS: dict[int, asyncio.Lock] = {}
-_INITIALIZED_SAVER_PATHS: set[str] = set()
+# One asyncio.Lock per (event loop, checkpoint DB), shared by every saver on that DB so checkpoint writes and the
+# idempotent `setup()` serialise. Weak keys: a finished loop (each `asyncio.run`) drops its locks automatically.
+_SAVER_LOCKS: weakref.WeakKeyDictionary[asyncio.AbstractEventLoop, dict[str, asyncio.Lock]] = (
+    weakref.WeakKeyDictionary()
+)
 _MAX_THREAD_LOCKS = 2048
 
 
@@ -189,15 +193,7 @@ def checkpoint_db_path() -> Path:
 
 
 def _saver_lock(db_str: str) -> asyncio.Lock:
-    loop_id = id(asyncio.get_running_loop())
-    key = hash((loop_id, db_str))
-    lock = _SAVER_INIT_LOCKS.get(key)
-    if lock is None:
-        if len(_SAVER_INIT_LOCKS) > 64:
-            _SAVER_INIT_LOCKS.clear()
-        lock = asyncio.Lock()
-        _SAVER_INIT_LOCKS[key] = lock
-    return lock
+    return _SAVER_LOCKS.setdefault(asyncio.get_running_loop(), {}).setdefault(db_str, asyncio.Lock())
 
 
 @asynccontextmanager
@@ -215,18 +211,11 @@ async def open_saver() -> AsyncIterator[Any]:
         db_file = checkpoint_db_path()
         db_str = str(db_file.resolve())
         db_file.parent.mkdir(parents=True, exist_ok=True)
-        shared_lock = _saver_lock(db_str)
-        async with shared_lock:
-            if db_str not in _INITIALIZED_SAVER_PATHS or not db_file.exists() or db_file.stat().st_size == 0:
-                async with aiosqlite.connect(db_str, timeout=30.0) as init_conn:
-                    await init_conn.execute("PRAGMA busy_timeout = 30000;")
-                    await AsyncSqliteSaver(init_conn).setup()
-                _INITIALIZED_SAVER_PATHS.add(db_str)
         async with aiosqlite.connect(db_str, timeout=30.0) as conn:
             await conn.execute("PRAGMA busy_timeout = 30000;")
             sq_saver = AsyncSqliteSaver(conn)
-            sq_saver.lock = shared_lock
-            sq_saver.is_setup = True
+            sq_saver.lock = _saver_lock(db_str)
+            await sq_saver.setup()  # idempotent (CREATE TABLE IF NOT EXISTS), serialised by the shared lock
             yield sq_saver
 
 
@@ -493,9 +482,11 @@ def select_graph(ctx: RunContext, thread_id: str) -> StateGraph[Any, Any, Any, A
         if ctx.mode == "c2_multi":
             return build_llm_c2_graph(ctx, thread_id, llm_client)
         return build_llm_c1_graph(ctx, thread_id, llm_client)
-    if ctx.mode == "c2_multi":
-        return build_c2_graph(ctx, thread_id)
-    return build_graph(ctx, thread_id)
+    # No LLM: say so in every worksheet instead of presenting the deterministic graph as "C1"/"C2" (audit S8).
+    note = "deterministic C2 specialists" if ctx.mode == "c2_multi" else "rule_engine graph"
+    if "[offline fallback" not in ctx.label:
+        ctx.label = f"{ctx.label} [offline fallback: {note}, no LLM]"
+    return build_c2_graph(ctx, thread_id) if ctx.mode == "c2_multi" else build_graph(ctx, thread_id)
 
 
 def _config(thread_id: str, policy: PolicyConfig) -> RunnableConfig:
@@ -571,30 +562,30 @@ async def _context_for_gate_resume(mode: str, thread_id: str) -> RunContext:
     return make_context(mode, thread_id, llm_mode="offline")
 
 
-async def resume_gate(thread_id: str, mode: str, decision: dict[str, Any]) -> bool:
-    """Resume the paused `human_gate` interrupt with the human decision. Returns False if no interrupt is pending."""
+_NOT_PAUSED = object()
+
+
+async def _resume_human_gate(thread_id: str, mode: str, decision: dict[str, Any]) -> Any:
+    """Resume the paused `human_gate` with `decision`; returns the graph output, or `_NOT_PAUSED`."""
     ctx = await _context_for_gate_resume(mode, thread_id)
     config = _config(thread_id, ctx.policy)
     async with _lock_for_thread(thread_id), open_saver() as saver:
         compiled = select_graph(ctx, thread_id).compile(checkpointer=saver)
         if not _is_paused(await compiled.aget_state(config)):
-            return False
-        await compiled.ainvoke(Command(resume=decision), config)
-    return True
+            return _NOT_PAUSED
+        return await compiled.ainvoke(Command(resume=decision), config)
+
+
+async def resume_gate(thread_id: str, mode: str, decision: dict[str, Any]) -> bool:
+    """Resume the paused `human_gate` interrupt with the human decision. Returns False if no interrupt is pending."""
+    return await _resume_human_gate(thread_id, mode, decision) is not _NOT_PAUSED
 
 
 async def resume_and_commit_gate(thread_id: str, mode: str, decision: dict[str, Any]) -> Optional[dict[str, Any]]:
-    """
-    Resume `human_gate` and execute `commit_disposition` through the guarded MCP tool gate.
-    Returns `None` if no LangGraph `interrupt()` is currently active on `thread_id`.
-    """
-    ctx = await _context_for_gate_resume(mode, thread_id)
-    config = _config(thread_id, ctx.policy)
-    async with _lock_for_thread(thread_id), open_saver() as saver:
-        compiled = select_graph(ctx, thread_id).compile(checkpointer=saver)
-        if not _is_paused(await compiled.aget_state(config)):
-            return None
-        out = await compiled.ainvoke(Command(resume=decision), config)
+    """Resume `human_gate` and run `commit_disposition`; `None` if no `interrupt()` is active on `thread_id`."""
+    out = await _resume_human_gate(thread_id, mode, decision)
+    if out is _NOT_PAUSED:
+        return None
     gate = out.get("gate") if isinstance(out, dict) else None
     commit_result = gate.get("commit_result") if isinstance(gate, dict) else None
     return dict(commit_result) if isinstance(commit_result, dict) else {"success": False, "error_code": "COMMIT_FAILED"}

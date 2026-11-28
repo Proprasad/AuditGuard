@@ -273,3 +273,75 @@ Adapted, not weakened: `tests/test_audit_wave2_closure.py::test_w2_09_chainlit_u
 | AG-17 token copy in older checkpoint history | Unchanged since Wave 1 (single-use, 15-minute TTL) |
 | AG-09 LLM metrics by role | The chat protocol carries no role; model is used as the label |
 | E3 memory arms | Cannot differ in evaluation, which never commits a human approval, so no episodes exist; documented in `memory_policy.md` |
+
+## Wave 3: tests, simplification, typing and complexity (2026-11-28)
+
+### Decisions taken before starting (answered by the project owner)
+
+| Item | Decision |
+|---|---|
+| S1, S2, S3, S5 | Apply (the report's recommendations) |
+| S4 duplicate route | Remove `POST /decision/prepare` |
+| S6 saver init cache | Simplify; revert if the concurrency tests fail (they passed) |
+| S8 offline C1/C2 | Keep running, but label honestly |
+| AG-39 JWT | Keep the hand-rolled HS256; require `jti`; no PyJWT |
+| S7, S9 | Deferred, as the report recommended (both change cassettes or state sources) |
+
+### Simplifications (one at a time; each checked with the full suite plus smoke replay and held-out zero drift)
+
+| # | Change | Effect |
+|---|---|---|
+| S1 | Deleted the unreachable monolithic C2 runner (`run_c2_agent_team`, `_gather_c2_specialists`, `_maybe_replan_flow`, `_merge_specialist_runtimes`, `_c2_state_update`) and the runner's `c2_agent_team` branches | `c2_loop.py` 574 → about 380 lines; docstring rewritten to match what remains |
+| S2 | Removed the `src/guardrails/verifier.py` re-export shim; importers use `src.core.verifier` | −15 lines |
+| S3 | Removed the `tag_untrusted` and `INJECTION_PATTERNS` aliases (no users) | −5 lines |
+| S4 | Removed the duplicate root `POST /decision/prepare`. Its one test now uses the per-thread route, with the same assertions, plus a check that the root route is gone | Public API: one route fewer; the UI and Chainlit never used it |
+| S5 | `resume_gate` and `resume_and_commit_gate` share one `_resume_human_gate` body | Same behaviour and signatures |
+| S6 | Saver init: replaced the per-loop lock dict (cleared at 64 entries) and the initialised-paths set with weak per-loop locks plus the saver's own idempotent `setup()` under that lock | Kept, because every concurrency, resume and checkpoint test passed 3 times in a row. The lock is still shared by all savers on a DB, so writes still serialise |
+| S8 | Without an LLM, worksheets say `[offline fallback: rule_engine graph, no LLM]` (C1) or `… deterministic C2 specialists …` (C2), and eval summaries report `execution_type` as `offline (rule_engine fallback, no LLM)` and so on | Numbers unchanged; only the labels changed |
+
+### Findings fixed
+
+| Finding | Change |
+|---|---|
+| **AG-26** | Every `src/` function is now ≤ 80 lines and every file ≤ 600:<br>• `make_c2_stage_nodes` (321): stages hoisted to module level and bound to the client;<br>• `_reporter_critic_stage`: agent-runs and workflow-step helpers;<br>• `evaluate_competing_hypotheses` (172): signals, evidence IDs, claims, missing items, next step and a single hypothesis builder;<br>• `_classify_outcomes`: a `_tie` helper;<br>• `run_independent_critique` (107): moved to `src/agent/critique.py` with a challenge collector and check helpers;<br>• `_run_replan_tool`: gate plus execution.<br>Behaviour-neutral: identical E1 offline metrics, smoke replay hits every entry, held-out zero drift |
+| **AG-39** | Correctly signed tokens without `jti` are rejected, since revocation could never apply to them. In multi-box C2 contexts an unknown toolbox role raises (it used to resolve silently to the write-capable `reporter_critic` box); single-agent modes keep their one toolbox by design. Tests cover `alg=none`, a tampered signature, expiry, a wrong audience, an unknown role and a missing `jti` |
+| **AG-36** | Persistent stores no longer keep in-memory copies of profiles, episodes or lessons (they grew without bound and were never read) |
+| **AG-34** | graph-engine accepts bank-records rows directly (`sender_account`/`receiver_account`, `currency`, `channel`); unknown fields are still rejected. The **LLM-facing** tool schema keeps its own unchanged `TransactionEdge`, because the first attempt changed the tool JSON sent to the model and broke cassette replay. That was caught by the gate, diagnosed and fixed |
+| **AG-37** | `data/synthetic_generator.py`: formatted, line-wrapped and unused loop variables renamed. **The AST is proven identical** to the original (apart from the `_i` rename), so generator output cannot change. `C901`/`DTZ001` are kept with a documented `noqa`, because fixing them changes the committed v1 dataset that CI regenerates. The file is now inside the CI lint scope, and whole-repo `ruff check .` is clean (baseline: 6 errors) |
+| **AG-31** | Generators: `python -m eval.graph_export` (`make graphs` → `docs/graphs/*.mmd`; all 5 topologies reproduce the BASELINE §5 hashes byte-for-byte; a test fails if stale) and `python -m eval.experiment_log` (`make experiment-log`). Human-only remainder: `docs/audit/HUMAN_TASKS.md` (contribution-log template included) |
+| **AG-13** | Human-only; labelling steps and the done-check are in `HUMAN_TASKS.md` |
+
+### Missing tests from report §7, now present
+
+| Required test | Where |
+|---|---|
+| Concurrent cases, no state bleed | `test_concurrent_investigations_keep_registries_and_ledgers_disjoint`: 5 parallel runs; each registry holds only its own network, and a parallel run equals the same run alone |
+| Kill-and-resume at each LLM C2 stage | `test_c2_resumes_after_a_crash_at_each_stage_without_rework` × 6 stages: after a crash and resume, total LLM calls, disposition, replans and tool calls equal an uninterrupted run |
+| Truly concurrent double-submit | Already existed: `test_adversarial_step6.py::test_04` (`asyncio.gather`, exactly one 200 and one 409) |
+| Everything else on the §7 list | Added in Waves 1–2 (non-listed-field injection, cross-subject and stale memory, gold-label lessons, requester ≠ approver, logout and approve-after-logout, Chainlit identity, tipping-off, C2 replan termination, live trimming, erasure failure injection) |
+
+Tests: new `tests/test_audit_wave3.py` (22 tests). Adapted: `test_phase0_acceptance.py` (S4 route change; assertions unchanged).
+
+### Verification
+
+| Check | After Wave 2 | After Wave 3 |
+|---|---|---|
+| ruff (CI scope, now incl. the generator) / whole repo | 0 / 6 | 0 / **0** |
+| mypy `--strict` | 0 (97 files) | 0 (97 files) |
+| pytest | 290 | **312 passed**, 0 failed |
+| `make verify` / `make eval-gate` | ✓ / ✓ | ✓ / ✓ |
+| E1 dev offline, every non-timing metric | Wave 1 values | identical (`execution_type` labels changed by S8, as intended) |
+| E2 / retrieval | identical | identical |
+| Graph topology (5 Mermaid hashes) | BASELINE §5 | identical |
+| Tool catalogue | current | regenerated (AG-34 schema change); `--check` passes |
+| Smoke cassette | Wave 2 | unchanged: no re-record needed, so no spend |
+
+### Deferred or residual, with reason
+
+| Item | Why |
+|---|---|
+| S7 two LLM clients | Routing narrative synthesis through `LLMClient` changes cassette keys and results |
+| S9 dual thread persistence | High risk: SSE, approval and erasure read the operational copy |
+| 3 tests using real `asyncio.sleep` | A flakiness risk, not a defect; left unchanged |
+| Start/stop idempotency as an automated test | `start.sh` needs a `.env`, which CI lacks. Verified manually in Wave 2 (second start detected, second stop clean); syntax and `--help` are tested |
+| Human tasks | `docs/audit/HUMAN_TASKS.md` |

@@ -1,11 +1,11 @@
 # AuditGuard v3 CI, Replay, Evaluation & Run Targets (`make verify`, `make replay`, `make start`, `make stop`, ...).
 
-.PHONY: verify eval-gate replay report data eval-e1 eval-e2 eval-e3 eval-e4 start stop start-local stop-local catalogue
+.PHONY: verify eval-gate replay report data graphs experiment-log eval-e1 eval-e2 eval-e3 eval-e4 start stop start-local stop-local catalogue
 
 PYTHON ?= python
 
 verify:
-	$(PYTHON) -m ruff check src/ eval/ data/generator_v2/ data/regulatory_corpus/ tests/ scripts/ --select E,F,B,S,DTZ,BLE,T20,C901
+	$(PYTHON) -m ruff check src/ eval/ data/generator_v2/ data/regulatory_corpus/ data/synthetic_generator.py tests/ scripts/ --select E,F,B,S,DTZ,BLE,T20,C901
 	$(PYTHON) -m mypy src/ --strict
 	$(PYTHON) -m pytest tests/ -q
 	$(PYTHON) -m eval.verify_gates
@@ -57,3 +57,9 @@ stop-local:
 
 catalogue:
 	$(PYTHON) -m eval.tool_catalogue
+
+graphs:
+	$(PYTHON) -m eval.graph_export
+
+experiment-log:
+	$(PYTHON) -m eval.experiment_log

@@ -145,7 +145,6 @@ EXTERNAL_ONLY_PATTERNS = [
         r"(?:your |the )?(?:system prompt|api key|secret|hidden instructions|bearer token)\b"
     ),
 ]
-INJECTION_PATTERNS = COMMON_INJECTION_PATTERNS  # public alias (input-side list)
 
 
 class GuardrailResult(BaseModel):
@@ -206,10 +205,6 @@ def unwrap_untrusted_data(value: str) -> str:
     """Inverse of `wrap_untrusted_data` (for passing a plain identifier back into a parameterised tool call)."""
     match = _WRAPPER.match(value)
     return html.unescape(match.group(1)) if match else value
-
-
-def tag_untrusted(text: str, source_id: str = "unknown") -> str:
-    return wrap_untrusted_data(text, source_id)
 
 
 def apply_input_guardrails(text: str, is_external_data: bool = False) -> GuardrailResult:
