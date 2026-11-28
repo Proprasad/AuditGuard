@@ -33,7 +33,9 @@ make stop                            # stop it (data volumes kept; scripts/stop.
 make start-local / make stop-local   # API + workbench only, from the local venv (PORT=8000 by default)
 ```
 
-- **Ports:** all Compose ports are published on `127.0.0.1` only. If host port 5432 is taken, run `POSTGRES_HOST_PORT=55432 make start`.
+- **Ports:** all Compose ports are published on `127.0.0.1` only. `make start` checks them first:
+  - If host port 5432 is already taken (for example by a local PostgreSQL install), it publishes the stack's Postgres on the next free port from 55432 and saves `POSTGRES_HOST_PORT` to `.env`.
+  - Any other busy port stops the start with a clear message.
 - **DB credentials:** the bank-records and case-actions MCP containers use their own restricted Postgres logins (read-only, and a 4-table writer). They never receive the superuser password.
 - **Single worker:** run the API single-worker (the default). Runs execute in-process, so any thread still `running` at start-up is marked `interrupted`; continue it with `POST /api/v1/investigations/{thread_id}/resume`.
 
