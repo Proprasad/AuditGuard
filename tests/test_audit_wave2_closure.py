@@ -37,7 +37,8 @@ from typer.testing import CliRunner
 
 from src.agent import planning, reasoning
 from src.agent.c0_fixed import run_fixed_pipeline
-from src.agent.c1_single import SimulatedCrashInterrupt, run_investigation
+from src.agent.c1_single import run_investigation
+from src.agent.graph import run_graph
 from src.agent.c2_multi import run_multi_agent
 from src.agent.llm_client import LlmCallMeta
 from src.api.deps import LlmConfigUpdateRequest, TokenRequest
@@ -54,6 +55,7 @@ from src.mcp_servers.client import call_mcp_tool
 from src.mcp_servers.http_auth import MCP_TOKEN_HEADER, mcp_service_token
 from src.models import Alert, DecisionRequest, DispositionWorksheet, RiskLevel, SpecialistHandOff
 from src.reflexion.loop import generate_candidate_lesson
+from tests.crash import SimulatedCrashInterrupt, crash_after
 
 ROOT = Path(__file__).resolve().parents[1]
 ALERT = Alert(
@@ -290,7 +292,14 @@ async def test_w2_04_crash_resume_preserves_tokens_retries_and_prereserves_cost(
     with respx.mock(assert_all_called=False) as router:
         router.post(url).mock(side_effect=mock_llm)
         with pytest.raises(SimulatedCrashInterrupt):
-            await run_investigation(ALERT, thread_id="thr-crash-tokens", stop_after_node="critique")
+            # The deterministic graph (with LLM-assisted nodes) is the one that has a `critique` node to crash after.
+            await run_graph(
+                alert=ALERT,
+                mode="c1_single",
+                thread_id="thr-crash-tokens",
+                on_node=crash_after("critique"),
+                force_deterministic=True,
+            )
         resumed = await run_investigation(ALERT, thread_id="thr-crash-tokens", resume=True)
 
     # 3 calls before crash (plan+hyp+crit = 1500) + 2 calls after resume (draft + retry = 1000) >= 2500

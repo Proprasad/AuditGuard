@@ -407,6 +407,9 @@ class AgentToolRuntime:
     def _log_tool_call(self, tool_name: str, res: dict[str, Any]) -> dict[str, Any]:
         self.tool_execution_log.append(
             {
+                # Run-wide sequence number: identical calls stay distinct entries in the append-only log (AG2-25).
+                # Parallel specialists start from the same log, but their entries differ by `role`.
+                "seq": len(self.tool_execution_log) + 1,
                 "role": self.role,
                 "tool": tool_name,
                 "status": "error" if is_error(res) else "ok",

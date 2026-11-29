@@ -8,6 +8,7 @@ tool budgets (reserving headroom for bounded replans and worksheet drafting).
 
 from __future__ import annotations
 
+from decimal import Decimal
 import re
 import time
 from typing import Any
@@ -16,6 +17,7 @@ from src.agent.planning import RunContext, all_security_notes, err_code, sync_bu
 from src.agent.tooling import GuardedToolbox, is_error
 from src.config import get_policy
 from src.core.adapters import flow_paths_from_result, graph_tx_payload
+from src.core.canonical import to_money
 from src.guardrails.guardrails import unwrap_untrusted_data
 from src.memory.store import trim_messages_with_summary
 from src.models import Alert, FundFlowPath, GraphParams, InvestigationState, SpecialistFinding
@@ -45,14 +47,14 @@ def _typology_query(alert: Alert, paths: list[FundFlowPath], profiles: list[dict
     multi = [p for p in paths if p.hop_count >= 2]
     max_hops = max((p.hop_count for p in multi), default=0)
     max_span = max((p.time_span_days for p in multi), default=0)
-    max_ret = max((float(p.retention_pct) for p in multi), default=0.0)
+    max_ret = max((to_money(p.retention_pct) for p in multi), default=Decimal("0.00"))
     rule_low = alert.rule_name.lower()
     prof_blob = _clean_profile_blob(profiles)
 
     qt = get_policy().query_typology
     if max_hops >= qt.multi_tier_min_hops or "two_tier" in rule_low or "multi_tier" in rule_low:
         return "multi-tier four to five hop shell layering consolidation FIU-IND red flag"
-    if max_ret >= float(qt.fee_skim_min_retention_pct) or "skim" in rule_low or "fee" in rule_low:
+    if max_ret >= qt.fee_skim_min_retention_pct or "skim" in rule_low or "fee" in rule_low:
         return "intermediary mule fee skimming 5 to 12 percent commission retention FIU-IND"
     if max_span >= qt.staggered_min_span_days or "stagger" in rule_low:
         return "staggered delayed 14 to 30 day scatter-gather consolidation layering replanning"

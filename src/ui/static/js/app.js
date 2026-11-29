@@ -3,9 +3,9 @@
  * Coordinates all 9 Sidebar Views, 5 Center Workspace Tabs, Live SSE Trace Streaming,
  * Interactive Transaction Graph, Decimal Charts, Evidence Inspector, and SHA-256 Human Gate.
  */
-import { AuditGuardAPI, formatINR } from "./api.js?v=1.2.2";
-import { TransactionGraphView } from "./graph-view.js?v=1.2.2";
-import { renderDonutChart, renderTimelineChart } from "./charts.js?v=1.2.2";
+import { AuditGuardAPI, formatINR } from "./api.js?v=1.2.4";
+import { TransactionGraphView } from "./graph-view.js?v=1.2.4";
+import { renderDonutChart, renderTimelineChart } from "./charts.js?v=1.2.4";
 
 const api = new AuditGuardAPI();
 
@@ -424,23 +424,27 @@ async function runLiveInvestigation() {
         if (runSeq !== state.runSeq) return;
         appendTraceEvent(evName, payload);
       },
-      interrupt_required: (data) => {
+      interrupt_required: async (data) => {
         if (runSeq !== state.runSeq) return;
+        const full = await loadTerminalState(runSeq);
+        if (!full) return;
         state.worksheetId = data.worksheet_id;
         state.payloadHash = data.payload_hash;
         state.approvedHash = data.approved_hash;
         state.approvalToken = data.approval_token;
-        state.invState = data.state;
+        state.invState = full;
         state.invStatus = "interrupt_required";
         renderFullInvestigationState();
       },
-      verification_failed: (data) => {
+      verification_failed: async (data) => {
         if (runSeq !== state.runSeq) return;
+        const full = await loadTerminalState(runSeq);
+        if (!full) return;
         state.worksheetId = data.worksheet_id;
         state.payloadHash = data.payload_hash;
         state.approvedHash = null;
         state.approvalToken = null;
-        state.invState = data.state;
+        state.invState = full;
         state.invStatus = "verification_failed";
         renderFullInvestigationState();
         showGateFeedback(data.message || "Verification failed (fail-closed). Edit the rationale to continue.", "danger");
@@ -455,6 +459,22 @@ async function runLiveInvestigation() {
     if (runSeq !== state.runSeq) return;
     state.invStatus = "error";
     showGateFeedback(`Failed to start investigation: ${err.message}`, "danger");
+  }
+}
+
+// The terminal SSE event is deliberately minimal (IDs, hash, counters); the full state comes from the role-checked
+// /state endpoint (audit AG2-28). Returns null when a newer run superseded this one or the fetch failed.
+async function loadTerminalState(runSeq) {
+  try {
+    const thread = await api.getThreadState(state.threadId);
+    if (runSeq !== state.runSeq) return null;
+    return thread.state || {};
+  } catch (err) {
+    if (runSeq === state.runSeq) {
+      state.invStatus = "error";
+      showGateFeedback(`Failed to load investigation state: ${err.message}`, "danger");
+    }
+    return null;
   }
 }
 
@@ -601,7 +621,8 @@ function renderWorkflowTimeline(steps, agents) {
   let html = "";
   steps.forEach((s) => {
     const st = s.status || "pending";
-    const icon = st === "completed" ? "✓" : st === "waiting_approval" ? "●" : st === "failed" ? "✕" : s.step;
+    const icon =
+      st === "completed" ? "✓" : st === "waiting_approval" ? "●" : st === "failed" ? "✕" : st === "degraded" ? "!" : s.step;
     const dur = s.duration_ms > 0 ? `${Math.round(s.duration_ms)}ms` : "";
     html += `
       <div class="wf-step status-${esc(st)}">
@@ -619,7 +640,11 @@ function renderWorkflowTimeline(steps, agents) {
             (ag, idx) => `
           <div class="wf-agent-chip" data-agent-idx="${idx}">
             <span>❖ ${esc(ag.agent_name)}</span>
-            <span style="color:#34d399;font-weight:700;">✓</span>
+            ${
+              ag.status === "completed"
+                ? `<span style="color:#34d399;font-weight:700;">✓</span>`
+                : `<span style="color:#f59e0b;font-weight:700;" title="${esc(ag.status)}">!</span>`
+            }
           </div>`
           )
           .join("") +

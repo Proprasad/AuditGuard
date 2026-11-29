@@ -108,6 +108,9 @@ def _node_events(node: str, inv: dict[str, Any]) -> list[tuple[str, dict[str, An
     plan = inv.get("plan") or {}
     if node in ("plan", "supervisor_plan"):
         steps = plan.get("steps", [])
+        routing = inv.get("routing_plan") or {}
+        source = routing.get("source")
+        fell_back = source == "fallback"
         return [
             (
                 "plan_updated",
@@ -116,11 +119,14 @@ def _node_events(node: str, inv: dict[str, Any]) -> list[tuple[str, dict[str, An
                     "steps": steps,
                     "graph_params": plan.get("graph_params"),
                     "replan_count": inv.get("replan_count", 0),
-                    "message": f"Plan with {len(steps)} steps",
+                    "routing_source": source,
+                    "routing_fallback_reason": routing.get("fallback_reason") if fell_back else None,
+                    "message": f"Plan with {len(steps)} steps"
+                    + (" (static fallback routing: supervisor plan unavailable)" if fell_back else ""),
                 },
             )
         ]
-    if node in ("gather_evidence", "flow_tracer", "parallel_specialists"):
+    if node in ("gather_evidence", "flow_tracer", "parallel_specialists", "post_replan_kyc"):
         return [
             (
                 "tool_called",
@@ -333,6 +339,9 @@ def _finalize_thread_db(thread_id: str, alert: Alert, mode: str, state: Investig
     CITATIONS_VERIFIED.labels(status="failed" if failed else "passed").inc(len(worksheet.regulatory_citations))
     INVESTIGATIONS_TOTAL.labels(mode=mode, disposition=worksheet.recommended_disposition.value).inc()
 
+    # Minimal by design (audit AG2-28): the event log is durable and streamed to every analyst, so it carries IDs,
+    # the hash and counters only. Clients load the full state (transactions, KYC, narrative) from the role-checked
+    # `GET /api/v1/investigations/{thread_id}/state`.
     terminal = {
         "category": "human_gate",
         "thread_id": thread_id,
@@ -340,13 +349,11 @@ def _finalize_thread_db(thread_id: str, alert: Alert, mode: str, state: Investig
         "payload_hash": payload_hash,
         "recommended_disposition": worksheet.recommended_disposition.value,
         "confidence_score": dec_str(worksheet.confidence_score),
-        "rationale": worksheet.recommendation_rationale,
         "replan_count": state.replan_count,
         "tool_calls_used": state.tool_calls_used,
         "tool_errors": state.tool_error_count,
         "duration_seconds": round(duration, 3),
-        "worksheet": worksheet.model_dump(mode="json"),
-        "state": state_dump,
+        "state_url": f"/api/v1/investigations/{thread_id}/state",
         "approved_hash": None if failed else payload_hash,
         "approval_token": None,
         "message": (
@@ -384,3 +391,20 @@ def start_background(thread_id: str, alert: Alert, mode: str) -> None:
     task = asyncio.create_task(run_thread(thread_id, alert, mode))
     _TASKS.add(task)
     task.add_done_callback(_TASKS.discard)
+
+
+async def shutdown_background(timeout_s: float = 10.0) -> int:
+    """
+    Lifespan shutdown (audit AG2-30): cancel and await every background investigation before the MCP pool, the LLM
+    HTTP client and the DB pool close underneath it, then mark the cancelled threads `interrupted` so they can be
+    resumed from their last checkpoint. Returns how many runs were cancelled.
+    """
+    pending = [t for t in _TASKS if not t.done()]
+    for task in pending:
+        task.cancel()
+    if pending:
+        _, still_running = await asyncio.wait(pending, timeout=timeout_s)
+        if still_running:
+            logger.warning("%d investigation task(s) did not stop within %ss", len(still_running), timeout_s)
+        await asyncio.to_thread(mark_interrupted_threads)
+    return len(pending)

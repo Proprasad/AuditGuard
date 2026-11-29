@@ -97,7 +97,8 @@ C2_LLM_STAGES = [
 @pytest.mark.asyncio
 @pytest.mark.parametrize("stage", C2_LLM_STAGES)
 async def test_c2_resumes_after_a_crash_at_each_stage_without_rework(stage: str, isolated_operational_db: Any) -> None:
-    from src.agent.graph import SimulatedCrashInterrupt, run_graph
+    from src.agent.graph import run_graph
+    from tests.crash import SimulatedCrashInterrupt, crash_after
     from src.models import Alert, RiskLevel
 
     alert = Alert(alert_id="ALT-2026-0412", rule_name="SCATTER_GATHER_900K", root_account="ACC-IND-1042",
@@ -109,7 +110,9 @@ async def test_c2_resumes_after_a_crash_at_each_stage_without_rework(stage: str,
     shared = {"calls": 0, "checks": 0}
     tid = f"thr-crash-{stage}"
     with pytest.raises(SimulatedCrashInterrupt):
-        await run_graph(alert=alert, mode="c2_multi", thread_id=tid, stop_after_node=stage, llm_client=_c2_fake(shared))
+        await run_graph(
+            alert=alert, mode="c2_multi", thread_id=tid, on_node=crash_after(stage), llm_client=_c2_fake(shared)
+        )
     resumed = await run_graph(alert=alert, mode="c2_multi", thread_id=tid, resume=True, llm_client=_c2_fake(shared))
     assert resumed.worksheet is not None
     assert shared["calls"] == ref_calls["calls"], "a resumed run must neither repeat nor skip LLM work"

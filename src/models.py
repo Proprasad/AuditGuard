@@ -227,6 +227,9 @@ class SpecialistFinding(StrictModel):
     missing_information: list[str] = Field(default_factory=list)
     recommended_next_action: str = ""
     limitations: list[str] = Field(default_factory=list)
+    # "specialist": the supporting/contradicting IDs are the specialist's own structured judgement (audit AG2-31);
+    # "inferred_from_id_type": it gave none, so they were inferred from evidence ID prefixes.
+    evidence_roles_source: Literal["specialist", "inferred_from_id_type"] = "inferred_from_id_type"
     execution_metadata: dict[str, Any] = Field(default_factory=dict)
 
 

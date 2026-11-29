@@ -21,11 +21,12 @@ from src.api.deps import (
     alert_from_db,
     api_deps,
     guard_alert_id,
+    require_alert_open,
     require_thread,
 )
 from src.api.services import approval as approval_service
 from src.api.services import runner
-from src.api.services.erasure import ErasureIncomplete, erase_customer
+from src.api.services.erasure import ErasureBlocked, ErasureIncomplete, erase_customer
 from src.api.services.threads import get_thread, thread_view
 from src.config import get_policy
 from src.core.canonical import NumericError, to_confidence
@@ -47,6 +48,7 @@ router = APIRouter()
 async def start_investigation(request: InvestigateRequest, principal: Principal = ANALYST) -> InvestigateResponse:
     guard_alert_id(request.alert_id)
     alert = await asyncio.to_thread(alert_from_db, request.alert_id)
+    await asyncio.to_thread(require_alert_open, request.alert_id)
     thread_id = await asyncio.to_thread(runner.register_thread, alert, request.agent_mode, principal.sub)
     runner.start_background(thread_id, alert, request.agent_mode)
     return InvestigateResponse(thread_id=thread_id, alert_id=request.alert_id, status="investigation_started")
@@ -79,6 +81,7 @@ def _response_for(thread: dict[str, Any]) -> InvestigateResponse:
 async def run_investigation_sync(request: InvestigateRequest, principal: Principal = ANALYST) -> InvestigateResponse:
     guard_alert_id(request.alert_id)
     alert = await asyncio.to_thread(alert_from_db, request.alert_id)
+    await asyncio.to_thread(require_alert_open, request.alert_id)
     thread_id = await asyncio.to_thread(runner.register_thread, alert, request.agent_mode, principal.sub)
     status = await runner.run_thread(thread_id, alert, request.agent_mode)
     thread = await asyncio.to_thread(require_thread, thread_id)
@@ -171,10 +174,15 @@ async def submit_human_decision(
     request: DecisionRequest,
     principal: Principal = ANALYST,
 ) -> dict[str, Any]:
-    if request.action == "approve" and not principal.at_least("senior_reviewer"):
+    # Approve and reject both end the human gate, so both are reviewer decisions; an analyst who disagrees with the
+    # draft edits it instead (audit AG2-27).
+    if request.action in ("approve", "reject") and not principal.at_least("senior_reviewer"):
         raise HTTPException(
             status_code=403,
-            detail={"code": "FORBIDDEN_ROLE", "message": "senior_reviewer role required to approve dispositions"},
+            detail={
+                "code": "FORBIDDEN_ROLE",
+                "message": f"senior_reviewer role required to {request.action} dispositions",
+            },
         )
     thread = await asyncio.to_thread(require_thread, thread_id)
     try:
@@ -276,6 +284,15 @@ async def export_investigation_report(thread_id: str, _principal: Principal = AN
 async def forget_customer(customer_id: str, principal: Principal = SENIOR) -> dict[str, Any]:
     try:
         result = await asyncio.to_thread(erase_customer, customer_id, principal.sub)
+    except ErasureBlocked as exc:
+        raise HTTPException(
+            status_code=409,
+            detail={
+                "code": "ERASURE_BLOCKED_ACTIVE_RUN",
+                "message": "An investigation for this customer is still running; retry once it pauses or ends.",
+                "threads": exc.threads,
+            },
+        ) from exc
     except ErasureIncomplete as exc:
         raise HTTPException(
             status_code=503,

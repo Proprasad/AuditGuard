@@ -6,9 +6,9 @@ Provides:
     coverage invariants and global `BudgetLedger` clamping (reserving critic/draft capacity).
   * `enrich_specialist_finding`: constructs evidence-rich, typed `SpecialistFinding` objects with
     claims, supporting/contradicting evidence, contradictions, missing info, limitations, and metadata.
-  * 6 durably checkpointed LangGraph nodes for live LLM `c2_multi`:
+  * 7 durably checkpointed LangGraph nodes for live LLM `c2_multi`:
     `supervisor_plan -> flow_tracer -> parallel_specialists -> hypothesis_evaluation
-     -> supervisor_replan_check --(replan)--> flow_replan -> hypothesis_evaluation
+     -> supervisor_replan_check --(replan)--> flow_replan -> post_replan_kyc -> hypothesis_evaluation
                                 --(critique)--> reporter_critic -> human_gate -> commit_disposition`
 """
 
@@ -29,8 +29,8 @@ from src.agent.c2_loop import (
 from src.agent.c2_routing import MANDATORY_ROLES, build_routing_plan
 from src.agent.hypothesis_eval import hypothesis_evaluation_node
 from src.agent.loop_context import retrieve_frozen_lessons
-from src.agent.planning import RunContext, c2_handoffs, sync_budget
-from src.agent.telemetry import compute_network_flow_summary
+from src.agent.planning import RunContext, c2_handoffs, sync_budget, widened_params
+from src.agent.telemetry import agent_status, compute_network_flow_summary, step_status
 from src.core.claims import classify_evidence_source
 from src.db.database import utc_now_iso
 from src.llm.client import LLMClientProtocol
@@ -92,6 +92,19 @@ def _handoffs_map(state: InvestigationState, max_calls: int) -> dict[str, Specia
     return by_role
 
 
+def _evidence_roles(
+    handoff: SpecialistHandOff, finding: SpecialistFinding, added: list[str], registry: dict[str, Any]
+) -> tuple[list[str], list[str]]:
+    """The specialist's own supporting/contradicting IDs, re-checked against the registry (audit AG2-31). Only when it
+    gave none are they inferred from the ID type, and `limitations` says so."""
+    if finding.evidence_roles_source == "specialist":
+        supporting = [i for i in finding.supporting_evidence_ids if i in registry]
+        return supporting, [i for i in finding.contradicting_evidence_ids if i in registry and i not in supporting]
+    supporting = [eid for eid in added if eid.startswith(("PATH-", "TXN-", "TX-", "CALC-", "REG-", "SOP-"))]
+    benign_or_ctx = [eid for eid in added if eid.startswith(("KYC-", "REGISTRY-", "CP-"))]
+    return supporting or added[:6], benign_or_ctx if handoff.target_agent == "flow_tracer" else []
+
+
 def enrich_specialist_finding(
     handoff: SpecialistHandOff,
     finding: SpecialistFinding,
@@ -100,12 +113,12 @@ def enrich_specialist_finding(
     degraded: list[str],
     tool_errors: list[dict[str, Any]],
     duration_ms: float,
+    started_at: str = "",
 ) -> SpecialistFinding:
     """Attach structured claims, evidence relevance, gaps, limitations, and execution metadata."""
     added = list(finding.evidence_ids_added)
     relevance = {eid: classify_evidence_source(eid, evidence_registry.get(eid)) for eid in added[:12]}
-    supporting = [eid for eid in added if eid.startswith(("PATH-", "TXN-", "TX-", "CALC-", "REG-", "SOP-"))]
-    benign_or_ctx = [eid for eid in added if eid.startswith(("KYC-", "REGISTRY-", "CP-"))]
+    supporting, contradicting = _evidence_roles(handoff, finding, added, evidence_registry)
     claims = [
         {
             "claim_id": f"{handoff.task_id}-CLM-01",
@@ -128,13 +141,15 @@ def enrich_specialist_finding(
         *(f"Tool error: {e.get('tool')}:{e.get('error_code')}" for e in tool_errors[-3:]),
         *degraded[-2:],
     ]
+    if finding.evidence_roles_source != "specialist":
+        limitations.append("Evidence roles inferred from ID type: the specialist gave no structured evidence lists.")
     return finding.model_copy(
         update={
             "objective": handoff.objective,
             "findings": [finding.summary],
             "claims": claims,
-            "supporting_evidence_ids": supporting or added[:6],
-            "contradicting_evidence_ids": benign_or_ctx if handoff.target_agent == "flow_tracer" else [],
+            "supporting_evidence_ids": supporting,
+            "contradicting_evidence_ids": contradicting,
             "evidence_relevance": relevance,
             "missing_information": missing,
             "recommended_next_action": next_act,
@@ -143,7 +158,9 @@ def enrich_specialist_finding(
                 "role": handoff.target_agent,
                 "allowed_tool_budget": handoff.allowed_tool_budget,
                 "tool_calls_used": finding.tool_calls,
+                "tool_errors": len(tool_errors),
                 "duration_ms": round(duration_ms, 1),
+                "started_at": started_at or utc_now_iso(),
             },
         }
     )
@@ -190,6 +207,7 @@ async def _flow_tracer_stage(
         degraded=flow_rt.degraded_evidence,
         tool_errors=ctx.box("flow_tracer").tool_errors,
         duration_ms=(time.perf_counter() - t0) * 1000,
+        started_at=ctx.node_started_at.get("flow_tracer", ""),
     )
     return {
         "alert": state.alert.model_copy(
@@ -251,6 +269,7 @@ async def _parallel_specialists_stage(
         degraded=benign_rt.degraded_evidence,
         tool_errors=ctx.box("benign_investigator").tool_errors,
         duration_ms=ms,
+        started_at=ctx.node_started_at.get("parallel_specialists", ""),
     )
     f_reg = enrich_specialist_finding(
         handoffs["regulatory_analyst"],
@@ -259,6 +278,7 @@ async def _parallel_specialists_stage(
         degraded=reg_rt.degraded_evidence,
         tool_errors=ctx.box("regulatory_analyst").tool_errors,
         duration_ms=ms,
+        started_at=ctx.node_started_at.get("parallel_specialists", ""),
     )
     return {
         "kyc_profiles": benign_rt.kyc_profiles,
@@ -301,10 +321,11 @@ async def _supervisor_replan_check_stage(
             "current_step": state.current_step + 1,
             **sync_budget(ctx),
         }
+    step = widened_params(ctx.policy, flow_rt.current_graph_params)  # config-derived default for omitted fields
     proposed = GraphParams(
-        time_window_days=req.time_window_days,
-        max_hops=req.max_hops,
-        amount_tolerance=req.amount_tolerance,
+        time_window_days=req.time_window_days if req.time_window_days is not None else step.time_window_days,
+        max_hops=req.max_hops if req.max_hops is not None else step.max_hops,
+        amount_tolerance=req.amount_tolerance if req.amount_tolerance is not None else step.amount_tolerance,
         min_intermediaries=flow_rt.current_graph_params.min_intermediaries,
     )
     updated_plan = (state.plan or InvestigationPlan(steps=[])).model_copy(update={"replan_reason": req.reason})
@@ -357,6 +378,7 @@ async def _flow_replan_stage(
         degraded=flow_rt.degraded_evidence,
         tool_errors=ctx.box("flow_tracer").tool_errors,
         duration_ms=(time.perf_counter() - t0) * 1000,
+        started_at=ctx.node_started_at.get("flow_replan", ""),
     )
     updated_plan = (state.plan or InvestigationPlan(steps=[])).model_copy(
         update={
@@ -383,6 +405,57 @@ async def _flow_replan_stage(
         **sync_budget(ctx),
     }
 
+POST_REPLAN_KYC_MAX_ACCOUNTS = 3
+
+
+def _uncovered_path_accounts(state: InvestigationState) -> list[str]:
+    """Accounts on the current candidate paths that have no KYC profile yet (in path order, de-duplicated)."""
+    covered = {str(k.get("account_id", "")) for k in state.kyc_profiles}
+    nodes = (str(n) for p in state.fund_flow_paths for n in p.nodes)
+    return [n for n in dict.fromkeys(nodes) if n and n not in covered]
+
+
+async def _post_replan_kyc_stage(
+    llm_client: LLMClientProtocol, state: InvestigationState, ctx: RunContext
+) -> dict[str, Any]:
+    """
+    After a C2 replan widens the graph, fetch KYC for newly discovered path accounts (audit AG2-09).
+
+    Deterministic tool calls (no LLM) under the `benign_investigator` toolbox, so RBAC and the shared ledger apply.
+    The reporter_critic's hand-off budget stays reserved; accounts that cannot be checked within the remaining
+    budget are recorded as `KYC unavailable for <acc>: ...`, which gap detection reports as missing KYC.
+    """
+    _ = llm_client
+    new_accounts = _uncovered_path_accounts(state)
+    base = {"current_node": "post_replan_kyc", "current_step": state.current_step + 1}
+    if not new_accounts:
+        return {**base, **sync_budget(ctx)}
+    handoffs = _handoffs_map(state, ctx.policy.budgets.max_tool_calls)
+    reserve = handoffs["reporter_critic"].allowed_tool_budget
+    room = max(0, ctx.policy.budgets.max_tool_calls - ctx.ledger.calls_used - reserve - 1)
+    to_check = new_accounts[: min(room, POST_REPLAN_KYC_MAX_ACCOUNTS)]
+    benign_rt = _runtime_from_state("benign_investigator", state, ctx, replanning_enabled=False)
+    box = ctx.box("benign_investigator")
+    box.set_sub_budget(box.calls + len(to_check))
+    for acc in to_check:
+        await benign_rt.execute("get_kyc_profile", {"account_id": acc})
+    checked = {str(k.get("account_id", "")) for k in benign_rt.kyc_profiles}
+    gaps = [
+        f"KYC unavailable for {acc}: "
+        + ("lookup failed after the replan" if acc in to_check else "not checked after the replan (tool budget)")
+        for acc in new_accounts
+        if acc not in checked
+    ]
+    return {
+        **base,
+        "kyc_profiles": benign_rt.kyc_profiles,
+        "evidence_registry": benign_rt.evidence_registry,
+        "tool_execution_log": benign_rt.tool_execution_log,
+        "degraded_evidence": sorted({*benign_rt.degraded_evidence, *gaps}),
+        **sync_budget(ctx),
+    }
+
+
 def _agent_runs(
     findings: list[SpecialistFinding], handoffs: dict[str, SpecialistHandOff], fallback_ms: float
 ) -> list[dict[str, Any]]:
@@ -392,8 +465,8 @@ def _agent_runs(
             "agent_id": f.agent_name,
             "agent_name": f.agent_name,
             "task": handoffs[f.agent_name].objective if f.agent_name in handoffs else f.task_id,
-            "status": "completed",
-            "started_at": now,
+            "status": agent_status(int((f.execution_metadata or {}).get("tool_errors", 0))),
+            "started_at": str((f.execution_metadata or {}).get("started_at") or now),
             "duration_ms": float((f.execution_metadata or {}).get("duration_ms", round(fallback_ms, 1))),
             "tool_calls": f.tool_calls,
             "summary": f.summary,
@@ -402,13 +475,13 @@ def _agent_runs(
     ]
 
 
-def _c2_workflow_steps() -> list[dict[str, Any]]:
+def _c2_workflow_steps(*, routing_fallback: bool, tool_errors: int, verification_failed: bool) -> list[dict[str, Any]]:
     return [
-        {"step": 1, "name": "Alert Intake & Supervisor Routing", "status": "completed"},
-        {"step": 2, "name": "Flow Tracer & Parallel Specialists", "status": "completed"},
+        {"step": 1, "name": "Alert Intake & Supervisor Routing", "status": step_status(degraded=routing_fallback)},
+        {"step": 2, "name": "Flow Tracer & Parallel Specialists", "status": step_status(degraded=bool(tool_errors))},
         {"step": 3, "name": "Competing Hypotheses & Claim Grounding", "status": "completed"},
         {"step": 4, "name": "Supervisor Review & Evidence-Driven Replan", "status": "completed"},
-        {"step": 5, "name": "Independent Critic & Verifier v2", "status": "completed"},
+        {"step": 5, "name": "Independent Critic & Verifier v2", "status": step_status(failed=verification_failed)},
         {"step": 6, "name": "Human Approval", "status": "waiting_approval"},
         {"step": 7, "name": "Case Commit & Reporting", "status": "pending"},
     ]
@@ -437,6 +510,7 @@ async def _reporter_critic_stage(
         degraded=merged_rt.degraded_evidence,
         tool_errors=ctx.box("reporter_critic").tool_errors,
         duration_ms=ms,
+        started_at=ctx.node_started_at.get("reporter_critic", ""),
     )
     all_findings = [*findings, f_critic]
     flow_summary = compute_network_flow_summary(
@@ -473,14 +547,18 @@ async def _reporter_critic_stage(
         "is_complete": True,
         "current_node": "reporter_critic",
         "current_step": state.current_step + 1,
-        "workflow_steps": _c2_workflow_steps(),
+        "workflow_steps": _c2_workflow_steps(
+            routing_fallback=(state.routing_plan or {}).get("source") == "fallback",
+            tool_errors=sum(int((f.execution_metadata or {}).get("tool_errors", 0)) for f in all_findings),
+            verification_failed=worksheet.verification_status == "failed",
+        ),
         "agent_runs": _agent_runs(all_findings, handoffs, ms),
         **sync_budget(ctx),
     }
 
 
 def make_c2_stage_nodes(llm_client: LLMClientProtocol) -> dict[str, Any]:
-    """Create the 6 durably checkpointed LangGraph stage nodes for live LLM `c2_multi` (bound to `llm_client`)."""
+    """Create the 7 durably checkpointed LangGraph stage nodes for live LLM `c2_multi` (bound to `llm_client`)."""
 
     def bind(stage: Callable[..., Awaitable[dict[str, Any]]]) -> Callable[..., Awaitable[dict[str, Any]]]:
         async def node(state: InvestigationState, ctx: RunContext) -> dict[str, Any]:
@@ -495,6 +573,7 @@ def make_c2_stage_nodes(llm_client: LLMClientProtocol) -> dict[str, Any]:
         "hypothesis_evaluation": hypothesis_evaluation_node,
         "supervisor_replan_check": bind(_supervisor_replan_check_stage),
         "flow_replan": bind(_flow_replan_stage),
+        "post_replan_kyc": bind(_post_replan_kyc_stage),
         "reporter_critic": bind(_reporter_critic_stage),
     }
 

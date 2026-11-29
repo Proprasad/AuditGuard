@@ -18,10 +18,11 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from decimal import Decimal
 import re
-from typing import Any, Literal
+from typing import Any, Literal, Optional
 
 from src.agent.critique import run_independent_critique
 from src.agent.planning import RunContext, sync_budget
+from src.config import get_policy
 from src.core.adapters import is_registered
 from src.core.canonical import to_money
 from src.core.claims import build_evidence_claims
@@ -393,9 +394,11 @@ def evaluate_competing_hypotheses(
     degraded_evidence: Sequence[str] = (),
     tool_errors: Sequence[Mapping[str, Any]] = (),
     replan_count: int = 0,
-    max_replans: int = 3,
+    max_replans: Optional[int] = None,
 ) -> CompetingHypothesisAssessment:
-    """Evaluate competing suspicious vs. benign hypotheses using grounded case evidence."""
+    """Evaluate competing suspicious vs. benign hypotheses; `max_replans` defaults to the configured budget."""
+    if max_replans is None:
+        max_replans = get_policy().budgets.max_replans
     sig = _case_signals(
         alert, transactions, fund_flow_paths, kyc_profiles, evidence_registry, degraded_evidence,
         at_max_window=replan_count >= max_replans,

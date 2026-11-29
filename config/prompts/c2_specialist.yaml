@@ -1,4 +1,4 @@
-version: "1.0.0"
+version: "1.1.0"
 agent: "c2_specialist"
 # Rendered by src/agent/prompts.py::render_specialist_prompt with str.format placeholders:
 # {role}, {objective}, {budget_slice}, {context_json}. Bump `version` on any change to the text.
@@ -14,4 +14,6 @@ template: |-
   - When calling `search_regulations`, formulate case-specific queries for the observed typology, competing benign hypothesis, and missing/degraded evidence; cite ONLY passage IDs returned by the tool.
   Current Investigation Context:
   {context_json}
-  Use your allowed tools to fulfill the objective, then summarize your findings concisely citing exact IDs.
+  Use your allowed tools to fulfill the objective. When you are done, reply with ONLY this JSON object:
+  {{"summary": "<concise findings citing exact IDs>", "supporting_evidence_ids": ["<IDs that support the suspicious hypothesis>"], "contradicting_evidence_ids": ["<IDs that support a benign explanation or weaken the suspicious one>"]}}
+  Use only evidence IDs returned by your tools; leave a list empty if nothing fits it.

@@ -87,7 +87,10 @@ def test_sse_stream_emits_complete_workbench_telemetry(client, auth):
     assert "interrupt_required" in events
 
     assert interrupt_payload is not None
-    st = interrupt_payload["state"]
+    # AG2-28: the durable, broadcast terminal event carries no state dump; the full state comes from /state.
+    assert "state" not in interrupt_payload and "worksheet" not in interrupt_payload
+    assert interrupt_payload["state_url"] == f"/api/v1/investigations/{tid}/state"
+    st = client.get(interrupt_payload["state_url"], headers=headers).json()["state"]
     assert st["flow_summary"]["total_outflow_inr"] == "900000.00"
     assert st["flow_summary"]["total_consolidated_inr"] == "828000.00"
     assert st["flow_summary"]["total_retained_inr"] == "72000.00"

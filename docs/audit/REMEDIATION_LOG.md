@@ -345,3 +345,179 @@ Tests: new `tests/test_audit_wave3.py` (22 tests). Adapted: `test_phase0_accepta
 | 3 tests using real `asyncio.sleep` | A flakiness risk, not a defect; left unchanged |
 | Start/stop idempotency as an automated test | `start.sh` needs a `.env`, which CI lacks. Verified manually in Wave 2 (second start detected, second stop clean); syntax and `--help` are tested |
 | Human tasks | `docs/audit/HUMAN_TASKS.md` |
+
+---
+
+# Stage 2 (AUDIT_REPORT_V2.md)
+
+## V2 Wave 1: critical security, state integrity, graph wiring (2026-11-28)
+
+Finding IDs refer to [AUDIT_REPORT_V2.md](AUDIT_REPORT_V2.md). Nothing is committed (`AGENTS.md` rule 6).
+
+### Changes
+
+| Finding | Change | Files |
+|---|---|---|
+| **AG2-01** (CRITICAL) | The guilt and tipping-off detectors now scope negation to the clause: `;`, `:`, `!`, `?`, `.` and contrastive conjunctions (`but`, `however`, …) end it. Affirming double negatives ("no doubt", "not a coincidence", "cannot be denied", "undeniably", …) no longer count as negation. Every occurrence of each phrase is checked, not just the first. A new family catches "constitute(s) / amount(s) to money laundering / fraud"; a modal hedge ("may constitute") is still allowed. `apply_output_guardrails` shares the detector, so both layers are fixed | `src/core/verifier_patterns.py` |
+| **AG2-02** (HIGH) | `mark_rejected` only moves a `pending_review` worksheet and raises `ALREADY_COMMITTED` / `WORKSHEET_NOT_PENDING` otherwise, writing nothing. `reject` runs its open-check and DB write under the same per-thread lock as the approve commit (new `graph.thread_lock`). The API maps the race to `409` | `src/db/case_repo.py`, `src/api/services/approval.py`, `src/agent/graph.py` |
+| **AG2-03** (HIGH) | `llm_mode="offline"` now sets `allow_llm=False`, so plan, hypothesis, critique and narrative make no LLM call at all. Internal paths that only need the deterministic graph (crash-test hook, resume of a deterministic thread) use the new `RunContext.force_deterministic` flag instead of pretending to be offline. Their label says `[deterministic graph: …, LLM-assisted nodes if enabled]`; real offline runs keep `[offline fallback: …, no LLM]` | `src/agent/graph.py`, `src/agent/planning.py` |
+| **AG2-07** (MEDIUM, Wave 1 per plan) | The bearer approval token reaches the commit node through a request-scoped `ContextVar`. Graph state and the `Command(resume=…)` value (both persisted by LangGraph) carry only `approval_token_present` and the non-secret `approval_token_id` | `src/agent/graph.py` |
+| **AG2-04** (HIGH) | The fixed "Missing evidence: Out-of-network beneficiary bank statements" sentence and `DEFAULT_MISSING_EVIDENCE` are gone. Worksheets (deterministic graph and C0) state the gaps found by `detect_missing_data`, or an explicit "No evidence gaps detected by automated checks (…)" statement. C0 now runs the same gap detection (`nodes.assess_state_evidence`) | `src/agent/drafting.py`, `src/agent/nodes.py`, `src/agent/c0_fixed.py` |
+| Tests | `tests/test_audit_v2_wave1.py` (25 tests). With the `src/` changes stashed, 15 of them fail; all pass with the fixes. The concurrent approve/reject test is timing-dependent and passes either way; the deterministic guard test covers the fix | `tests/test_audit_v2_wave1.py` |
+
+### Verification
+
+| Check | Result |
+|---|---|
+| `ruff` (CI rule set) | pass |
+| `mypy src/ --strict` | pass (97 files) |
+| `pytest tests/` | 339 passed (314 before plus 25 new) |
+| `eval.verify_gates` (scratch `SQLITE_DB_PATH`) | `smoke_replay_verified: true`, `held_out_zero_drift_verified: true` |
+| `eval.run_replay_suite` | Only wall-clock latency fields differed from the committed bundle (344 fields, all `latency*`), so the regenerated bundle and report were reverted to keep timing noise out of the diff. No smoke re-record was needed, so no spend |
+| `scripts/purge_operational_db.py --check` | Not run: it needs `data/auditguard.db`, which does not exist on this machine |
+
+### Residual
+
+| Item | Why |
+|---|---|
+| Hybrid deterministic graph plus LLM-assisted nodes still calls the LLM through the second `httpx` client (no cassette) | Only on forced-deterministic paths with the runtime LLM on, and now labelled as such. Merging the two clients is S7 (deferred) |
+| Negation detection is still pattern-based | Broader paraphrase coverage could use an LLM judge as a second signal (Wave 3 candidate) |
+
+## V2 Wave 2: resilience, budgets, boundaries (2026-11-28)
+
+### Changes
+
+| Finding | Change | Files |
+|---|---|---|
+| **AG2-11** | The hard-coded slug price table moved into `config/models.yaml` `pricing:` with the same values; `src/llm/cost.py` now reads only the policy, so `LLMClient`, the narrative/structured helpers and the pre-call ceilings all price a call identically. `MODEL_PRICING_PER_MILLION_USD` is removed | `config/models.yaml`, `src/llm/cost.py`, `src/llm/__init__.py` |
+| **AG2-10** | `BudgetLedger.try_reserve_llm` / `release_llm_reservation`: a call's worst-case cost (prompt ≈ chars/4 plus `max_tokens`) is reserved atomically before sending, so parallel C2 specialists cannot overshoot together. Every C1/C2 `chat` goes through `src/agent/llm_budget.budgeted_chat`, which refuses a call that could exceed `max_cost_usd_per_case` and records actual usage | `src/core/policy.py`, `src/agent/llm_budget.py` (new), `src/agent/loop.py`, `src/agent/c2_loop.py` |
+| **AG2-05** | Read-only Postgres sessions set psycopg `read_only` while idle, before the first statement, so every transaction is genuinely `READ ONLY` (verified live: the old code reported `transaction_read_only = off`). Outside dev, a missing `auditguard_ro` / `auditguard_case_writer` role raises `RestrictedRoleMissing` instead of silently running as the owner | `src/db/postgres_backend.py` |
+| **AG2-06** | `close()` resets `read_only`, role and `statement_timeout`; if any reset step fails the connection is closed before it goes back to the pool. Correction to the report: psycopg_pool already discards connections left mid-transaction, so the residual risk was a role-reset failure on an idle connection | `src/db/postgres_backend.py` |
+| **AG2-12** | `SupervisorRoutingPlan` gains `source` (`supervisor_llm` / `fallback`) and `fallback_reason`; every fallback path (budget refusal, no JSON, validation error) sets them and logs a warning. The `plan_updated` SSE event carries `routing_source` and the reason. Kept out of prompts, so replay is unchanged | `src/core/investigation_contracts.py`, `src/agent/c2_loop.py`, `src/api/services/runner.py` |
+| **AG2-09** | New LLM-C2 stage `post_replan_kyc` between `flow_replan` and `hypothesis_evaluation`: deterministic `get_kyc_profile` calls (no LLM) under the `benign_investigator` toolbox for path accounts that have no KYC yet, up to 3 accounts and never touching the reporter_critic's reserved budget. Accounts not checked, or whose lookup failed, are recorded as `KYC unavailable for <acc>: …`, which gap detection reports as missing KYC. (The deterministic C2 graph already re-ran its specialists after a replan.) Graph exports regenerated | `src/agent/c2_stages.py`, `src/agent/graph.py`, `src/api/services/runner.py`, `docs/graphs/` |
+| **AG2-15** | Erasure is refused with `409 ERASURE_BLOCKED_ACTIVE_RUN` while any of the subject's threads is `running`, and fails (`ErasureIncomplete`, retryable) if a new thread for the subject appeared during the erasure | `src/api/services/erasure.py`, `src/api/routes/investigations.py` |
+| **AG2-19** | Both investigation routes refuse an alert that already has a committed case (`409 ALERT_ALREADY_DISPOSITIONED`) before any work starts | `src/db/read_repo.py`, `src/api/deps.py`, `src/api/routes/investigations.py` |
+| **AG2-17** | The runtime LLM switch (sync DB read) is resolved via `asyncio.to_thread` before the graph is built (`RunContext.live_llm_active`); the approve path runs `verify_worksheet` in a worker thread | `src/agent/graph.py`, `src/agent/planning.py`, `src/api/services/approval.py` |
+| **AG2-08** | Workflow steps and agent runs derive status from real outcomes (`degraded` on tool errors, `failed` on verification failure, agents `completed_with_errors`), and `started_at` comes from the node's real start time (`RunContext.node_started_at`, set in `_wrap`; kept in `execution_metadata`, which never reaches a prompt). The workbench shows `degraded` steps (amber `!`) and flags agents with errors; static asset versions bumped | `src/agent/telemetry.py`, `src/agent/nodes.py`, `src/agent/loop.py`, `src/agent/c0_fixed.py`, `src/agent/c2_stages.py`, `src/ui/static/` |
+| Tests | `tests/test_audit_v2_wave2.py` (16), `tests/test_postgres_live.py` (1 unit + 4 live tests, skipped unless `AUDITGUARD_TEST_PG_DSN` is set) | |
+
+### Verification
+
+| Check | Result |
+|---|---|
+| `ruff` (CI rule set), `mypy src/ --strict` | pass (98 files) |
+| `pytest tests/` | 339 passed, 4 skipped (live Postgres); **1 failing: the smoke replay gate, pending the AG2-09 re-record** |
+| `eval.verify_gates` with the AG2-09 stage disabled | smoke replay ✓, held-out zero drift ✓: every other Wave 2 change is cassette-neutral |
+| `eval.verify_gates` as committed | **smoke replay: `CassetteMissError` in C2 `reporter_critic`** (expected: new KYC evidence reaches the critic prompt in cases that replan) |
+| Live Postgres 16 (throwaway container, removed after) | 5/5 live tests pass; old code fails the read-only test. End-to-end rule_engine investigation, commit, replay refusal and late-reject refusal all work on Postgres |
+
+### Smoke re-record for AG2-09: attempted, not completed (2026-11-28)
+
+- Approved by the project owner. Before recording, the baseline-rebuild script was checked to reproduce `eval/baselines/e1_smoke_expected.json` byte-for-byte from a replay of the current cassette, and the cassette, baseline, bundle and report were backed up to the session scratchpad.
+- The live recording (into a scratch cassette, not the repo) stopped after 128 calls with OpenRouter `402 Payment Required` ("requires more credits, or fewer max_tokens … can only afford 657"). Those 128 calls cost **$0.406** by the policy price table. Record mode always calls live, so the partial cassette cannot be reused.
+- **Cost correction:** the AG-15 entry above reports "$0.0622 of live calls (C1 $0.0274, C2 $0.0348)". Those are per-case means, not totals. A full 10-case smoke recording costs about **$0.73** at current prices (10 × ($0.0274 + $0.0456)).
+- Repo state: the AG2-09 stage is wired in; the committed cassette, baseline, bundle and report are unchanged; the smoke replay gate fails until a re-record completes (or AG2-09's graph edge is taken out).
+
+### Smoke re-record for AG2-09: completed (2026-11-29)
+
+- A second attempt was refused on its first call (`403 Key limit exceeded`, the old key's $5.00 lifetime cap); nothing was recorded or spent. The owner then put a new OpenRouter key in `.env`.
+- Third attempt: 266 live calls into a scratch cassette, about **$0.71** by the policy price table (per case: C1 $0.0263, C2 $0.0444). Replaying the new cassette matched the recording on all 14 gate metrics in all 4 modes.
+- Installed `eval/cassettes/e1_smoke_10.jsonl` and rebuilt `eval/baselines/e1_smoke_expected.json` from the replay with the script verified byte-identical earlier. `eval.run_replay_suite` then regenerated `eval/replay_bundle/*` and `docs/evaluation_report.md` (the held-out bundle changed only in latency fields). The originals are backed up in the session scratchpad.
+
+**Smoke slice (10 dev cases), old cassette → new cassette** (c0_fixed and rule_engine unchanged):
+
+| Metric | c1_single | c2_multi |
+|---|---|---|
+| Disposition accuracy | 30% → 30% | 30% → 40% |
+| Macro-F1 | unchanged (0.154) | 0.232 → 0.300 |
+| Weighted error cost | unchanged (1.40) | 1.40 → 1.20 |
+| Evidence recall / precision | 25.2 / 57.9% → 21.4 / 59.8% | 11.7 / 51.5% → 13.3 / 52.0% |
+| Citation validity | 40% → 60% | 100% → 100% |
+| INR arithmetic error rate | 2.9% → 0% | 0% → 0% |
+| Tool error rate | 13.8% → 16.4% | 31.5% → 28.4% |
+| Tool calls / case | 13.8 → 14.6 | 14.3 → 13.4 |
+| Cost / case | $0.0274 → $0.0263 | $0.0456 → $0.0444 |
+
+Only C2 is affected by AG2-09 (C1 does not change code path); the C1 differences are ordinary run-to-run LLM variation. With 10 cases and one repeat none of these differences is statistically meaningful.
+
+### Final verification
+
+| Check | Result |
+|---|---|
+| `ruff` (CI rule set), `mypy src/ --strict` | pass (98 files) |
+| `pytest tests/` | **356 passed**, 4 skipped (live Postgres, need `AUDITGUARD_TEST_PG_DSN`) |
+| `eval.verify_gates` | smoke replay ✓ (new cassette), held-out zero drift ✓ |
+
+## V2 Wave 3: typing, grounding, hardening (2026-11-29)
+
+All fifteen Wave 3 findings are fixed. The first thirteen (table below) change no recorded LLM request: after them, `eval.run_replay_suite` reproduced the cassette, baseline, bundle and report apart from latency fields. AG2-22's two recorded-prompt sites and AG2-31 do change recorded requests; they were done afterwards with one approved smoke re-record (see the last subsection).
+
+### Changes
+
+| Finding | Fix |
+|---|---|
+| AG2-13 grounding | New `src/core/verifier_grounding.py`. A prose amount or percentage in a sentence that cites data evidence (`PATH-/TXN-/KYC-/CALC-/REGISTRY-/CP-`) must match those records (or sums across them, or the alert amount), else `MISATTRIBUTED_AMOUNT` / `MISATTRIBUTED_PERCENTAGE`. Sentences without a data reference keep the case-wide check. Each cited ID resolves to one record, so sums never double-count. Citation relevance now fails closed when any cited clause's category is unknown. |
+| AG2-14 trimming | `trim_live_context` moves the cut back to the assistant message that owns the tool replies, so the newest tool batch is always kept whole. |
+| AG2-16 Decimal | Confidence is `Decimal` end to end (`decide_disposition`, C0 rule synthesis and complements, `format_rationale_with_missing`, drafting and narrative signatures). `_typology_query` compares `Decimal` retention against the `Decimal` threshold. |
+| AG2-20 recursion | `recursion_limit(policy, mode)`: 5 supersteps per pass for the deterministic C2 graph (28 at `max_replans=3`), 4 elsewhere (24). `Budgets.max_replans` is bounded `<= 10`, and per-run `budget_overrides` are validated against the same bounds (values kept as given, since the caps appear in recorded prompts). |
+| AG2-21 defaults | `SupervisorReplanCheck` fields left out by the supervisor are filled from one `widened_params` step; `evaluate_competing_hypotheses(max_replans=None)` reads the budget; `LLMClient(timeout_s=None)` reads `timeouts.llm_call_seconds`. |
+| AG2-22 (narrative only) | The narrative-LLM evidence JSON is sent inside `<untrusted_data source="investigation_evidence">`. That client has no cassette (deferred S7), so nothing recorded changes. |
+| AG2-23 crash hook | `run_graph(stop_after_node=...)` and `SimulatedCrashInterrupt` are gone from `src/`. `run_graph` and the mode wrappers take a plain `on_node` observer; the crash helper lives in `tests/crash.py`. One test that relied on the hook silently forcing the deterministic graph now passes `force_deterministic=True` explicitly. |
+| AG2-24 thread binding | `commit_case` refuses a token whose `thread_id` (or the worksheet's) differs from the commit's: `TOKEN_THREAD_MISMATCH`. |
+| AG2-25 log entries | `tool_execution_log` entries carry a run-wide `seq`, so identical calls stay separate entries. `calc_log` keeps keying by `calc_id`, which names the exact computation (adding `seq` there would change judge packets and the judge cassette). |
+| AG2-26 locks | `thread_lock` uses a `WeakValueDictionary`: a lock lives exactly as long as it is held or awaited, with no eviction race. Still process-local (single-worker deployment, documented). |
+| AG2-27 authorisation | Reject now requires `senior_reviewer`, like approve; analysts edit. Read access is not scoped by team or ownership, since the repo has no team model (still open). |
+| AG2-28 event payloads | The terminal SSE event stores and streams IDs, the hash and counters only (no `state`, `worksheet` or `rationale`), plus `state_url`. The workbench fetches the full state from the role-checked `/state` endpoint. Static assets bumped to `v=1.2.4`. |
+| AG2-29 exceptions | The MCP boundary catches only transport and tool errors (`McpError`, `FastMCPError`, `ClientError`, `httpx.HTTPError`, `OSError`, FastMCP's `RuntimeError`, anyio stream errors); a programming error now raises instead of becoming `MCP_UNAVAILABLE`. `validate_graph_params` catches `(InvalidOperation, ValueError, TypeError)`. |
+| AG2-30 shutdown | Lifespan shutdown cancels and awaits background investigations (`runner.shutdown_background`) before closing the MCP pool, LLM client and DB pool, then marks them `interrupted` so they can be resumed. |
+| File size | `graph.py` was 638 lines and `nodes.py` 605 (limit 600). Reducers, the recursion bound and thread locks moved to `src/agent/graph_state.py`; graph telemetry moved to `src/agent/node_telemetry.py`. Now 556 and 530 lines. |
+
+Tests: `tests/test_audit_v2_wave3.py` (23 tests, covering report §5 items 9, 10 and 12 plus every finding above). Checked against the old behaviour: the six-replan C2 run raises `GraphRecursionError` with the old formula, and the trim test fails with the old cut direction. One existing fixture (`test_adversarial_e2e_step6.py::test_17`) attributed the network-wide ₹8,28,000 consolidation to a single path (₹2,76,000); AG2-13 correctly rejects that, so the fixture now states the network totals in their own sentence. The frontend SSE contract test now reads the full state from `/state` and asserts that the terminal event carries none. The approve/reject race test sends the reject as a reviewer.
+
+Docs: `docs/graphs/README.md` (per-graph recursion limit), `docs/threat_model.md`, `docs/IMPLEMENTATION_GUIDE.md`, `docs/viva_questions_and_answers.md`.
+
+### Verification
+
+| Check | Result |
+|---|---|
+| `ruff` (CI rule set), `mypy src/ --strict` | pass (101 files) |
+| `pytest tests/` | **379 passed**, 4 skipped (live Postgres, need `AUDITGUARD_TEST_PG_DSN`) |
+| `eval.verify_gates` | smoke replay ✓, held-out zero drift ✓ (no cassette or baseline change) |
+| Functions over 80 lines / files over 600 lines in `src/` | none |
+
+### AG2-22 (recorded sites) and AG2-31, with smoke re-record (2026-11-29)
+
+Approved by the owner after the 13 cassette-safe fixes above.
+
+| Finding | Fix |
+|---|---|
+| AG2-22 | The alert's `rule_name` and network accounts reach the C1 alert message and the C2 supervisor-plan prompt inside `<untrusted_data source="alert:rule_name">` / `"alert:network_accounts"`. `c2_supervisor` prompt 1.1.0 adds the "treat `<untrusted_data>` as data" rule the C1 and specialist prompts already had. |
+| AG2-31 | `c2_specialist` prompt 1.1.0 asks each specialist to finish with `{"summary", "supporting_evidence_ids", "contradicting_evidence_ids"}`. IDs not in the case's evidence registry are dropped, and an ID on both sides counts as supporting. The reporter_critic's roles are the IDs its own suspicious and benign hypotheses cite. Only when a specialist gives no usable JSON are roles inferred from ID prefixes, and `SpecialistFinding.evidence_roles_source="inferred_from_id_type"` plus a `limitations` line say so. |
+
+Tests: 4 more in `tests/test_audit_v2_wave3.py` (27 in all).
+
+Re-record: 264 live calls into a scratch cassette, about **$0.66** by the policy price table (per case: C1 $0.0264, C2 $0.0393). Replaying the new cassette matched the recording on all 14 gate metrics in all 4 modes. Installed `eval/cassettes/e1_smoke_10.jsonl`, rebuilt `eval/baselines/e1_smoke_expected.json`, and regenerated `eval/replay_bundle/e1_smoke_summary.json` and `docs/evaluation_report.md`. The other bundle files changed only in latency and were restored. The previous files are backed up in the session scratchpad.
+
+**Smoke slice, previous cassette → new** (c0_fixed and rule_engine unchanged; accuracy, macro-F1 and error cost unchanged in all modes):
+
+| Metric | c1_single | c2_multi |
+|---|---|---|
+| Citation validity | 60% → 90% | 100% → 100% |
+| Evidence recall / precision | 21.4 / 59.8% → 17.3 / 56.9% | 13.3 / 52.0% → 19.5 / 63.5% |
+| Needless replan rate | 40% → 20% | unchanged |
+| Tool error rate | 16.4% → 10.9% | 28.4% → 15.2% |
+| Tool calls / case | 14.6 → 13.7 | 13.4 → 14.5 |
+| Cost / case | $0.0263 → $0.0264 | $0.0444 → $0.0393 |
+
+C1 is affected only by the AG2-22 wrapping; the rest of its movement is run-to-run LLM variation. With 10 cases and one repeat none of these differences is statistically meaningful.
+
+### Final verification
+
+| Check | Result |
+|---|---|
+| `ruff` (CI rule set), `mypy src/ --strict` | pass (101 files) |
+| `pytest tests/` | **383 passed**, 4 skipped (live Postgres, need `AUDITGUARD_TEST_PG_DSN`) |
+| `eval.verify_gates` | smoke replay ✓ (new cassette), held-out zero drift ✓ |
+| Files over 600 lines / functions over 80 lines in `src/` | none |
+
+Still open: AG2-27 read scoping by team or ownership (no team model in the repo); multi-worker thread locking (process-local locks, single-worker deployment).

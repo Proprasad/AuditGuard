@@ -14,6 +14,7 @@ from pydantic import Field
 
 from src.config import PROJECT_ROOT
 from src.core.policy import PolicyConfig
+from src.guardrails.guardrails import wrap_untrusted_data
 from src.models import Alert, StrictModel
 
 
@@ -87,10 +88,15 @@ def render_c1_system_prompt(
 
 def render_alert_user_message(alert: Alert) -> str:
     """Initial user message presenting trusted Alert metadata to the investigator."""
-    net = ", ".join(alert.network_accounts[:12]) if alert.network_accounts else "(fetch via get_alert_context)"
+    # The rule name and account list come from the alerting system, so they travel as untrusted data (AG2-22).
+    net = (
+        wrap_untrusted_data(", ".join(alert.network_accounts[:12]), "alert:network_accounts")
+        if alert.network_accounts
+        else "(fetch via get_alert_context)"
+    )
     return (
         f"Investigate Alert `{alert.alert_id}`:\n"
-        f"- Triggered Rule: `{alert.rule_name}`\n"
+        f"- Triggered Rule: {wrap_untrusted_data(alert.rule_name, 'alert:rule_name')}\n"
         f"- Seed / Root Account: `{alert.root_account}`\n"
         f"- Alert Amount: `INR {alert.total_amount_inr}`\n"
         f"- Initial Network Accounts: {net}\n\n"

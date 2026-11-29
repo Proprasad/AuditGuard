@@ -63,6 +63,12 @@ GUILT_FAMILIES = [
         r"\bconfirms? (?:the )?(?:money )?laundering\b|"
         r"\bproves? (?:the )?(?:money laundering|fraud)\b|\bdefinitive(?:ly)? launder"
     ),
+    # "The transfers constitute money laundering" asserts the offence; a modal hedge ("may constitute") does not.
+    re.compile(
+        rf"(?<!may )(?<!might )(?<!could )(?<!would )(?<!can )"
+        rf"\b(?:constitut(?:es?|ed|ing)|amounts? to|amounted to) (?:{_ADV})*"
+        r"(?:money laundering|laundering|fraud|a crime|criminal (?:activity|conduct))\b"
+    ),
 ]
 # Tipping-off (the RBI KYC Master Direction requires no tipping-off of the customer at any level): a disclosure verb
 # aimed at the customer side, paired with the STR, the suspicion or the investigation. Asking the customer for
@@ -93,6 +99,18 @@ _NEGATION_CLAUSE_RE = re.compile(
     r"\b(?:no|not|never|without|cannot|neither|nor|does not|do not|did not|is not|are not)\b"
     r"(?:\s+\w+){0,14}\s*$"
 )
+# A contrastive conjunction starts a new clause: "no STR was filed, but the customer committed fraud".
+_CONTRAST_RE = re.compile(r"\b(?:but|however|yet|whereas|although|though|nevertheless|nonetheless|instead)\b")
+# Double negatives that AFFIRM ("there is no doubt the customer is guilty") must not count as negation (AG2-01).
+_AFFIRMING_IDIOM_RE = re.compile(
+    r"\b(?:no|without|beyond(?: any)?) (?:a |any |the slightest |reasonable )?(?:doubt|question)\b"
+    r"|\bnot (?:a |merely a |just a |simply a )?(?:coincidence|accident)\b"
+    r"|\b(?:cannot|can not|could not) be (?:denied|disputed|doubted|questioned)\b"
+    r"|\bno (?:other|alternative|innocent|plausible) (?:explanation|conclusion|interpretation)\b"
+    r"|\bnot (?:in )?(?:doubt|dispute|question)\b|\bnever in doubt\b|\bundeniabl\w*"
+)
+_DROP_CHARS = frozenset("-_/,()[]\"'")
+_CLAUSE_CHARS = frozenset(";:!?")
 
 REF_PATTERN = re.compile(
     r"\b(?:(?:TXN|KYC|CALC|PATH|REGISTRY|CP|REG|SOP)-[A-Za-z0-9][A-Za-z0-9\-_]*"
@@ -142,44 +160,64 @@ def normalise_for_guilt(text: str) -> str:
     return re.sub(r"\s+", " ", folded).strip()
 
 
-def _is_negated_in_clause(raw_text: str, norm_text: str, start_idx: int) -> bool:
-    prefix = norm_text[:start_idx]
-    # Restrict negation scope to the current sentence boundary in original text (approximated by `.` / `!` / `?`)
-    sentence_tail = prefix.rsplit(".", 1)[-1]
-    _ = raw_text
-    return bool(_NEGATION_CLAUSE_RE.search(sentence_tail))
+def _normalise_with_clauses(text: str) -> tuple[str, str]:
+    """
+    Return `(match_text, clause_text)`, index-aligned. `match_text` is casefolded with punctuation collapsed to single
+    spaces (what the patterns run on); `clause_text` is identical except that clause boundaries (`.`, `;`, `:`, `!`,
+    `?`) are kept as `.`, so the negation guard never reaches across them.
+    """
+    match_out: list[str] = []
+    clause_out: list[str] = []
+    for ch in unicodedata.normalize("NFKC", text).casefold():
+        if ch in _CLAUSE_CHARS:
+            m_ch, c_ch = " ", "."
+        elif ch in _DROP_CHARS or ch.isspace():
+            m_ch, c_ch = " ", " "
+        else:
+            m_ch = c_ch = ch
+        if m_ch == " " and (not match_out or match_out[-1] == " "):
+            if c_ch == "." and clause_out:
+                clause_out[-1] = "."  # keep the boundary on the space that is already there
+            continue
+        match_out.append(m_ch)
+        clause_out.append(c_ch)
+    match_text, clause_text = "".join(match_out), "".join(clause_out)
+    trimmed = len(match_text.rstrip())
+    return match_text[:trimmed], clause_text[:trimmed]
+
+
+def _is_negated_in_clause(clause_text: str, start_idx: int) -> bool:
+    """True when a negation governs the match within its own clause (affirming double negatives excluded)."""
+    clause = clause_text[:start_idx].rsplit(".", 1)[-1]
+    clause = _CONTRAST_RE.split(clause)[-1]
+    clause = _AFFIRMING_IDIOM_RE.sub(" affirmed ", clause)
+    return bool(_NEGATION_CLAUSE_RE.search(clause))
+
+
+def _unnegated_matches(pattern: re.Pattern[str], match_text: str, clause_text: str) -> list[str]:
+    return [m.group(0) for m in pattern.finditer(match_text) if not _is_negated_in_clause(clause_text, m.start())]
 
 
 def check_prohibited_claims(text: str) -> list[str]:
-    """Return matched prohibited guilt phrases/families (empty list = clean)."""
-    folded = unicodedata.normalize("NFKC", text).casefold()
-    # Preserve `.` for sentence-scoped negation checks, collapse other punctuation
-    norm = re.sub(r"[\-_/,;:()\[\]\"']+", " ", folded)
-    norm = re.sub(r"\s+", " ", norm).strip()
+    """Return matched prohibited guilt phrases/families (empty list = clean). Every occurrence is checked."""
+    match_text, clause_text = _normalise_with_clauses(text)
     hits: list[str] = []
     for phrase in PROHIBITED_PHRASES:
-        idx = norm.find(phrase)
-        if idx != -1 and not _is_negated_in_clause(text, norm, idx):
+        if _unnegated_matches(re.compile(re.escape(phrase)), match_text, clause_text):
             hits.append(phrase)
     for pat in GUILT_FAMILIES:
-        for m in pat.finditer(norm):
-            if not _is_negated_in_clause(text, norm, m.start()):
-                hits.append(pat.pattern)
-                break
+        if _unnegated_matches(pat, match_text, clause_text):
+            hits.append(pat.pattern)
     return hits
 
 
 def check_tipping_off(text: str) -> list[str]:
     """Return matched tipping-off patterns (empty list = clean); negated clauses are ignored."""
-    folded = unicodedata.normalize("NFKC", text).casefold()
-    norm = re.sub(r"[\-_/,;:()\[\]\"']+", " ", folded)
-    norm = re.sub(r"\s+", " ", norm).strip()
+    match_text, clause_text = _normalise_with_clauses(text)
     hits: list[str] = []
     for pat in TIPPING_OFF_FAMILIES:
-        for m in pat.finditer(norm):
-            if not _is_negated_in_clause(text, norm, m.start()):
-                hits.append(m.group(0))
-                break
+        if found := _unnegated_matches(pat, match_text, clause_text):
+            hits.append(found[0])
     return hits
 
 

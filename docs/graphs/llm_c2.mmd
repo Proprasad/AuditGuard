@@ -11,6 +11,7 @@ graph TD;
 	hypothesis_evaluation(hypothesis_evaluation)
 	supervisor_replan_check(supervisor_replan_check)
 	flow_replan(flow_replan)
+	post_replan_kyc(post_replan_kyc)
 	reporter_critic(reporter_critic)
 	human_gate(human_gate)
 	commit_disposition(commit_disposition)
@@ -18,12 +19,13 @@ graph TD;
 	__start__ --> supervisor_plan;
 	commit_disposition -.-> __end__;
 	commit_disposition -.-> human_gate;
-	flow_replan --> hypothesis_evaluation;
+	flow_replan --> post_replan_kyc;
 	flow_tracer --> parallel_specialists;
 	human_gate -.-> __end__;
 	human_gate -.-> commit_disposition;
 	hypothesis_evaluation --> supervisor_replan_check;
 	parallel_specialists --> hypothesis_evaluation;
+	post_replan_kyc --> hypothesis_evaluation;
 	reporter_critic --> human_gate;
 	supervisor_plan --> flow_tracer;
 	supervisor_replan_check -.-> flow_replan;

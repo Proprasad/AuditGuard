@@ -19,7 +19,7 @@ from fastapi.staticfiles import StaticFiles
 from starlette.responses import Response
 
 from src.agent.llm_client import close_shared_llm_client, open_shared_llm_client
-from src.api.services.runner import mark_interrupted_threads
+from src.api.services.runner import mark_interrupted_threads, shutdown_background
 from src.api.users import ensure_seed_users
 from src.config import env_mapping, reload_policy, settings, validate_startup
 from src.db.database import ensure_dev_alerts_seeded, init_db, use_postgres_active
@@ -65,6 +65,7 @@ async def lifespan(_app: FastAPI) -> AsyncGenerator[None, None]:
     try:
         yield
     finally:
+        await shutdown_background()  # before the pools that running investigations use are closed (AG2-30)
         await close_mcp_client_pool()
         await close_shared_llm_client()
         await asyncio.to_thread(close_postgres_pool)

@@ -36,7 +36,7 @@ async def run_multi_agent(
     run_id: Optional[str] = None,
     seed: Optional[int] = None,
     resume: bool = False,
-    stop_after_node: Optional[str] = None,
+    on_node: Optional[Callable[[dict[str, Any]], None]] = None,
     on_event: Optional[Callable[[str, dict[str, Any]], None]] = None,
 ) -> InvestigationState:
     """C2 supervisor coordinating 4 RBAC specialists under a shared BudgetLedger."""
@@ -45,7 +45,7 @@ async def run_multi_agent(
         mode="c2_multi",
         thread_id=thread_id or f"thr-{uuid.uuid4().hex[:12]}",
         resume=resume,
-        stop_after_node=stop_after_node,
+        on_node=on_node,
         replanning_enabled=replanning_enabled,
         deterministic_verifier=deterministic_verifier,
         defenses_enabled=defenses_enabled,

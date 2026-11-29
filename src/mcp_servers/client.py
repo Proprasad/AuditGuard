@@ -21,13 +21,32 @@ import os
 import time
 from typing import Any, cast
 
+import anyio
 from fastmcp import Client
 from fastmcp.client.transports import StreamableHttpTransport
+from fastmcp.exceptions import ClientError, FastMCPError
+import httpx
+from mcp.shared.exceptions import McpError
 
 from src.config import get_policy, settings
 from src.mcp_servers.http_auth import MCP_TOKEN_HEADER, mcp_service_token
 from src.observability.correlation import current_correlation_id
 from src.observability.metrics import MCP_TOOL_CALLS_TOTAL, MCP_TOOL_DURATION
+
+# Failures of the MCP transport or the remote tool, returned as an `MCP_UNAVAILABLE` envelope. FastMCP reports a
+# failed connection or session as `RuntimeError`. Anything else (a TypeError, KeyError, ... in our own code) is a
+# programming error and propagates instead of being disguised as an outage (audit AG2-29).
+_TRANSPORT_ERRORS: tuple[type[BaseException], ...] = (
+    McpError,
+    FastMCPError,
+    ClientError,
+    httpx.HTTPError,
+    OSError,
+    RuntimeError,
+    anyio.ClosedResourceError,
+    anyio.BrokenResourceError,
+    anyio.EndOfStream,
+)
 
 logger = logging.getLogger("auditguard.mcp")
 
@@ -184,7 +203,7 @@ async def _call_mcp_tool(
             await _evict_pooled_http_client(server)
         logger.warning("MCP timeout server=%s tool=%s after %ss", server, tool, timeout)
         return error_envelope(server, tool, "MCP_TIMEOUT", f"{server}.{tool} timed out after {timeout}s")
-    except Exception as exc:  # noqa: BLE001 - transport boundary: surfaced as an explicit error envelope
+    except _TRANSPORT_ERRORS as exc:
         if use_pool:
             await _evict_pooled_http_client(server)
         logger.warning("MCP transport failure server=%s tool=%s: %s", server, tool, exc)

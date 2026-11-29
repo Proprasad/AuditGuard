@@ -372,9 +372,9 @@ def build_hypotheses_from_finish(sub: FinishInvestigationInput) -> list[Hypothes
     ]
 
 
-def format_rationale_with_missing(sub: FinishInvestigationInput) -> tuple[DispositionDecision, float, str]:
+def format_rationale_with_missing(sub: FinishInvestigationInput) -> tuple[DispositionDecision, Decimal, str]:
     disp = DispositionDecision(sub.recommended_disposition)
-    conf = float(to_confidence(sub.confidence_score))
+    conf = to_confidence(sub.confidence_score)
     rationale = sub.recommendation_rationale.strip()
     missing_joined = "; ".join(m.strip() for m in sub.missing_evidence if m.strip())
     if missing_joined and "missing evidence" not in rationale.lower():

@@ -5,8 +5,10 @@ The two stores cannot share one transaction, so the order is fixed and every fai
   1. The checkpoint saver is purged first. If that fails, nothing has changed; the call fails and can be retried.
   2. The operational tables are then redacted in one DB transaction. If that fails, the saver copy is already gone
      (over-erasure of the subject's own data is the safe direction); the call fails and a retry completes it.
-Each failure writes a `customer_erasure_failed` audit row (hashed customer id, stage, error type) and raises
-`ErasureIncomplete`; the API maps it to `503 ERASURE_INCOMPLETE`. Erasure is idempotent, so retrying is safe.
+Erasure is refused up front (`409 ERASURE_BLOCKED_ACTIVE_RUN`) while any of the subject's investigations is still
+running, because a running graph re-persists its state after every node (audit AG2-15). Each failure writes a
+`customer_erasure_failed` audit row (hashed customer id, stage, error type) and raises `ErasureIncomplete`; the API
+maps it to `503 ERASURE_INCOMPLETE`. Erasure is idempotent, so retrying is safe.
 
 Not covered (see docs/memory_policy.md): run transcripts under `runs/<run_id>/` and log lines already shipped
 to Loki, which are bounded by their own retention instead.
@@ -41,6 +43,14 @@ def _db_errors() -> tuple[type[BaseException], ...]:
 
 
 _DB_ERRORS = _db_errors()
+
+
+class ErasureBlocked(RuntimeError):
+    """Raised before anything is erased when one of the subject's investigations is still running (AG2-15)."""
+
+    def __init__(self, threads: list[str]) -> None:
+        super().__init__(f"{len(threads)} investigation(s) for this customer are still running")
+        self.threads = threads
 
 
 class ErasureIncomplete(RuntimeError):
@@ -121,6 +131,12 @@ def _purge_langgraph_saver(threads: list[str]) -> int:
     return removed
 
 
+def _running_threads(conn: DbConn, threads: list[str]) -> list[str]:
+    return _select_col(
+        conn, "SELECT thread_id FROM thread_checkpoints WHERE thread_id = ? AND status = 'running'", threads
+    )
+
+
 def _collect_scope(conn: DbConn, customer_id: str) -> _Scope:
     acc_rows = conn.execute("SELECT account_id FROM accounts WHERE customer_id = ?", (customer_id,)).fetchall()
     accounts = [str(r[0]) for r in acc_rows]
@@ -191,6 +207,10 @@ def erase_customer(customer_id: str, actor: str) -> dict[str, Any]:
     customer_hash = hashlib.sha256(customer_id.encode("utf-8")).hexdigest()[:16]
     with get_db() as conn:
         scope = _collect_scope(conn, customer_id)
+        running = _running_threads(conn, scope.threads)
+    if running:
+        # A running graph re-persists its full state after every node, which would undo the erasure (AG2-15).
+        raise ErasureBlocked(running)
     try:
         saver_removed = _purge_langgraph_saver(scope.threads)
     except _DB_ERRORS as exc:
@@ -201,6 +221,12 @@ def erase_customer(customer_id: str, actor: str) -> dict[str, Any]:
     except _DB_ERRORS as exc:
         raise _fail("operational", exc, actor, customer_hash) from exc
     counts["langgraph_saver"] = saver_removed
+    with get_db() as conn:
+        late = [t for t in _collect_scope(conn, customer_id).threads if t not in scope.threads]
+    if late:
+        # An investigation was registered while erasing; its data was not covered. Fail loudly so the retry does.
+        late_exc = RuntimeError(f"{len(late)} new thread(s)")
+        raise _fail("new_investigation_during_erasure", late_exc, actor, customer_hash)
     mem_profile_removed, mem_episodes_removed = memory_store.evict_customer_cache(customer_id)
     result = {
         "customer_id": customer_id,

@@ -13,8 +13,9 @@ C2 building blocks used by the LangGraph stage nodes in `src/agent/c2_stages.py`
 from __future__ import annotations
 
 import asyncio
-from decimal import Decimal
+from collections.abc import Mapping
 import json
+import logging
 import re
 from typing import Any, Optional
 
@@ -22,11 +23,13 @@ from pydantic import Field, ValidationError
 
 from src.agent.loop import execute_tool_turn_batch, persist_forced_finish
 from src.agent.loop_context import tool_message
+from src.agent.llm_budget import budgeted_chat
 from src.agent.planning import RunContext, emit_tool_event, resolve_model_for_role
 from src.agent.prompts import render_c2_supervisor_prompt, render_specialist_prompt
 from src.agent.tooling import is_error
 from src.agent.tools import AgentToolRuntime, build_openai_tools
 from src.core.canonical import Ratio
+from src.guardrails.guardrails import wrap_untrusted_data
 from src.memory.store import memory_store, trim_live_context
 from src.memory.subject_history import render_subject_history, subject_history
 from src.reflexion.retrieval import observed_feature_text, select_lessons
@@ -40,6 +43,8 @@ from src.models import (
 )
 
 CRITIC_MAX_TURNS = 4
+
+logger = logging.getLogger("auditguard.c2")
 
 
 class SupervisorPlanOutput(StrictModel):
@@ -60,10 +65,13 @@ def _finding_for_prompt(f: SpecialistFinding) -> dict[str, Any]:
 
 
 class SupervisorReplanCheck(StrictModel):
+    """Supervisor replan verdict. A parameter the supervisor leaves out is filled from config by the caller (one
+    bounded `widened_params` step), never from a constant here (audit AG2-21)."""
+
     request_replan: bool = False
-    time_window_days: int = 18
-    max_hops: int = 4
-    amount_tolerance: Ratio = Decimal("0.1500")
+    time_window_days: Optional[int] = None
+    max_hops: Optional[int] = None
+    amount_tolerance: Optional[Ratio] = None
     reason: str = ""
 
 
@@ -88,17 +96,24 @@ async def _supervisor_plan(
     from src.agent.c2_routing import build_routing_plan
 
     max_calls = ctx.policy.budgets.max_tool_calls
-    fallback_routing, fallback_handoffs = build_routing_plan(None, [], max_calls)
+    base_routing, fallback_handoffs = build_routing_plan(None, [], max_calls)
     fallback_steps = [f"[{h.target_agent}] {h.objective}" for h in fallback_handoffs.values()]
+
+    def fallback(reason: str) -> tuple[list[str], dict[str, SpecialistHandOff], Any]:
+        logger.warning("C2 supervisor plan fell back to static routing alert=%s: %s", state.alert.alert_id, reason)
+        routing = base_routing.model_copy(update={"source": "fallback", "fallback_reason": reason[:300]})
+        return fallback_steps, fallback_handoffs, routing
+
     if not ctx.ledger.check_llm_allowed().allowed:
-        return fallback_steps, fallback_handoffs, fallback_routing
+        return fallback("cost budget exhausted before the supervisor plan call")
 
     spec = ctx.policy.model_for("c2_supervisor")
     model_id = await asyncio.to_thread(resolve_model_for_role, ctx, "c2_supervisor", strong=True)
     history = await asyncio.to_thread(subject_history, state.alert, memory_enabled=ctx.memory_enabled)
     user_prompt = (
         f"Plan investigation for Alert `{state.alert.alert_id}` (root=`{state.alert.root_account}`, "
-        f"amount=`INR {state.alert.total_amount_inr}`, rule=`{state.alert.rule_name}`)."
+        f"amount=`INR {state.alert.total_amount_inr}`, "
+        f"rule={wrap_untrusted_data(state.alert.rule_name, 'alert:rule_name')})."  # untrusted source (AG2-22)
         f"{render_subject_history(history)}\n"
         "Return JSON: "
         '{"steps": ["..."], "handoffs": ['
@@ -107,7 +122,9 @@ async def _supervisor_plan(
         '{"task_id":"HO-REG","target_agent":"regulatory_analyst","objective":"...","allowed_tool_budget":2},'
         '{"task_id":"HO-CRITIC","target_agent":"reporter_critic","objective":"...","allowed_tool_budget":2}]}'
     )
-    resp = await llm_client.chat(
+    resp = await budgeted_chat(
+        ctx,
+        llm_client,
         [
             {"role": "system", "content": render_c2_supervisor_prompt(ctx.policy, lessons)},
             {"role": "user", "content": user_prompt},
@@ -115,20 +132,18 @@ async def _supervisor_plan(
         model=model_id,
         temperature=spec.temperature,
         max_tokens=spec.max_tokens,
-        seed=ctx.seed,
     )
-    ctx.ledger.record_llm_usage(resp.usage.prompt_tokens, resp.usage.completion_tokens, resp.cost_usd)
+    if resp is None:
+        return fallback("cost budget: the supervisor plan call's worst-case cost would exceed the case budget")
     parsed_dict = _parse_json_obj(resp.text)
-    if parsed_dict is not None:
-        try:
-            validated = SupervisorPlanOutput.model_validate(parsed_dict)
-            routing, enriched_ho = build_routing_plan(
-                parsed_dict, validated.handoffs, max_calls
-            )
-            return validated.steps, enriched_ho, routing
-        except ValidationError:
-            pass
-    return fallback_steps, fallback_handoffs, fallback_routing
+    if parsed_dict is None:
+        return fallback("supervisor response contained no JSON object")
+    try:
+        validated = SupervisorPlanOutput.model_validate(parsed_dict)
+    except ValidationError as exc:
+        return fallback(f"supervisor plan failed validation: {exc.error_count()} error(s): {exc.errors()[0]['msg']}")
+    routing, enriched_ho = build_routing_plan(parsed_dict, validated.handoffs, max_calls)
+    return validated.steps, enriched_ho, routing
 
 
 async def _run_evidence_specialist(
@@ -160,15 +175,17 @@ async def _run_evidence_specialist(
     for _ in range(max_turns if max_turns is not None else ctx.policy.agent_limits.c2_specialist_max_turns):
         if not ctx.ledger.check_llm_allowed().allowed:
             break
-        resp = await llm_client.chat(
+        resp = await budgeted_chat(
+            ctx,
+            llm_client,
             trim_live_context(messages, window),
             tools=tools,
             model=model_id,
             temperature=spec.temperature,
             max_tokens=spec.max_tokens,
-            seed=ctx.seed,
         )
-        ctx.ledger.record_llm_usage(resp.usage.prompt_tokens, resp.usage.completion_tokens, resp.cost_usd)
+        if resp is None:
+            break
         messages.append(resp.to_assistant_message())
         if resp.text.strip():
             summary_text = resp.text.strip()
@@ -187,14 +204,44 @@ async def _run_evidence_specialist(
     added = sorted(set(runtime.evidence_registry.keys()) - keys_before)
     multi = sum(1 for p in runtime.fund_flow_paths if p.hop_count >= 2)
     rec_replan = {"expand_window": True} if (role == "flow_tracer" and not multi and runtime.transactions) else None
+    structured = _structured_specialist_output(summary_text, runtime.evidence_registry)
+    summary = structured[0] if structured else summary_text
+    roles: dict[str, Any] = (
+        {"supporting_evidence_ids": structured[1], "contradicting_evidence_ids": structured[2],
+         "evidence_roles_source": "specialist"}
+        if structured
+        else {}
+    )
     return SpecialistFinding(
         task_id=handoff.task_id,
         agent_name=role,
-        summary=(summary_text or f"{role} completed ({len(added)} evidence item(s) added)")[:300],
+        summary=(summary or f"{role} completed ({len(added)} evidence item(s) added)")[:300],
         tool_calls=runtime.box.calls - calls_before,
         evidence_ids_added=added,
         recommended_replan=rec_replan,
+        **roles,
     )
+
+
+def _structured_specialist_output(
+    text: str, registry: Mapping[str, Any]
+) -> Optional[tuple[str, list[str], list[str]]]:
+    """
+    `(summary, supporting_ids, contradicting_ids)` from the specialist's final JSON (audit AG2-31), or None when it
+    gave no usable JSON. Only IDs present in the case's evidence registry are kept; an ID listed on both sides counts
+    as supporting.
+    """
+    raw = _parse_json_obj(text) if text else None
+    if raw is None or not isinstance(raw.get("summary"), str):
+        return None
+
+    def registered(key: str) -> list[str]:
+        values = raw.get(key)
+        return list(dict.fromkeys(str(v) for v in values if str(v) in registry)) if isinstance(values, list) else []
+
+    supporting = registered("supporting_evidence_ids")
+    contradicting = [i for i in registered("contradicting_evidence_ids") if i not in supporting]
+    return str(raw["summary"]).strip(), supporting, contradicting
 
 
 async def _supervisor_should_replan(
@@ -232,7 +279,9 @@ async def _supervisor_should_replan(
         'Return JSON: {"request_replan": true|false, "time_window_days": 18, '
         '"max_hops": 4, "amount_tolerance": "0.15", "reason": "..."}'
     )
-    resp = await llm_client.chat(
+    resp = await budgeted_chat(
+        ctx,
+        llm_client,
         [
             {"role": "system", "content": render_c2_supervisor_prompt(ctx.policy)},
             {"role": "user", "content": prompt},
@@ -240,9 +289,9 @@ async def _supervisor_should_replan(
         model=model_id,
         temperature=spec.temperature,
         max_tokens=512,
-        seed=ctx.seed,
     )
-    ctx.ledger.record_llm_usage(resp.usage.prompt_tokens, resp.usage.completion_tokens, resp.cost_usd)
+    if resp is None:
+        return None
     raw = _parse_json_obj(resp.text)
     if raw is not None:
         try:
@@ -317,16 +366,14 @@ async def _run_reporter_critic(
         if not ctx.ledger.check_llm_allowed().allowed:
             forced_reason = "cost budget exhausted before reporter_critic finish"
             break
-        resp = await llm_client.chat(
-            messages,
-            tools=tools,
-            model=model_id,
-            temperature=spec.temperature,
+        resp = await budgeted_chat(
+            ctx, llm_client, messages, tools=tools, model=model_id, temperature=spec.temperature,
             max_tokens=spec.max_tokens,
-            seed=ctx.seed,
         )
+        if resp is None:
+            forced_reason = "cost budget exhausted before reporter_critic finish"
+            break
         last_model = resp.model or model_id
-        ctx.ledger.record_llm_usage(resp.usage.prompt_tokens, resp.usage.completion_tokens, resp.cost_usd)
         messages.append(resp.to_assistant_message())
         if not resp.tool_calls:
             if turn + 1 < CRITIC_MAX_TURNS:
@@ -360,12 +407,20 @@ async def _run_reporter_critic(
             model_name=last_model,
             reason=forced_reason,
         )
+    by_label = {h.label.value: list(h.evidence_ids) for h in worksheet.hypotheses}
+    supporting = [i for i in by_label.get("suspicious", []) if i in merged_rt.evidence_registry]
     finding = SpecialistFinding(
         task_id=handoff.task_id,
         agent_name="reporter_critic",
         summary=f"Drafted {worksheet.worksheet_id} ({worksheet.recommended_disposition.value})",
         tool_calls=merged_rt.box.calls - calls_before,
         evidence_ids_added=[worksheet.worksheet_id],
+        # The critic's evidence roles are the IDs its own two hypotheses cite (AG2-31).
+        supporting_evidence_ids=supporting,
+        contradicting_evidence_ids=[
+            i for i in by_label.get("benign", []) if i in merged_rt.evidence_registry and i not in supporting
+        ],
+        evidence_roles_source="specialist",
     )
     return worksheet, finding
 

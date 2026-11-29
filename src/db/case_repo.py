@@ -264,7 +264,7 @@ def issue_approval_token(
 
 
 def _validate_commit_token(
-    conn: DbConn, worksheet_id: str, approval_token: str, reviewer_id: str
+    conn: DbConn, worksheet_id: str, approval_token: str, reviewer_id: str, thread_id: str
 ) -> tuple[Any, dict[str, Any], str, str]:
     parsed = parse_approval_token(approval_token)
     if parsed is None:
@@ -284,6 +284,9 @@ def _validate_commit_token(
         raise CaseRepoError("TOKEN_NOT_FOUND", "approval token was not issued for this worksheet")
     if tok["consumed_at"] is not None:
         raise CaseRepoError("ALREADY_CONSUMED", "approval token already consumed or superseded")
+    if str(tok["thread_id"] or "") != thread_id or str(ws["thread_id"] or "") != thread_id:
+        # The commit's thread_id is written to the case and audit rows, so it must be the token's own (AG2-24).
+        raise CaseRepoError("TOKEN_THREAD_MISMATCH", "approval token was issued for a different investigation thread")
     if token_sha != current_sha or tok["worksheet_sha256"] != current_sha:
         raise CaseRepoError("TOKEN_INVALIDATED_BY_EDIT", "worksheet changed since the token was issued")
     if tok["issued_to"] != reviewer_id:
@@ -307,7 +310,9 @@ def commit_case(
     """Atomically verify + consume the single-use token, mark the worksheet submitted and INSERT the case."""
     now = utc_now_iso()
     with get_scoped_db(CASE_WRITE_TABLES) as conn:
-        ws, content, current_sha, token_id = _validate_commit_token(conn, worksheet_id, approval_token, reviewer_id)
+        ws, content, current_sha, token_id = _validate_commit_token(
+            conn, worksheet_id, approval_token, reviewer_id, thread_id
+        )
         consumed = conn.execute(
             (
                 "UPDATE approval_tokens SET consumed_at = ?, consumed_by = ? WHERE "
@@ -422,13 +427,19 @@ def current_approval(worksheet_id: str, reviewer_id: Optional[str] = None) -> Op
 
 
 def mark_rejected(worksheet_id: str, reviewer_id: str, thread_id: str, notes: str) -> None:
+    """Reject a pending worksheet. Fails (and writes nothing) if it was committed or closed meanwhile (AG2-02)."""
     now = utc_now_iso()
     with get_scoped_db(CASE_WRITE_TABLES) as conn:
-        conn.execute(
+        moved = conn.execute(
             "UPDATE worksheets SET status = 'rejected', reviewer_id = ?, reviewer_decision = 'rejected', "
-            "reviewer_notes = ?, updated_at = ? WHERE worksheet_id = ?",
+            "reviewer_notes = ?, updated_at = ? WHERE worksheet_id = ? AND status = 'pending_review'",
             (reviewer_id, notes, now, worksheet_id),
         )
+        if moved.rowcount != 1:
+            row = conn.execute("SELECT status FROM worksheets WHERE worksheet_id = ?", (worksheet_id,)).fetchone()
+            if row is not None and row["status"] == "submitted":
+                raise CaseRepoError("ALREADY_COMMITTED", "worksheet was committed before the rejection")
+            raise CaseRepoError("WORKSHEET_NOT_PENDING", f"worksheet is {row['status'] if row else 'missing'}")
         conn.execute(
             (
                 "UPDATE approval_tokens SET consumed_at = ?, consumed_by = "

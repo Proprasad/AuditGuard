@@ -79,8 +79,9 @@ def trim_messages_with_summary(
 def trim_live_context(messages: list[dict[str, Any]], window: int) -> list[dict[str, Any]]:
     """
     Copy of `messages` that fits `window` for the next LLM call (audit AG-11). Pins leading `system` messages and
-    the first `user` message (the alert), keeps the most recent turns without orphaning a `tool` reply, and puts a
-    summary of the evicted turns (wrapped as untrusted, since it quotes tool output) right after the pinned part.
+    the first `user` message (the alert), keeps the most recent turns without orphaning a `tool` reply (the newest
+    tool batch is always kept whole, even if it alone exceeds `window`), and puts a summary of the evicted turns
+    (wrapped as untrusted, since it quotes tool output) right after the pinned part.
     """
     from src.guardrails.guardrails import wrap_untrusted_data
 
@@ -94,8 +95,10 @@ def trim_live_context(messages: list[dict[str, Any]], window: int) -> list[dict[
     pinned, rest = messages[:head], messages[head:]
     keep = max(1, window - len(pinned) - 1)
     cut = max(0, len(rest) - keep)
-    while cut < len(rest) and rest[cut].get("role") == "tool":
-        cut += 1
+    # Move the cut back to the assistant message that owns the tool replies, never forward past them: a parallel tool
+    # batch larger than the window is kept whole rather than dropped with the evidence just requested (AG2-14).
+    while cut > 0 and rest[cut].get("role") == "tool":
+        cut -= 1
     summary = " | ".join(f"[{m.get('role', 'unknown')}] {str(m.get('content', ''))[:120]}" for m in rest[:cut])[-2000:]
     note = {
         "role": "user",

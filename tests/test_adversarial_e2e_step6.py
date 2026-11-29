@@ -296,9 +296,10 @@ async def test_17_respx_mocked_openrouter_http_end_to_end(monkeypatch):
                     {
                         "recommended_disposition": "escalate_str",
                         "confidence_score": "0.89",
+                        # Network totals in their own sentence; the cited path gets its own figures (AG2-13).
                         "recommendation_rationale": (
-                            f"Observed dispersal of INR 900000.00 consolidated to INR 828000.00 across "
-                            f"{p0['path_id']} ({kyc_id}) under {clause_id}."
+                            "Observed dispersal of INR 900000.00 consolidated to INR 828000.00 across the network. "
+                            f"{p0['path_id']} moved INR {p0['total_outflow_inr']} ({kyc_id}) under {clause_id}."
                         ),
                         "suspicious_hypothesis": {
                             "explanation": f"Verified staggered consolidation trail on {p0['path_id']}.",

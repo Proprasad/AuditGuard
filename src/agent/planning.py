@@ -55,6 +55,11 @@ class RunContext:
     reflexion_enabled: bool = False
     memory_enabled: bool = True
     allow_llm: bool = True
+    # Internal: run the deterministic graph (crash-test hooks, resume of a deterministic thread) without implying
+    # "no LLM". An explicit `llm_mode="offline"` is different: it disables every LLM call (audit AG2-03).
+    force_deterministic: bool = False
+    # Runtime LLM switch (DB flag + key), resolved off the event loop before the graph is built (audit AG2-17).
+    live_llm_active: Optional[bool] = None
     llm_client: Optional[Any] = None
     llm_mode: Optional[str] = None
     run_id: Optional[str] = None
@@ -65,6 +70,7 @@ class RunContext:
     emit: Optional[Callable[[str, dict[str, Any]], None]] = None
     offered_lessons: list[str] = field(default_factory=list)
     timings: dict[str, float] = field(default_factory=dict)
+    node_started_at: dict[str, str] = field(default_factory=dict)  # last start (UTC ISO) of each graph node
     last_graph_output: Optional[dict[str, Any]] = None
 
     def box(self, name: str) -> GuardedToolbox:

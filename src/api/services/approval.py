@@ -7,7 +7,7 @@ from datetime import timezone
 import logging
 from typing import Any
 
-from src.agent.graph import resume_and_commit_gate, resume_gate
+from src.agent.graph import resume_and_commit_gate, resume_gate, thread_lock
 from src.core.canonical import utc_now
 from src.core.verifier import verify_worksheet
 from src.db import case_repo
@@ -248,7 +248,8 @@ async def approve(thread: dict[str, Any], req: DecisionRequest, reviewer: str) -
         raise DecisionError(422, "MISSING_APPROVAL_CREDENTIALS", "approved_hash and approval_token are required")
     if req.approved_hash != ws["current_hash"]:
         raise DecisionError(403, "APPROVAL_HASH_MISMATCH", "approved_hash does not match the current worksheet")
-    recheck = verify_worksheet(
+    recheck = await asyncio.to_thread(  # CPU-bound regex + corpus checks stay off the event loop (AG2-17)
+        verify_worksheet,
         ws["content"],
         thread["state"].get("evidence_registry", {}),
         calc_log=thread["state"].get("calc_log"),
@@ -311,11 +312,17 @@ def _persist_reject(thread: dict[str, Any], worksheet_id: str, reviewer: str, no
 
 
 async def reject(thread: dict[str, Any], req: DecisionRequest, reviewer: str) -> dict[str, Any]:
-    ws = await asyncio.to_thread(_require_open, thread, ("interrupt_required", "verification_failed"))
     guard = apply_input_guardrails(req.notes)
     if not guard.allowed:
         raise DecisionError(422, "GUARDRAIL_BLOCKED", guard.blocked_reason)
-    await asyncio.to_thread(_persist_reject, thread, ws["worksheet_id"], reviewer, guard.scrubbed_text)
+    # Serialised with the approve commit (which runs under the same lock inside the gate resume), and the DB update
+    # only moves a still-pending worksheet, so a concurrent approve and reject can never both take effect (AG2-02).
+    async with thread_lock(thread["thread_id"]):
+        ws = await asyncio.to_thread(_require_open, thread, ("interrupt_required", "verification_failed"))
+        try:
+            await asyncio.to_thread(_persist_reject, thread, ws["worksheet_id"], reviewer, guard.scrubbed_text)
+        except case_repo.CaseRepoError as exc:
+            raise DecisionError(409, exc.code, exc.message) from exc
     await _release_gate(thread, {"action": "reject", "reviewer": reviewer})
     return {
         "thread_id": thread["thread_id"],

@@ -10,9 +10,10 @@ import time
 from typing import Any, Literal, Optional
 
 from src.agent import reasoning
-from src.agent.drafting import draft_and_verify
+from src.agent.drafting import draft_and_verify, missing_evidence_sentence
 from src.agent.gathering import gather_evidence_node
 from src.agent.llm_client import LlmCallMeta
+from src.agent.node_telemetry import graph_telemetry
 from src.agent.planning import (
     TOOL_CAPABILITIES,
     RunContext,
@@ -36,7 +37,6 @@ from src.core.corroboration import (
 )
 from src.core.policy import PolicyConfig
 from src.core.scoring import EvidenceFeatures, decide, rubric_scores
-from src.db.database import utc_now_iso
 from src.models import (
     DispositionDecision,
     GraphParams,
@@ -60,6 +60,13 @@ _LLM_NOTE_PREFIXES = (
 def _income(kyc: dict[str, Any]) -> Decimal:
     raw = kyc.get("declared_annual_income_inr")
     return to_money(raw) if raw not in (None, "") else Decimal("0.00")
+
+
+def assess_state_evidence(
+    state: InvestigationState, policy: PolicyConfig, degraded: list[str] | None = None
+) -> tuple[CorroborationAssessment, MissingDataReport]:
+    """Public entry for other graph modules (C0): registry corroboration plus detected evidence gaps."""
+    return _assess_state_evidence(state, policy, degraded)
 
 
 def _assess_state_evidence(
@@ -392,7 +399,7 @@ def decide_disposition(
     policy: PolicyConfig,
     *,
     critical_missing: bool = False,
-) -> tuple[DispositionDecision, float]:
+) -> tuple[DispositionDecision, Decimal]:
     susp = next((Decimal(str(h.confidence)) for h in hypotheses if h.label == HypothesisLabel.SUSPICIOUS), Decimal("0"))
     benign = next((Decimal(str(h.confidence)) for h in hypotheses if h.label == HypothesisLabel.BENIGN), Decimal("0"))
     evidence_degraded = [d for d in degraded if not d.startswith(_LLM_NOTE_PREFIXES)]
@@ -403,82 +410,17 @@ def decide_disposition(
         policy.scoring,
         critical_missing=critical_missing,
     )
-    return DispositionDecision(value), float(confidence)
-
-
-def _c2_runs(
-    state: InvestigationState, ctx: RunContext, now: str, flow_ms: float, ev_ms: float, critic_ms: float, summary: str
-) -> list[dict[str, Any]]:
-    tw, mh = (state.plan.graph_params.time_window_days, state.plan.graph_params.max_hops) if state.plan else (0, 0)
-    multi = sum(1 for p in state.fund_flow_paths if p.hop_count >= 2)
-    specs = (
-        ("flow_tracer", "Flow Tracing Agent", f"Graph ({tw}d, {mh} hops) & Decimal conservation", flow_ms,
-         f"Found {len(state.fund_flow_paths)} candidate paths ({multi} multi-hop)"),
-        ("benign_investigator", "Benign Context Agent", "Multi-bank KYC & GST/MCA/80G/Chit registry checks", ev_ms,
-         f"Verified {len(state.kyc_profiles)} KYC/registry record(s)"),
-        ("regulatory_analyst", "Regulatory Research Agent", "Hybrid RAG over Indian AML corpus", ev_ms,
-         f"Retrieved {len(state.regulatory_clauses)} regulatory clauses"),
-        ("reporter_critic", "Reporting & Critique Agent", "Verifier v2 & SHA-256 worksheet draft",
-         round(critic_ms, 1), summary),
-    )
-    return [
-        {
-            "agent_id": aid,
-            "agent_name": name,
-            "task": task,
-            "status": "completed",
-            "started_at": now,
-            "duration_ms": dur,
-            "tool_calls": ctx.box(aid).calls,
-            "summary": summ,
-        }
-        for aid, name, task, dur, summ in specs
-    ]
-
-
-def _telemetry(state: InvestigationState, ctx: RunContext, worksheet_summary: str, critic_ms: float) -> dict[str, Any]:
-    flow_ms, ev_ms = round(ctx.timings.get("flow_ms", 0.0), 1), round(ctx.timings.get("evidence_ms", 0.0), 1)
-    steps = [
-        {"step": 1, "name": "Alert Intake & Validation", "status": "completed"},
-        {"step": 2, "name": "Investigation Planning", "status": "completed"},
-        {
-            "step": 3,
-            "name": ("Parallel Investigation" if ctx.parallel else "ReAct Evidence Gathering")
-            + (f" ({state.replan_count} Replan)" if state.replan_count and not ctx.parallel else ""),
-            "status": "completed",
-            "duration_ms": round(flow_ms + ev_ms, 1),
-        },
-        {"step": 4, "name": "Evidence Synthesis", "status": "completed"},
-        {"step": 5, "name": "Verification (Deterministic)", "status": "completed", "duration_ms": round(critic_ms, 1)},
-        {"step": 6, "name": "Human Approval", "status": "waiting_approval"},
-        {"step": 7, "name": "Case Commit & Reporting", "status": "pending"},
-    ]
-    now = utc_now_iso()
-    if ctx.parallel:
-        runs = _c2_runs(state, ctx, now, flow_ms, ev_ms, critic_ms, worksheet_summary)
-    else:
-        runs = [
-            {
-                "agent_id": "c1_investigator",
-                "agent_name": "C1 Single-Agent ReAct Investigator",
-                "task": "Unified graph traversal, KYC/registry verification, RAG lookup & bounded replanning",
-                "status": "completed",
-                "started_at": now,
-                "duration_ms": round(flow_ms + ev_ms + critic_ms, 1),
-                "tool_calls": ctx.ledger.calls_used,
-                "summary": worksheet_summary,
-            }
-        ]
-    return {"workflow_steps": steps, "agent_runs": runs}
+    return DispositionDecision(value), confidence
 
 
 def _build_node_rationale(
     state: InvestigationState,
     ctx: RunContext,
     disposition: DispositionDecision,
-    confidence: float,
+    confidence: Decimal,
     citations: list[str],
     degraded: list[str],
+    missing_items: list[str],
 ) -> str:
     refs = [
         r
@@ -496,7 +438,7 @@ def _build_node_rationale(
         f"tool_calls={ctx.ledger.calls_used}) and {len(state.kyc_profiles)} KYC/registry records "
         f"[reasoning={state.reasoning_mode}].{ref_tag} Recommended disposition: "
         f"{disposition.value} (confidence={confidence:.2f}) pending mandatory human review. "
-        "Missing evidence: Out-of-network beneficiary bank statements."
+        + missing_evidence_sentence(missing_items)
     )
     if degraded:
         rationale += " Degraded evidence: " + "; ".join(degraded)
@@ -518,8 +460,8 @@ async def draft_worksheet_node(state: InvestigationState, ctx: RunContext) -> di
     )
     citations = sorted({c for h in state.active_hypotheses for c in h.regulatory_citations})
     summaries = kyc_summaries(state.kyc_profiles, limit=5)
-    rationale = _build_node_rationale(state, ctx, disposition, confidence, citations, degraded)
-    missing_items = list(missing.missing_evidence_items) or None
+    missing_items = list(missing.missing_evidence_items)
+    rationale = _build_node_rationale(state, ctx, disposition, confidence, citations, degraded, missing_items)
     outcome = await draft_and_verify(
         box=box,
         ledger=ctx.ledger,
@@ -567,7 +509,7 @@ async def draft_worksheet_node(state: InvestigationState, ctx: RunContext) -> di
         "current_node": "interrupt_required",
         "current_step": state.current_step + 1,
         **sync_budget(ctx),
-        **_telemetry(state, ctx, summary_txt, critic_ms),
+        **graph_telemetry(state, ctx, summary_txt, critic_ms, outcome.verification_failed),
     }
 
 

@@ -186,7 +186,7 @@ class LLMClient:
         runs_dir: Path | str = Path("runs"),
         base_url: Optional[str] = None,
         api_key: Optional[str] = None,
-        timeout_s: float = 60.0,
+        timeout_s: Optional[float] = None,
         max_retries: int = 3,
         backoff_base_s: float = 0.5,
         transport: Optional[httpx.AsyncBaseTransport] = None,
@@ -196,7 +196,8 @@ class LLMClient:
         self.mode: LLMMode = mode
         self.base_url = (base_url or os.getenv("OPENAI_BASE_URL") or settings.openai_base_url).rstrip("/")
         self._explicit_key = api_key
-        self.timeout_s = timeout_s
+        # Default from `timeouts.llm_call_seconds` in config/models.yaml, not a constant (audit AG2-21).
+        self.timeout_s = float(timeout_s if timeout_s is not None else get_policy().timeouts.llm_call_seconds)
         self.max_retries = max_retries
         self.backoff_base_s = backoff_base_s
         self._transport = transport
