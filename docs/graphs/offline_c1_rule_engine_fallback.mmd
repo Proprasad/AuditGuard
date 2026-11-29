@@ -1,0 +1,31 @@
+---
+config:
+  flowchart:
+    curve: linear
+---
+graph TD;
+	__start__([<p>__start__</p>]):::first
+	plan(plan)
+	gather_evidence(gather_evidence)
+	form_hypotheses(form_hypotheses)
+	critique(critique)
+	replan(replan)
+	draft(draft)
+	human_gate(human_gate)
+	commit_disposition(commit_disposition)
+	__end__([<p>__end__</p>]):::last
+	__start__ --> plan;
+	commit_disposition -.-> __end__;
+	commit_disposition -.-> human_gate;
+	critique -.-> draft;
+	critique -.-> replan;
+	draft --> human_gate;
+	form_hypotheses --> critique;
+	gather_evidence --> form_hypotheses;
+	human_gate -.-> __end__;
+	human_gate -.-> commit_disposition;
+	plan --> gather_evidence;
+	replan --> gather_evidence;
+	classDef default fill:#f2f0ff,line-height:1.2
+	classDef first fill-opacity:0
+	classDef last fill:#bfb6fc

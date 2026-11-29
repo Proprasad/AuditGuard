@@ -1,4 +1,4 @@
-# AuditGuard — System, Component, Data-Flow & Database Architecture
+# AuditGuard v3 — System, Component, Data-Flow & Database Architecture
 
 > **Core Principle:** *The detector proposes. The agent investigates. The evidence supports. The human decides.*
 
@@ -8,51 +8,69 @@
 
 ```mermaid
 flowchart TB
-    Analyst["AML Compliance Analyst"] --> UI["Analyst Web Workbench (GET /) / Chainlit UI (:8001)"]
-    UI --> API["FastAPI Gateway (:8000)<br/>HS256 JWT · SSE Stream · /metrics"]
-    API --> IG["Input Guardrails<br/>(Prompt Injection Block · Synthetic PII Scrubbing)"]
-    IG --> Orch["Investigation Orchestrator<br/>C0 Fixed | C1 Single-Agent | C2 Multi-Agent"]
+    Analyst["AML Compliance Analyst / Reviewer"] --> UI["Analyst Web Workbench (GET /) / Chainlit UI (:8001)"]
+    UI --> API["FastAPI Gateway (:8000)<br/>PBKDF2 Login · HS256 JWT RBAC · Sliding-Window Rate Limit · Read-Only SSE"]
+    API --> IG["Input Guardrails<br/>(Unicode/Hinglish Injection Block · Extended PII Scrubbing)"]
+    IG --> LG["Compiled LangGraph StateGraph (c0_fixed | rule_engine | c1_single | c2_multi)<br/>AsyncSqliteSaver / AsyncPostgresSaver · recursion_limit · interrupt()"]
 
-    subgraph Persistence["Relational & Memory Store (SQLite data/auditguard.db | PostgreSQL)"]
-        CP["checkpoints (Crash/Resume per thread_id)"]
-        OP["Operational Tables: banks · customers · commercial_registry · accounts · transactions · alerts"]
-        CM["Case Management: worksheets · cases · audit_logs"]
-        LTM["Long-Term Memory: entity_profiles · case_episodes · reflexion_playbook"]
+    subgraph LLM["Async LLM & Replay Layer (src/llm/)"]
+        OR["OpenRouterClient (httpx.AsyncClient)<br/>OpenAI Tool Calling · Transcript JSONL Logging"]
+        CS["CassetteStore (--llm live | record | replay | offline)<br/>Deterministic SHA-256 Request Keying"]
     end
 
-    Orch <--> CP
-    Orch <--> LTM
+    LG <--> OR
+    OR <--> CS
 
-    Orch --> Hooks["Pre-Tool Hooks (RBAC · 15-Call/USD 0.15 Budget · Policy Bounds)<br/>Post-Tool Hooks (PII Masking · <untrusted_data> Tagging)"]
-
-    subgraph MCP["4 Typed FastMCP Servers (In-Process Local / Streamable-HTTP Docker)"]
-        S1["compliance-kb (READ)<br/>BM25 + Subword/Concept Vectors + RRF + Reranker"]
-        S2["graph-engine (COMPUTE)<br/>NetworkX Multi-Hop + Python Decimal Math"]
-        S3["bank-records (READ)<br/>Parameterized SQL (<=200 rows)"]
-        S4["case-actions (WRITE - GATED)<br/>SHA-256 Hash + Single-Use HMAC Commit"]
+    subgraph Core["Pure Domain Core (src/core/)"]
+        PC["PolicyConfig & BudgetLedger<br/>(config/models.yaml: 15 calls · USD 0.15 · 3 replans · 2 retries)"]
+        GM["MultiDiGraph + Python Decimal Math<br/>(Per-Path + Deduplicated Aggregate-Root Conservation)"]
+        CR["Corroboration & Explicit Missing-Data Detector<br/>(Registry Age · 365d Counterparty Cadence · Stale/Missing KYC/External Legs)"]
+        VF["Verifier v2 (6 Fail-Closed Checks)<br/>(INR Math <= 0.01 · Citations Exist/Relevant · Registered IDs · Guilt Families)"]
     end
 
-    Hooks --> S1 & S2 & S3
+    LG --> PC & CR & VF
+
+    subgraph Persistence["Relational & Memory Store (SQLite WAL | PostgreSQL)"]
+        CP["Checkpoints & Durable Events<br/>(thread_checkpoints · investigation_events · .langgraph.sqlite)"]
+        OP["Read-Only Operational Tables (?mode=ro)<br/>(banks · customers · commercial_registry · accounts · transactions · alerts)"]
+        CM["Write-Scoped Case Repo (SQL Authorizer)<br/>(worksheets · approval_tokens · cases · audit_logs)"]
+        LTM["Long-Term Memory & Trace-Only Reflexion<br/>(entity_profiles · case_episodes · reflexion_playbook · users)"]
+    end
+
+    LG <--> CP
+    LG <--> LTM
+
+    LG --> Hooks["Pre-Tool Hooks (Per-Agent RBAC · Policy Bounds · BudgetLedger)<br/>Post-Tool Hooks (Extended PII Masking · Injection Withholding)<br/>LLM boundary: every tool result in one XML-escaped untrusted_data envelope"]
+
+    subgraph MCP["4 Typed FastMCP Servers via fastmcp.Client (In-Memory | Streamable HTTP /mcp)"]
+        S1["compliance-kb (READ — Retrieval v2)<br/>165 Passages (145 Reg + 20 Internal SOP) · BM25 + Dense SVD + RRF + Reranker + Abstention"]
+        S2["graph-engine (COMPUTE)<br/>nx.MultiDiGraph + Aggregate-Root Decimal Conservation & Run Diff"]
+        S3["bank-records (READ-ONLY)<br/>?mode=ro + query_only + 5s Deadline (<=200 rows) + Counterparty History"]
+        S4["case-actions (WRITE - GATED)<br/>Idempotent Draft + Server Verifier + Single-Use HMAC Commit"]
+    end
+
+    Hooks --> S1 & S2 & S3 & S4
+    S2 --> GM
     S3 --> OP
-    Orch --> Verifier["Deterministic Verifier<br/>(Decimal Math · Citation Format/Registry · Zero Guilt Claims)"]
-    Verifier --> Gate{"Human Approval Gate<br/>interrupt_required + SHA-256"}
-    Gate -->|"Approve (Exact SHA-256)"| S4
-    Gate -->|"Edit (Invalidates Old Hash -> New SHA-256)"| Verifier
-    Gate -->|"Reject"| AuditOnly["Audit Log Recorded (Zero Case Closure)"]
     S4 --> CM
+    LG --> Gate{"LangGraph human_gate<br/>interrupt() + Single-Use HMAC Token"}
+    Gate -->|"Approve (Exact SHA-256 + Single-Use Token + Active Interrupt)"| S4
+    Gate -->|"Edit (Restricted Fields -> Re-Verify -> New SHA-256; a different reviewer must approve)"| VF
+    Gate -->|"Reject"| CM
 ```
 
 ---
 
 ## 2. Component Responsibilities & Separation of Concerns
 
-| Layer | Module(s) | Responsibility | Security / Invariant |
-|-------|-----------|----------------|----------------------|
-| **Presentation & API** | [main.py](../src/api/main.py), [auth.py](../src/api/auth.py), [index.html](../src/ui/static/index.html), [app.py](../src/ui/app.py) | Serves Analyst Workbench (`/`), REST + SSE endpoints, HS256 JWT validation, Prometheus `/metrics`. | Blocks prompt injections (`422`), invalid JWTs (`401`), hash mismatches (`403`), and replays (`409`). |
-| **Orchestration** | [c0_fixed.py](../src/agent/c0_fixed.py), [c1_single.py](../src/agent/c1_single.py), [c2_multi.py](../src/agent/c2_multi.py) | Executes Fixed (C0), Single-Agent ReAct + Replan (C1), and Supervisor + 4 Specialists (C2) workflows with node-level checkpointing. | Hard budget caps (`max_tool_calls=15`, `max_replans=3`, `max_cost_usd=0.15`). |
-| **Enforcement & Verification** | [guardrails.py](../src/guardrails/guardrails.py), [hooks.py](../src/guardrails/hooks.py), [verifier.py](../src/guardrails/verifier.py) | Pre-tool RBAC & bounds validation; post-tool PII masking & `<untrusted_data>` wrapping; deterministic `Decimal` & citation verification. | `flow_tracer`, `benign_investigator`, and `regulatory_analyst` cannot invoke `case-actions`. |
-| **FastMCP Tool Fleet** | [compliance_kb.py](../src/mcp_servers/compliance_kb.py), [graph_engine.py](../src/mcp_servers/graph_engine.py), [bank_records.py](../src/mcp_servers/bank_records.py), [case_actions.py](../src/mcp_servers/case_actions.py) | Read/compute/write-separated MCP servers invoked via [client.py](../src/mcp_servers/client.py). | Read-only parameterized SQL in `bank-records`; write-gated HMAC verification in `case-actions`. |
-| **Relational Persistence & Memory** | [database.py](../src/db/database.py), [store.py](../src/memory/store.py) | Canonical SQLite (`data/auditguard.db`) / PostgreSQL DDL, durable checkpoints, and namespace-isolated LTM with `DELETE /api/v1/memory/{id}`. | Held-out cases (`eval/held_out/`) are physically isolated and never seeded into the operational database. |
+| Layer | Module(s) | Responsibility | Enforced Invariant |
+|---|---|---|---|
+| **Pure Core** | [canonical.py](../src/core/canonical.py), [policy.py](../src/core/policy.py), [graph_math.py](../src/core/graph_math.py), [corroboration.py](../src/core/corroboration.py), [scoring.py](../src/core/scoring.py), [investigation_contracts.py](../src/core/investigation_contracts.py), [claims.py](../src/core/claims.py), [verifier.py](../src/core/verifier.py), [adapters.py](../src/core/adapters.py) | Framework-free `Decimal` types, canonical SHA-256 hashing, `PolicyConfig` & thread-safe `BudgetLedger`, `nx.MultiDiGraph` per-path & deduplicated aggregate-root flow math, registration corroboration & missing-data detection, claim-level grounding & case-ownership checks, and Verifier v2 (fail-closed checks). | Zero `fastapi`, `fastmcp`, or LLM SDK imports; zero `float` currency math; INR grounding within ₹0.01; wrong-case evidence rejected. |
+| **Async LLM & Replay** | [client.py](../src/llm/client.py), [replay.py](../src/llm/replay.py), [schemas.py](../src/llm/schemas.py) | Async OpenRouter tool-calling client with PII-redacted transcript logging (`runs/<run_id>/transcripts.jsonl`) and deterministic SHA-256 `CassetteStore` for keyless CI replay. | Every LLM call logs model, tokens, USD cost, and latency; `--llm replay` fails closed on cassette miss. |
+| **Agent Orchestration** | [graph.py](../src/agent/graph.py), [loop.py](../src/agent/loop.py), [c2_loop.py](../src/agent/c2_loop.py), [c2_routing.py](../src/agent/c2_routing.py), [c2_stages.py](../src/agent/c2_stages.py), [hypothesis_eval.py](../src/agent/hypothesis_eval.py), [critique.py](../src/agent/critique.py), [loop_context.py](../src/agent/loop_context.py), [replanning.py](../src/agent/replanning.py), [tools.py](../src/agent/tools.py), [nodes.py](../src/agent/nodes.py), [gathering.py](../src/agent/gathering.py), [c0_fixed.py](../src/agent/c0_fixed.py), [rule_engine.py](../src/agent/rule_engine.py) | Compiled multi-stage LangGraph `StateGraph` across `c0_fixed`, `rule_engine`, `c1_single` (`agent_loop -> hypothesis_evaluation -> human_gate`), and `c2_multi` (`supervisor_plan -> flow_tracer -> parallel_specialists -> hypothesis_evaluation -> supervisor_replan_check -> [flow_replan | reporter_critic] -> human_gate`); supervisor routing with mandatory coverage & critic budget reserve; competing hypothesis evaluation; independent critic; structured `ReplanRecord` comparisons; native `interrupt()` before commit. | `recursion_limit` bound to `max_replans`; C2 replans counted supervisor-side (always terminates); without an LLM, C1/C2 run labelled deterministic fallbacks (`docs/graphs/`); initial paths preserved across replans; per-stage durable checkpointing with zero duplicate side effects on resume; fail-closed verifier repair retries (`<= 2`) before `human_gate`. |
+| **Guardrails & FastMCP Fleet** | [guardrails.py](../src/guardrails/guardrails.py), [hooks.py](../src/guardrails/hooks.py), [client.py](../src/mcp_servers/client.py), [compliance_kb.py](../src/mcp_servers/compliance_kb.py), [graph_engine.py](../src/mcp_servers/graph_engine.py), [bank_records.py](../src/mcp_servers/bank_records.py), [case_actions.py](../src/mcp_servers/case_actions.py) | Unicode/homoglyph/multilingual injection detection, extended Indian PII masking, per-agent RBAC allow-lists, Retrieval v2 (165 passages, 4 pipelines, abstention, `source_type` filter), and 4 typed FastMCP servers. | Read-only SQLite URI on `bank-records`; SQL write-scope authorizer on `case-actions`; XML-escaped `<untrusted_data>` tags; `eval/golden_v2/held_out/` inaccessible to runtime code. |
+| **Presentation & API** | [main.py](../src/api/main.py), [auth.py](../src/api/auth.py), [users.py](../src/api/users.py), [ratelimit.py](../src/api/ratelimit.py), `src/api/routes/*`, `src/api/services/*` | Modular FastAPI routers, PBKDF2 login, HS256 JWT RBAC (`analyst`, `senior_reviewer`, `admin`) with `jti` logout revocation, read-only SSE replay, restricted edits, atomic single-winner approval (`409 INTERRUPT_NOT_ACTIVE` fail-closed), and transactional Right-to-Erasure. | `AUTH_REQUIRED=true` by default; `reviewer_id` derived strictly from `jwt.sub`; `/metrics` bearer-token protected. |
+| **Evaluation, Judge & Reporting** | [run_eval.py](../eval/run_eval.py), [red_team_runner.py](../eval/red_team_runner.py), [retrieval_eval.py](../eval/retrieval_eval.py), [judge.py](../eval/judge.py), [calibration.py](../eval/calibration.py), [stats.py](../eval/stats.py), [verify_gates.py](../eval/verify_gates.py), [report.py](../eval/report.py) | YAML-honoured concurrent E1–E4 harness, Wilson & 10k cluster-bootstrap 95% CIs, exact McNemar, anti-shortcut baselines, cross-family Gemini judge (`G1`–`G7`), CI zero-drift & smoke-replay gates, and programmatic `docs/evaluation_report.md` generation from `summary.json` only. | Held-out gold labels stripped before passing cases to agents; missing YAML metrics raise `NotImplementedError` / `VerificationGateError`. |
 
 ---
 
@@ -61,54 +79,67 @@ flowchart TB
 ```mermaid
 sequenceDiagram
     participant Analyst
-    participant API as FastAPI Gateway
-    participant Agent as C1 / C2 Orchestrator
-    participant MCP as FastMCP Servers
-    participant Ver as Deterministic Verifier
-    participant DB as SQLite / PostgreSQL
+    participant API as FastAPI Router + Services
+    participant Graph as Compiled LangGraph (c0/rule/c1/c2)
+    participant LLM as OpenRouterClient / CassetteStore
+    participant MCP as FastMCP Fleet (fastmcp.Client)
+    participant Ver as Verifier v2 (Fail-Closed)
+    participant DB as SQLite WAL / PostgreSQL
 
-    Analyst->>API: POST /api/v1/investigations (alert_id="ALT-2026-0412", mode="c2_multi")
-    API->>API: Input Guardrail Check + Create Checkpoint
-    Analyst->>API: GET /api/v1/investigations/{thread_id}/stream
-    API->>Agent: Execute Investigation
-    Agent->>MCP: bank-records.get_alert_context("ALT-2026-0412")
-    Agent->>MCP: graph-engine.find_candidate_fund_flows(window=7d, hops=3, tol=0.10)
-    MCP-->>Agent: 3 Outbound Legs (INR 9,00,000), 0 Consolidation Hops
-    Agent->>Agent: Critique Detects Missing Consolidation -> Replan (window=30d, hops=5, tol=0.20)
-    Agent->>MCP: graph-engine.find_candidate_fund_flows(window=30d, hops=5, tol=0.20)
-    MCP-->>Agent: Day-11 Consolidation Found (INR 8,28,000; 8.00% Fee Retained)
-    Agent->>MCP: bank-records.get_kyc_profile + check_commercial_registry
-    Agent->>MCP: compliance-kb.search_regulations (Hybrid BM25 + Vector + RRF + Rerank)
-    Agent->>Ver: verify_worksheet(draft_payload)
-    Ver-->>Agent: Verified + Canonical SHA-256 Hash H1
-    Agent->>DB: Save Checkpoint (status="interrupt_required", payload_hash=H1)
-    API-->>Analyst: SSE Event `interrupt_required` (Worksheet + Hash H1)
-    alt Analyst Edits Worksheet
-        Analyst->>API: POST /decision (action="edit", edited_fields={...})
-        API->>Ver: Re-Verify Edited Payload -> Compute Fresh Hash H2
-        API->>DB: Update Worksheet & Checkpoint (Invalidate H1 -> Save H2)
-        API-->>Analyst: status="interrupt_required", payload_hash=H2
+    Analyst->>API: POST /api/v1/auth/token (username, password)
+    API-->>Analyst: HS256 Bearer JWT (sub, role, jti)
+    Analyst->>API: POST /api/v1/investigations (alert_id, mode)
+    API->>DB: Register Checkpoint + "started" Event
+    Analyst->>API: GET /api/v1/investigations/{thread_id}/stream (Bearer JWT)
+    Graph->>MCP: bank-records.get_alert_context + graph-engine.find_candidate_fund_flows
+    Graph->>MCP: KYC + Commercial Registry + get_counterparty_history(365d) + compliance-kb.search_regulations
+    opt C1 / C2 LLM Tool Loop (or Bounded Replan)
+        Graph->>LLM: Chat + Tool Schemas (RBAC-scoped)
+        LLM-->>Graph: Tool Calls (replan_graph / compute_flow_conservation / calc / finish)
+        Graph->>MCP: Execute Bounded Tools via GuardedToolbox
     end
-    Analyst->>API: POST /decision (action="approve", approved_hash=H2)
-    API->>MCP: case-actions.submit_case_disposition(worksheet_id, HMAC(H2))
-    MCP->>DB: Atomic Commit to `cases` + `audit_logs` + Archive LTM Episode
-    API-->>Analyst: HTTP 200 `committed` (Case Receipt ID)
+    Graph->>Ver: verify_worksheet(candidate, evidence_registry, corpus_ids, calc_log)
+    Ver-->>Graph: Passed (or up to 2 Repair Retries -> Fail-Closed request_info)
+    Graph->>MCP: case-actions.draft_disposition_report (Idempotent + Server-Side Re-Verify)
+    Graph->>DB: Suspend at human_gate interrupt() + Issue Single-Use Token T1 (Hash H1)
+    API-->>Analyst: Live SSE Events -> interrupt_required (H1, T1)
+    opt Reviewer Edits Rationale / Disposition
+        Analyst->>API: POST /decision (action="edit", edit={...})
+        API->>Ver: Re-Verify against Stored evidence_registry
+        API->>DB: Bump Revision -> Supersede T1 -> New Hash H2 (editor recorded as edited_by)
+        API-->>Analyst: interrupt_required (H2, no token)
+    end
+    Analyst->>API: POST /api/v1/investigations/{thread_id}/decision/prepare (reviewer is neither requester nor last editor) -> T2 bound to H2
+    Analyst->>API: POST /decision (action="approve", approved_hash=H2, approval_token=T2)
+    API->>MCP: case-actions.submit_case_disposition(worksheet_id, T2, reviewer=jwt.sub)
+    MCP->>DB: Verify Active Interrupt + Atomic Consume T2 + INSERT cases + audit_logs
+    API->>Graph: Command(resume={"action": "approve"}) -> END
+    API-->>Analyst: HTTP 200 committed (CASE-DISP-*, AUD-*)
 ```
 
 ---
 
-## 4. Canonical Database Schema
+## 4. Live C1 & C2 Multi-Stage LangGraph Orchestration Topology
 
-Implemented in [database.py](../src/db/database.py) (SQLite local default `data/auditguard.db`) and [init_db.sql](../scripts/init_db.sql) (PostgreSQL Docker):
+```mermaid
+flowchart LR
+    subgraph C1["C1 Single-Agent ReAct (build_llm_c1_graph)"]
+        C1S["START"] --> C1L["agent_loop<br/>Iterative ReAct · RBAC Tools · calc · replan_graph · Verifier Repair"]
+        C1L --> C1H["hypothesis_evaluation<br/>Competing Hypotheses · Claim Grounding · CriticAssessment"]
+        C1H --> C1G["human_gate (interrupt)"]
+        C1G --> C1C["commit_disposition -> END"]
+    end
 
-1. **`banks`** (`bank_id` PK, `bank_name`, `ifsc_prefix`)
-2. **`customers`** (`customer_id` PK, `full_name`, `synthetic_pan_hash` UNIQUE, `kyc_tier`, `occupation`, `declared_annual_income_inr`, `risk_rating`, `onboarding_date`, `kyc_notes`)
-3. **`commercial_registry`** (`registry_id` PK, `customer_id` FK, `entity_type`, `registration_number` UNIQUE, `status`, `registered_since`)
-4. **`accounts`** (`account_id` PK, `bank_id` FK, `customer_id` FK, `account_type`, `status`, `opened_date`)
-5. **`transactions`** (`txn_id` PK, `from_account_id` FK, `to_account_id` FK, `amount_inr` CHECK > 0, `txn_timestamp`, `channel`, `memo_text`) — indexed on `(from_account_id, txn_timestamp)` and `(to_account_id, txn_timestamp)`.
-6. **`alerts`** (`alert_id` PK, `seed_account_id` FK, `triggered_at`, `rule_triggered`, `initial_amount_inr`, `network_accounts_json`, `status`)
-7. **`worksheets`** (`worksheet_id` PK, `alert_id`, `content_json`, `payload_hash`, `status`, `reviewer_id`, `reviewer_decision`, `reviewer_notes`, `created_at`, `updated_at`)
-8. **`cases`** (`case_id` PK, `alert_id` UNIQUE, `worksheet_id`, `disposition`, `worksheet_json`, `payload_hash`, `approver_id`, `committed_at`)
-9. **`audit_logs`** (`log_id` PK AUTOINCREMENT, `case_id`, `thread_id`, `event_type`, `actor`, `payload_hash`, `details_json`, `created_at`) — indexed on `thread_id`.
-10. **`checkpoints`** (`thread_id` PK, `alert_id`, `mode`, `current_node`, `status`, `worksheet_id`, `payload_hash`, `state_json`, `updated_at`)
-11. **`entity_profiles`**, **`case_episodes`**, **`reflexion_playbook`**, **`system_flags`** (Long-Term Memory & Playbook Freeze state).
+    subgraph C2["C2 Multi-Agent Checkpointed Team (build_llm_c2_graph)"]
+        C2S["START"] --> SP["supervisor_plan<br/>RoutingPlan · Mandatory Coverage · Reserved Critic Budget"]
+        SP --> FT["flow_tracer<br/>bank-records + graph-engine"]
+        FT --> PS["parallel_specialists (asyncio.gather)<br/>benign_investigator + regulatory_analyst"]
+        PS --> HE["hypothesis_evaluation<br/>Competing Hypotheses · EvidenceClaims · Contradictions"]
+        HE --> RC["supervisor_replan_check"]
+        RC -->|"proposed_params != None"| FR["flow_replan<br/>ReplanRecord + Before/After Comparison"]
+        FR --> HE
+        RC -->|"no replan"| CR["reporter_critic<br/>Independent CriticAssessment + finish + Verifier v2"]
+        CR --> C2G["human_gate (interrupt)"]
+        C2G --> C2C["commit_disposition -> END"]
+    end
+```
