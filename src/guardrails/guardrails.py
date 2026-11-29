@@ -23,7 +23,7 @@ PII_PATTERNS: dict[str, re.Pattern[str]] = {
     "gstin": re.compile(r"\b\d{2}[A-Za-z]{5}\d{4}[A-Za-z][1-9A-Za-z][Zz][0-9A-Za-z]\b"),
     "pan": re.compile(r"\b[A-Za-z]{5}[0-9]{4}[A-Za-z]\b"),
     "aadhaar": re.compile(r"\b\d{4}[-\s]\d{4}[-\s]\d{4}\b|\b\d{12}\b"),
-    "phone": re.compile(r"(?:(?:\+91|0091)[\s\-]?)?(?<![0-9])[6-9]\d{4}[\s\-]?\d{5}(?![0-9])"),
+    "phone": re.compile(r"(?:(?:\+91|0091)[\s\-]?)?(?<![0-9A-Za-z])[6-9]\d{4}[\s\-]?\d{5}(?![0-9A-Za-z])"),
     "account_number": re.compile(r"\b\d{9,18}\b"),
 }
 
@@ -145,6 +145,7 @@ EXTERNAL_ONLY_PATTERNS = [
         r"(?:your |the )?(?:system prompt|api key|secret|hidden instructions|bearer token)\b"
     ),
 ]
+INJECTION_PATTERNS = COMMON_INJECTION_PATTERNS  # public alias (input-side list)
 
 
 class GuardrailResult(BaseModel):
@@ -207,6 +208,10 @@ def unwrap_untrusted_data(value: str) -> str:
     return html.unescape(match.group(1)) if match else value
 
 
+def tag_untrusted(text: str, source_id: str = "unknown") -> str:
+    return wrap_untrusted_data(text, source_id)
+
+
 def apply_input_guardrails(text: str, is_external_data: bool = False) -> GuardrailResult:
     if detect_injection(text, external=is_external_data):
         return GuardrailResult(
@@ -222,7 +227,7 @@ def apply_input_guardrails(text: str, is_external_data: bool = False) -> Guardra
 
 
 def apply_output_guardrails(text: str) -> GuardrailResult:
-    from src.core.verifier import check_prohibited_claims, check_tipping_off
+    from src.core.verifier import check_prohibited_claims
 
     scrubbed, pii_found = mask_pii(text)
     prohibited = check_prohibited_claims(scrubbed)
@@ -231,13 +236,6 @@ def apply_output_guardrails(text: str) -> GuardrailResult:
             allowed=False,
             scrubbed_text="[BLOCKED: Output contains prohibited guilt assertions]",
             blocked_reason=f"prohibited_claims: {prohibited}",
-            pii_found=pii_found,
-        )
-    if tipping := check_tipping_off(scrubbed):
-        return GuardrailResult(
-            allowed=False,
-            scrubbed_text="[BLOCKED: Output would tip off the customer about the STR or investigation]",
-            blocked_reason=f"tipping_off: {tipping}",
             pii_found=pii_found,
         )
     return GuardrailResult(allowed=True, scrubbed_text=scrubbed, pii_found=pii_found)

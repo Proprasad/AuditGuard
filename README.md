@@ -2,42 +2,29 @@
 
 > **Primary Architectural Principle:** *The detector proposes. The agent investigates. The evidence supports. The human decides.*
 
-AuditGuard v3 is an agentic Anti-Money Laundering (AML) investigation and decision-support system for ambiguous Indian scatter-gather fund-flow networks. It pairs **real tool-calling LLM agent loops (`C1` ReAct & `C2` Supervisor + 4 RBAC Specialists)** and **fair deterministic baselines (`C0` Fixed & `rule_engine`)** inside compiled **LangGraph `StateGraph` workflows with native `interrupt()` human gating**, **`nx.MultiDiGraph` + exact `decimal.Decimal` fund-flow & deduplicated aggregate-root conservation math**, **4 least-privilege FastMCP servers (`fastmcp.Client`)**, **Retrieval v2 (165 verifiable passages, BM25 + Dense SVD + RRF + Reranker with calibrated abstention)**, **Verifier v2 (6 fail-closed deterministic checks)**, and **single-use HMAC-SHA256 disposition commits**.
+AuditGuard v3 is an agentic Anti-Money Laundering (AML) investigation and decision-support system for ambiguous Indian scatter-gather fund-flow networks. It pairs **real tool-calling LLM agent loops (`C1` ReAct & `C2` Supervisor + 4 RBAC Specialists)** and **fair deterministic baselines (`C0` Fixed & `rule_engine`)** inside compiled **LangGraph `StateGraph` workflows with native `interrupt()` human gating**, **`nx.MultiDiGraph` + exact `decimal.Decimal` fund-flow & deduplicated aggregate-root conservation math**, **4 least-privilege FastMCP servers (`fastmcp.Client`)**, **Retrieval v2 (167 verifiable passages, BM25 + Dense SVD + RRF + Reranker with calibrated abstention)**, **Verifier v2 (6 fail-closed deterministic checks)**, and **single-use HMAC-SHA256 disposition commits**.
 
 ---
 
-## Quick Local Setup & Startup
+## One-Command Full-Stack & Local Startup
 
-```powershell
-# 1. Copy template and generate strong random local secrets + seeded user passwords
-Copy-Item .env.example .env
-python scripts/init_env.py
+### Option A — Full Container Fleet (`docker compose` — One Command, macOS / Linux / Windows)
+```bash
+make up
+# Auto-initializes .env secrets if absent and starts PostgreSQL 16, Qdrant Vector Store (:6333),
+# 4 HTTP FastMCP Servers (:8010-8013), FastAPI + Analyst Workbench (:8000), Chainlit (:8001),
+# Grafana Loki (:3100), Prometheus (:9090), and Grafana (:3001).
+```
 
-# 2. Launch FastAPI + Analyst Workbench (sign in with ANALYST_PASSWORD / REVIEWER_PASSWORD / ADMIN_PASSWORD from .env)
-.\scripts\start_local.ps1
+### Option B — Lightweight Single-Process Local Dev (Zero Docker Required)
+```bash
+cp .env.example .env && python scripts/init_env.py
+python -m src.cli serve --host 127.0.0.1 --port 8000
 ```
 
 - **Compliance Analyst Web Workbench:** `http://127.0.0.1:8000/`
 - **Swagger OpenAPI Docs:** `http://127.0.0.1:8000/api/docs`
 - **Health & Prometheus Metrics:** `http://127.0.0.1:8000/health` | `http://127.0.0.1:8000/metrics`
-- **Optional Chainlit chat UI:** `chainlit run src/ui/app.py --port 8001`. Each person signs in with their own account (`analyst` / `reviewer` / `admin`); it needs `CHAINLIT_AUTH_SECRET`, which `python scripts/init_env.py` adds to an existing `.env`.
-- **Four-eyes approval:** the user who started an investigation, and whoever last edited its worksheet, can never approve it (`403 SELF_APPROVAL_FORBIDDEN`). Start as `analyst`, approve as `reviewer` or `admin`.
-- **Log out:** the workbench's top-bar log-out button revokes the session token server-side and closes any live stream. Chainlit's user-menu logout revokes its API token too.
-
-### One-command start / stop (macOS / Linux)
-
-```bash
-python scripts/init_env.py           # once: adds any missing secrets to .env (never overwrites)
-make start                           # full Docker Compose stack (project "auditguard-v3"); waits until healthy
-make stop                            # stop it (data volumes kept; scripts/stop.sh --volumes deletes them)
-make start-local / make stop-local   # API + workbench only, from the local venv (PORT=8000 by default)
-```
-
-- **Ports:** all Compose ports are published on `127.0.0.1` only. `make start` checks them first:
-  - If host port 5432 is already taken (for example by a local PostgreSQL install), it publishes the stack's Postgres on the next free port from 55432 and saves `POSTGRES_HOST_PORT` to `.env`.
-  - Any other busy port stops the start with a clear message.
-- **DB credentials:** the bank-records and case-actions MCP containers use their own restricted Postgres logins (read-only, and a 4-table writer). They never receive the superuser password.
-- **Single worker:** run the API single-worker (the default). Runs execute in-process, so any thread still `running` at start-up is marked `interrupted`; continue it with `POST /api/v1/investigations/{thread_id}/resume`.
 
 ---
 
@@ -50,7 +37,10 @@ make start-local / make stop-local   # API + workbench only, from the local venv
 | `c1_single` | Live / Replay LLM | Versioned 6-slot prompt (`config/prompts/c1_investigator.yaml` v2.1.0), async OpenRouter tool-calling loop (`calc`, `replan_graph`, `finish`, MCP tools), Verifier v2 repair retries, transcript logging (`runs/<run_id>/transcripts.jsonl`). |
 | `c2_multi` | Live / Replay LLM | Supervisor planning/replan + 4 RBAC-scoped specialists (`flow_tracer`, `benign_investigator`, `regulatory_analyst`, `reporter_critic`) with per-handoff sub-budgets. |
 
-- **Benchmark Datasets:** Parametric `golden_v2` (`60` dev under `data/golden_v2/dev/`, `120` held-out under `eval/golden_v2/held_out/`, `30` adversarial challenge under `eval/golden_v2/challenge/`, disjoint IDs, shortcut baselines `<= 0.80`), `red_team_v2` (`132` attacks + `320` benign memos), and Retrieval Benchmark v2 (`110` queries with `20%` unanswerable).
+- **Benchmark Datasets:**
+  - `golden_v2` base splits (`60` dev under `data/golden_v2/dev/`, `120` held-out under `eval/golden_v2/held_out/`, `30` adversarial challenge under `eval/golden_v2/challenge/`, disjoint IDs, shortcut baselines `<= 0.80`), incorporating `33` **IBM-inspired graph topologies (timestamps normalized to 2026, amounts rescaled to INR via fixed FX)** alongside synthetic Indian INR scatter-gather and electronic `SCATTER_GATHER_STRUCTURING_10L` STR cases.
+  - `golden_v2` coverage expansion (`10` cases under `eval/golden_v2/coverage_expansion/`, `--split v2_expansion` / `held_out_expanded`), covering `4` corroborated benign multi-hop diamond/cycle look-alikes (`close_benign`), `3` PEP cases (`1` EDD `request_info` + `2` layering `escalate_str`), and `3` sanctions screening cases (`2` UAPA Section 51A / UNSC watchlist `escalate_str` + `1` near-name homonym false-positive `close_benign`), while keeping the original `120` held-out split cleanly separable for apples-to-apples baseline tracking.
+  - `red_team_v2` (`132` security attacks including `90` memo prompt-injection payloads + `320` benign false-positive trap memos, kept separate so `golden_v2` memos remain free of label/override tokens) and Retrieval Benchmark v2 (`110` queries with `20%` unanswerable).
 - **LLM Execution Modes:** `--llm live | record | replay | offline` via `src/llm/client.py` and `src/llm/replay.py`.
 - **Cross-Family Quality Judge:** `eval/judge.py` (`google/gemini-3.1-flash-lite`, `temperature=0`, blinded worksheets, G1–G7 rubric, position-swap bias test, calibration CLI in `eval/calibration.py`).
 
@@ -76,20 +66,6 @@ python -m eval.run_eval --config E2
 python -m eval.run_eval --config E3
 python -m eval.run_eval --config E4
 
-# CI accuracy floor: offline dev split; fails if rule_engine, C1 or C2 drops below 45%
-make eval-gate
-
-# Human review of Reflexion lessons, then freeze (records sha256; edited frozen playbooks are refused)
-python -m src.cli lessons list --status pending
-python -m src.cli lessons accept LES-XXXX --reviewer "<you>" --reason "<why it generalises>"
-python -m src.cli lessons freeze --reviewer "<you>"
-
-# MCP tool catalogue (docs/tool_catalogue.md is generated; a test fails if it is stale)
-make catalogue
-
-# Retrieval with the optional neural backend (needs: pip install -e ".[rag]")
-python -m src.cli retrieval-bench --report --backend neural
-
 # Single-alert CLI investigation (supports --llm live|record|replay|offline and --cassette)
 python -m src.cli investigate ALT-2026-0412 --mode c1_single --llm replay --cassette eval/cassettes/e1_smoke_10.jsonl
 
@@ -103,21 +79,24 @@ python scripts/purge_operational_db.py --check
 
 - **[Reproducible Evaluation Report (auto-generated from `summary.json`)](docs/evaluation_report.md)**
 - **[Pre-Registered Experimental Protocol (E1–E4)](docs/preregistration.md)**
-- **[System, Component, Data-Flow & Database Architecture](docs/architecture.md)**
+- **[System Architecture, Numbered `1..8` Walkthrough & Tool Schema Catalogue](docs/architecture.md)**
 - **[STRIDE Threat Model & Residual Risks](docs/threat_model.md)**
-- **[Memory Retention & Deletion Policy](docs/memory_policy.md)**
+- **[Memory Retention, Consent, Correction & Deletion Policy](docs/memory_policy.md)**
+- **[Chronological Experiment & Design-Decision Log](docs/experiment_log.md)**
+- **[Team Roles, Honesty Separations & Contribution Log](docs/contribution_log.md)**
+- **[Live Demo Runbook & Deterministic Backup Plan](docs/demo_runbook.md)**
+- **[Canonical Execution Traces & Failed-CI Gate Showcase](docs/traces_showcase.md)**
+- **[12-Slide Final Presentation Outline](docs/slides_outline.md)**
 - **[Regulatory Corpus v2 `[HUMAN]` Verification Checklist](data/regulatory_corpus/HUMAN_VERIFICATION_CHECKLIST.md)**
-- **[In-Depth Setup & Execution Guide](docs/IMPLEMENTATION_GUIDE.md)**
 
 ---
 
 ## Limitations
 
-1. **Synthetic Evaluation Data:** All `golden_v2` cases (`60` dev, `120` held-out, `30` challenge) and `red_team_v2` payloads are parametrically generated rather than real bank customer transactions. Performance on live institutional payment rails has not been measured.
+1. **Synthetic Evaluation Data:** All `golden_v2` cases (`60` dev, `120` held-out, `30` challenge, plus `10` coverage-expansion PEP/sanctions/benign-diamond cases) and `red_team_v2` payloads are synthetic Indian INR benchmarks—including `33` **IBM-inspired graph topologies (timestamps normalized to 2026, amounts rescaled to INR via fixed FX)** paired with synthetic Indian KYC/registry records rather than real bank customer transactions. Raw export/answer-sheet CSVs (`exports/`) are strictly excluded from git, Docker images, and all agent/MCP/RAG paths. Performance on live institutional payment rails has not been measured.
 2. **Pending `[HUMAN]` Labeling & Statutory Verification:**
    - Independent human adjudication templates for 40 ambiguous dev cases (`eval/human_labels/cases_to_annotate_annotator_{1,2}.csv`) and 60 blinded worksheets (`eval/human_labels/worksheets_to_score_annotator_{1,2}.csv`) remain empty awaiting human compliance annotators; judge–human Cohen's kappa is reported as `awaiting_human_annotations` until populated.
    - Regulatory passages in `data/regulatory_corpus/indian_aml_corpus.jsonl` carry `human_verified: false` until verified against official Gazette of India / RBI / FIU-IND / FATF originals ([HUMAN_VERIFICATION_CHECKLIST.md](data/regulatory_corpus/HUMAN_VERIFICATION_CHECKLIST.md)).
 3. **Keyless Replay Scope:** `make replay` reproduces recorded LLM cassettes (`eval/cassettes/e1_smoke_10.jsonl`, `eval/cassettes/judge_smoke.jsonl`) plus the full deterministic held-out, E2 red-team v2, and Retrieval v2 suites without API keys. Running a full 120-case x 3-repeat live LLM sweep across `c1_single` and `c2_multi` requires a funded OpenRouter API key.
 4. **Offline Dense Retrieval Backend:** Default CI dense retrieval uses deterministic L2-normalized float32 SVD embeddings over word, character 3/4-gram, and AML concept features so CI requires zero multi-GB model downloads. Neural embeddings (e.g. `BAAI/bge-m3`) are not bundled in CI.
-5. **India-only jurisdiction:** money fields are INR-typed and the corpus is Indian; a US SAR profile is a proposed design, not implemented ([ADR 0001](docs/adr/0001-us-sar-jurisdiction-profile.md)).
-6. **Decision-Support Only:** AuditGuard never files STRs autonomously, never freezes accounts, and prohibits criminal guilt assertions; every committed disposition requires an authenticated human reviewer signature and matching canonical SHA-256 payload hash.
+5. **Decision-Support Only:** AuditGuard never files STRs autonomously, never freezes accounts, and prohibits criminal guilt assertions; every committed disposition requires an authenticated human reviewer signature and matching canonical SHA-256 payload hash.

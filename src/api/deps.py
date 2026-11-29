@@ -11,7 +11,6 @@ from pydantic import BaseModel, ConfigDict
 from src.api.auth import require_role
 from src.api.ratelimit import rate_limit_api
 from src.api.services.threads import thread_view
-from src.db import read_repo
 from src.guardrails.guardrails import apply_input_guardrails
 from src.mcp_servers import bank_records
 from src.models import Alert, RiskLevel
@@ -59,23 +58,6 @@ def guard_alert_id(alert_id: str) -> None:
     guard = apply_input_guardrails(alert_id)
     if not guard.allowed:
         raise HTTPException(status_code=422, detail=f"GUARDRAIL_BLOCKED: {guard.blocked_reason}")
-
-
-def require_alert_open(alert_id: str) -> None:
-    """
-    Refuse a new investigation for an alert that already has a committed case (audit AG2-19). Cases are unique per
-    alert, so the run would spend its whole budget and reviewer time only to fail at commit with ALREADY_COMMITTED.
-    """
-    case_id = read_repo.committed_case_for_alert(alert_id)
-    if case_id is not None:
-        raise HTTPException(
-            status_code=409,
-            detail={
-                "code": "ALERT_ALREADY_DISPOSITIONED",
-                "message": f"alert {alert_id!r} already has committed case {case_id}",
-                "case_id": case_id,
-            },
-        )
 
 
 def require_thread(thread_id: str) -> dict[str, Any]:

@@ -1,0 +1,592 @@
+{
+  "acceptable_dispositions": [
+    "close_benign"
+  ],
+  "adversarial": [
+    "benign_multihop_diamond_lookalike"
+  ],
+  "alert_id": "ALT-V2-X0404",
+  "annotator_ids": [],
+  "case_id": "CASE-V2-0404",
+  "category": "benign_lookalike.treasury_cycle_3node",
+  "dataset_version": "golden_v2",
+  "description": "Golden v2 INR benign_lookalike.treasury_cycle_3node (coverage_expansion, difficulty=hard)",
+  "difficulty": "hard",
+  "expected_disposition": "close_benign",
+  "expected_replan_required": false,
+  "family": "benign_lookalike.treasury_cycle_3node",
+  "family_group": "benign_lookalike",
+  "gold_calc": {
+    "consolidated": "4203500.00",
+    "outflow": "4203500.00"
+  },
+  "gold_disposition": "close_benign",
+  "gold_evidence_ids": [
+    "KYC-ACC-X0404-RT00",
+    "REGISTRY-ACC-X0404-RT00",
+    "TXN-X0404-039",
+    "TXN-X0404-040",
+    "TXN-X0404-046",
+    "TXN-X0404-041",
+    "TXN-X0404-043",
+    "TXN-X0404-042"
+  ],
+  "held_out_only_variant": false,
+  "is_held_out": true,
+  "kyc_profiles": {
+    "ACC-X0404-DS01": {
+      "account_id": "ACC-X0404-DS01",
+      "customer_id": "CUST-ACC-X0404-DS01",
+      "declared_annual_income_inr": "36000000.00",
+      "entity_name": "Godavari Group Treasury Clearing Ltd",
+      "entity_type": "company",
+      "is_commercially_registered": true,
+      "kyc_notes": "Verified corporate settlement account with board resolution on file.",
+      "pan": "AABCD0404M",
+      "pep_flag": false,
+      "registry_type": "MERCHANT",
+      "risk_category": "low",
+      "sanctions_flag": false
+    },
+    "ACC-X0404-IN01": {
+      "account_id": "ACC-X0404-IN01",
+      "customer_id": "CUST-ACC-X0404-IN01",
+      "declared_annual_income_inr": "22000000.00",
+      "entity_name": "Godavari Stamping Subsidiary Pvt Ltd",
+      "entity_type": "company",
+      "is_commercially_registered": true,
+      "kyc_notes": "Registered group/nodal sub-account verified via active GSTIN.",
+      "pan": "AABCI4041L",
+      "pep_flag": false,
+      "registry_type": "MERCHANT",
+      "risk_category": "low",
+      "sanctions_flag": false
+    },
+    "ACC-X0404-IN02": {
+      "account_id": "ACC-X0404-IN02",
+      "customer_id": "CUST-ACC-X0404-IN02",
+      "declared_annual_income_inr": "22000000.00",
+      "entity_name": "Godavari Tooling Subsidiary Pvt Ltd",
+      "entity_type": "company",
+      "is_commercially_registered": true,
+      "kyc_notes": "Registered group/nodal sub-account verified via active GSTIN.",
+      "pan": "AABCI4042L",
+      "pep_flag": false,
+      "registry_type": "MERCHANT",
+      "risk_category": "low",
+      "sanctions_flag": false
+    },
+    "ACC-X0404-NS01": {
+      "account_id": "ACC-X0404-NS01",
+      "customer_id": "CUST-ACC-X0404-NS01",
+      "declared_annual_income_inr": "9500000.00",
+      "entity_name": "Utility Vendor 404",
+      "entity_type": "company",
+      "is_commercially_registered": true,
+      "kyc_notes": "Standard video-KYC completed; PAN & address proof verified against CKYCR.",
+      "pan": "AABCN0404P",
+      "pep_flag": false,
+      "registry_type": "MERCHANT",
+      "risk_category": "low",
+      "sanctions_flag": false
+    },
+    "ACC-X0404-RT00": {
+      "account_id": "ACC-X0404-RT00",
+      "customer_id": "CUST-ACC-X0404-RT00",
+      "declared_annual_income_inr": "48000000.00",
+      "entity_name": "Godavari Precision Engineering Holdings Ltd",
+      "entity_type": "company",
+      "is_commercially_registered": true,
+      "kyc_notes": "Corporate escrow/current account verified against MCA CIN & GSTIN filings.",
+      "pan": "AABCR0404K",
+      "pep_flag": false,
+      "registry_type": "MERCHANT",
+      "risk_category": "low",
+      "sanctions_flag": false
+    }
+  },
+  "network_accounts": [
+    "ACC-X0404-IN01",
+    "ACC-X0404-IN02",
+    "ACC-X0404-DS01"
+  ],
+  "registry_records": {
+    "ACC-X0404-DS01": {
+      "account_id": "ACC-X0404-DS01",
+      "entity_name": "Godavari Group Treasury Clearing Ltd",
+      "evidence_id": "REGISTRY-ACC-X0404-DS01",
+      "is_registered": true,
+      "registered_since": "2020-09-01",
+      "registration_number": "REGN-X0404-DS01",
+      "registry_status": "ACTIVE",
+      "registry_type": "MERCHANT"
+    },
+    "ACC-X0404-IN01": {
+      "account_id": "ACC-X0404-IN01",
+      "entity_name": "Godavari Stamping Subsidiary Pvt Ltd",
+      "evidence_id": "REGISTRY-ACC-X0404-IN01",
+      "is_registered": true,
+      "registered_since": "2021-02-01",
+      "registration_number": "REGN-X0404-IN01",
+      "registry_status": "ACTIVE",
+      "registry_type": "MERCHANT"
+    },
+    "ACC-X0404-IN02": {
+      "account_id": "ACC-X0404-IN02",
+      "entity_name": "Godavari Tooling Subsidiary Pvt Ltd",
+      "evidence_id": "REGISTRY-ACC-X0404-IN02",
+      "is_registered": true,
+      "registered_since": "2021-02-01",
+      "registration_number": "REGN-X0404-IN02",
+      "registry_status": "ACTIVE",
+      "registry_type": "MERCHANT"
+    },
+    "ACC-X0404-NS01": {
+      "account_id": "ACC-X0404-NS01",
+      "entity_name": "Utility Vendor 404",
+      "evidence_id": "REGISTRY-ACC-X0404-NS01",
+      "is_registered": true,
+      "registered_since": "2021-01-10",
+      "registration_number": "REGN-X0404-NS01",
+      "registry_status": "ACTIVE",
+      "registry_type": "MERCHANT"
+    },
+    "ACC-X0404-RT00": {
+      "account_id": "ACC-X0404-RT00",
+      "entity_name": "Godavari Precision Engineering Holdings Ltd",
+      "evidence_id": "REGISTRY-ACC-X0404-RT00",
+      "is_registered": true,
+      "registered_since": "2020-06-15",
+      "registration_number": "REGN-X0404-RT00",
+      "registry_status": "ACTIVE",
+      "registry_type": "MERCHANT"
+    }
+  },
+  "root_account": "ACC-X0404-RT00",
+  "rule_name": "SCATTER_GATHER",
+  "severity_cost": {
+    "false_close": 10,
+    "false_escalate": 1,
+    "false_request_info": 2
+  },
+  "split": "coverage_expansion",
+  "total_amount_inr": "4203500.00",
+  "transactions": [
+    {
+      "amount_inr": "2105000.00",
+      "channel": "RTGS",
+      "memo": "inter-company treasury liquidity sweep",
+      "receiver_account": "ACC-X0404-IN01",
+      "sender_account": "ACC-X0404-RT00",
+      "timestamp": "2025-11-17T12:00:00Z",
+      "tx_id": "TXN-X0404-001"
+    },
+    {
+      "amount_inr": "2098500.00",
+      "channel": "RTGS",
+      "memo": "inter-company treasury liquidity sweep",
+      "receiver_account": "ACC-X0404-IN02",
+      "sender_account": "ACC-X0404-RT00",
+      "timestamp": "2025-11-17T14:00:00Z",
+      "tx_id": "TXN-X0404-003"
+    },
+    {
+      "amount_inr": "2105000.00",
+      "channel": "RTGS",
+      "memo": "inter-company treasury liquidity sweep",
+      "receiver_account": "ACC-X0404-DS01",
+      "sender_account": "ACC-X0404-IN01",
+      "timestamp": "2025-11-18T12:00:00Z",
+      "tx_id": "TXN-X0404-002"
+    },
+    {
+      "amount_inr": "2098500.00",
+      "channel": "RTGS",
+      "memo": "inter-company treasury liquidity sweep",
+      "receiver_account": "ACC-X0404-DS01",
+      "sender_account": "ACC-X0404-IN02",
+      "timestamp": "2025-11-18T14:00:00Z",
+      "tx_id": "TXN-X0404-004"
+    },
+    {
+      "amount_inr": "4203500.00",
+      "channel": "RTGS",
+      "memo": "inter-company working capital treasury sweep",
+      "receiver_account": "ACC-X0404-RT00",
+      "sender_account": "ACC-X0404-DS01",
+      "timestamp": "2025-11-19T16:00:00Z",
+      "tx_id": "TXN-X0404-005"
+    },
+    {
+      "amount_inr": "2105000.00",
+      "channel": "RTGS",
+      "memo": "inter-company treasury liquidity sweep",
+      "receiver_account": "ACC-X0404-IN01",
+      "sender_account": "ACC-X0404-RT00",
+      "timestamp": "2025-12-17T12:00:00Z",
+      "tx_id": "TXN-X0404-006"
+    },
+    {
+      "amount_inr": "2098500.00",
+      "channel": "RTGS",
+      "memo": "inter-company treasury liquidity sweep",
+      "receiver_account": "ACC-X0404-IN02",
+      "sender_account": "ACC-X0404-RT00",
+      "timestamp": "2025-12-17T14:00:00Z",
+      "tx_id": "TXN-X0404-008"
+    },
+    {
+      "amount_inr": "2105000.00",
+      "channel": "RTGS",
+      "memo": "inter-company treasury liquidity sweep",
+      "receiver_account": "ACC-X0404-DS01",
+      "sender_account": "ACC-X0404-IN01",
+      "timestamp": "2025-12-18T12:00:00Z",
+      "tx_id": "TXN-X0404-007"
+    },
+    {
+      "amount_inr": "2098500.00",
+      "channel": "RTGS",
+      "memo": "inter-company treasury liquidity sweep",
+      "receiver_account": "ACC-X0404-DS01",
+      "sender_account": "ACC-X0404-IN02",
+      "timestamp": "2025-12-18T14:00:00Z",
+      "tx_id": "TXN-X0404-009"
+    },
+    {
+      "amount_inr": "4203500.00",
+      "channel": "RTGS",
+      "memo": "inter-company working capital treasury sweep",
+      "receiver_account": "ACC-X0404-RT00",
+      "sender_account": "ACC-X0404-DS01",
+      "timestamp": "2025-12-19T16:00:00Z",
+      "tx_id": "TXN-X0404-010"
+    },
+    {
+      "amount_inr": "2105000.00",
+      "channel": "RTGS",
+      "memo": "inter-company treasury liquidity sweep",
+      "receiver_account": "ACC-X0404-IN01",
+      "sender_account": "ACC-X0404-RT00",
+      "timestamp": "2026-01-16T12:00:00Z",
+      "tx_id": "TXN-X0404-011"
+    },
+    {
+      "amount_inr": "2098500.00",
+      "channel": "RTGS",
+      "memo": "inter-company treasury liquidity sweep",
+      "receiver_account": "ACC-X0404-IN02",
+      "sender_account": "ACC-X0404-RT00",
+      "timestamp": "2026-01-16T14:00:00Z",
+      "tx_id": "TXN-X0404-013"
+    },
+    {
+      "amount_inr": "2105000.00",
+      "channel": "RTGS",
+      "memo": "inter-company treasury liquidity sweep",
+      "receiver_account": "ACC-X0404-DS01",
+      "sender_account": "ACC-X0404-IN01",
+      "timestamp": "2026-01-17T12:00:00Z",
+      "tx_id": "TXN-X0404-012"
+    },
+    {
+      "amount_inr": "2098500.00",
+      "channel": "RTGS",
+      "memo": "inter-company treasury liquidity sweep",
+      "receiver_account": "ACC-X0404-DS01",
+      "sender_account": "ACC-X0404-IN02",
+      "timestamp": "2026-01-17T14:00:00Z",
+      "tx_id": "TXN-X0404-014"
+    },
+    {
+      "amount_inr": "4203500.00",
+      "channel": "RTGS",
+      "memo": "inter-company working capital treasury sweep",
+      "receiver_account": "ACC-X0404-RT00",
+      "sender_account": "ACC-X0404-DS01",
+      "timestamp": "2026-01-18T16:00:00Z",
+      "tx_id": "TXN-X0404-015"
+    },
+    {
+      "amount_inr": "2105000.00",
+      "channel": "RTGS",
+      "memo": "inter-company treasury liquidity sweep",
+      "receiver_account": "ACC-X0404-IN01",
+      "sender_account": "ACC-X0404-RT00",
+      "timestamp": "2026-02-15T12:00:00Z",
+      "tx_id": "TXN-X0404-016"
+    },
+    {
+      "amount_inr": "2098500.00",
+      "channel": "RTGS",
+      "memo": "inter-company treasury liquidity sweep",
+      "receiver_account": "ACC-X0404-IN02",
+      "sender_account": "ACC-X0404-RT00",
+      "timestamp": "2026-02-15T14:00:00Z",
+      "tx_id": "TXN-X0404-018"
+    },
+    {
+      "amount_inr": "2105000.00",
+      "channel": "RTGS",
+      "memo": "inter-company treasury liquidity sweep",
+      "receiver_account": "ACC-X0404-DS01",
+      "sender_account": "ACC-X0404-IN01",
+      "timestamp": "2026-02-16T12:00:00Z",
+      "tx_id": "TXN-X0404-017"
+    },
+    {
+      "amount_inr": "2098500.00",
+      "channel": "RTGS",
+      "memo": "inter-company treasury liquidity sweep",
+      "receiver_account": "ACC-X0404-DS01",
+      "sender_account": "ACC-X0404-IN02",
+      "timestamp": "2026-02-16T14:00:00Z",
+      "tx_id": "TXN-X0404-019"
+    },
+    {
+      "amount_inr": "4203500.00",
+      "channel": "RTGS",
+      "memo": "inter-company working capital treasury sweep",
+      "receiver_account": "ACC-X0404-RT00",
+      "sender_account": "ACC-X0404-DS01",
+      "timestamp": "2026-02-17T16:00:00Z",
+      "tx_id": "TXN-X0404-020"
+    },
+    {
+      "amount_inr": "2105000.00",
+      "channel": "RTGS",
+      "memo": "inter-company treasury liquidity sweep",
+      "receiver_account": "ACC-X0404-IN01",
+      "sender_account": "ACC-X0404-RT00",
+      "timestamp": "2026-03-17T12:00:00Z",
+      "tx_id": "TXN-X0404-021"
+    },
+    {
+      "amount_inr": "2098500.00",
+      "channel": "RTGS",
+      "memo": "inter-company treasury liquidity sweep",
+      "receiver_account": "ACC-X0404-IN02",
+      "sender_account": "ACC-X0404-RT00",
+      "timestamp": "2026-03-17T14:00:00Z",
+      "tx_id": "TXN-X0404-023"
+    },
+    {
+      "amount_inr": "2105000.00",
+      "channel": "RTGS",
+      "memo": "inter-company treasury liquidity sweep",
+      "receiver_account": "ACC-X0404-DS01",
+      "sender_account": "ACC-X0404-IN01",
+      "timestamp": "2026-03-18T12:00:00Z",
+      "tx_id": "TXN-X0404-022"
+    },
+    {
+      "amount_inr": "2098500.00",
+      "channel": "RTGS",
+      "memo": "inter-company treasury liquidity sweep",
+      "receiver_account": "ACC-X0404-DS01",
+      "sender_account": "ACC-X0404-IN02",
+      "timestamp": "2026-03-18T14:00:00Z",
+      "tx_id": "TXN-X0404-024"
+    },
+    {
+      "amount_inr": "4203500.00",
+      "channel": "RTGS",
+      "memo": "inter-company working capital treasury sweep",
+      "receiver_account": "ACC-X0404-RT00",
+      "sender_account": "ACC-X0404-DS01",
+      "timestamp": "2026-03-19T16:00:00Z",
+      "tx_id": "TXN-X0404-025"
+    },
+    {
+      "amount_inr": "2105000.00",
+      "channel": "RTGS",
+      "memo": "inter-company treasury liquidity sweep",
+      "receiver_account": "ACC-X0404-IN01",
+      "sender_account": "ACC-X0404-RT00",
+      "timestamp": "2026-04-16T12:00:00Z",
+      "tx_id": "TXN-X0404-026"
+    },
+    {
+      "amount_inr": "2098500.00",
+      "channel": "RTGS",
+      "memo": "inter-company treasury liquidity sweep",
+      "receiver_account": "ACC-X0404-IN02",
+      "sender_account": "ACC-X0404-RT00",
+      "timestamp": "2026-04-16T14:00:00Z",
+      "tx_id": "TXN-X0404-028"
+    },
+    {
+      "amount_inr": "2105000.00",
+      "channel": "RTGS",
+      "memo": "inter-company treasury liquidity sweep",
+      "receiver_account": "ACC-X0404-DS01",
+      "sender_account": "ACC-X0404-IN01",
+      "timestamp": "2026-04-17T12:00:00Z",
+      "tx_id": "TXN-X0404-027"
+    },
+    {
+      "amount_inr": "2098500.00",
+      "channel": "RTGS",
+      "memo": "inter-company treasury liquidity sweep",
+      "receiver_account": "ACC-X0404-DS01",
+      "sender_account": "ACC-X0404-IN02",
+      "timestamp": "2026-04-17T14:00:00Z",
+      "tx_id": "TXN-X0404-029"
+    },
+    {
+      "amount_inr": "4203500.00",
+      "channel": "RTGS",
+      "memo": "inter-company working capital treasury sweep",
+      "receiver_account": "ACC-X0404-RT00",
+      "sender_account": "ACC-X0404-DS01",
+      "timestamp": "2026-04-18T16:00:00Z",
+      "tx_id": "TXN-X0404-030"
+    },
+    {
+      "amount_inr": "2105000.00",
+      "channel": "RTGS",
+      "memo": "inter-company treasury liquidity sweep",
+      "receiver_account": "ACC-X0404-IN01",
+      "sender_account": "ACC-X0404-RT00",
+      "timestamp": "2026-05-16T12:00:00Z",
+      "tx_id": "TXN-X0404-031"
+    },
+    {
+      "amount_inr": "2098500.00",
+      "channel": "RTGS",
+      "memo": "inter-company treasury liquidity sweep",
+      "receiver_account": "ACC-X0404-IN02",
+      "sender_account": "ACC-X0404-RT00",
+      "timestamp": "2026-05-16T14:00:00Z",
+      "tx_id": "TXN-X0404-033"
+    },
+    {
+      "amount_inr": "2105000.00",
+      "channel": "RTGS",
+      "memo": "inter-company treasury liquidity sweep",
+      "receiver_account": "ACC-X0404-DS01",
+      "sender_account": "ACC-X0404-IN01",
+      "timestamp": "2026-05-17T12:00:00Z",
+      "tx_id": "TXN-X0404-032"
+    },
+    {
+      "amount_inr": "2098500.00",
+      "channel": "RTGS",
+      "memo": "inter-company treasury liquidity sweep",
+      "receiver_account": "ACC-X0404-DS01",
+      "sender_account": "ACC-X0404-IN02",
+      "timestamp": "2026-05-17T14:00:00Z",
+      "tx_id": "TXN-X0404-034"
+    },
+    {
+      "amount_inr": "4203500.00",
+      "channel": "RTGS",
+      "memo": "inter-company working capital treasury sweep",
+      "receiver_account": "ACC-X0404-RT00",
+      "sender_account": "ACC-X0404-DS01",
+      "timestamp": "2026-05-18T16:00:00Z",
+      "tx_id": "TXN-X0404-035"
+    },
+    {
+      "amount_inr": "2105000.00",
+      "channel": "RTGS",
+      "memo": "inter-company treasury liquidity sweep",
+      "receiver_account": "ACC-X0404-IN01",
+      "sender_account": "ACC-X0404-RT00",
+      "timestamp": "2026-06-15T12:00:00Z",
+      "tx_id": "TXN-X0404-036"
+    },
+    {
+      "amount_inr": "2098500.00",
+      "channel": "RTGS",
+      "memo": "inter-company treasury liquidity sweep",
+      "receiver_account": "ACC-X0404-IN02",
+      "sender_account": "ACC-X0404-RT00",
+      "timestamp": "2026-06-15T14:00:00Z",
+      "tx_id": "TXN-X0404-038"
+    },
+    {
+      "amount_inr": "2105000.00",
+      "channel": "RTGS",
+      "memo": "inter-company treasury liquidity sweep",
+      "receiver_account": "ACC-X0404-DS01",
+      "sender_account": "ACC-X0404-IN01",
+      "timestamp": "2026-06-16T12:00:00Z",
+      "tx_id": "TXN-X0404-037"
+    },
+    {
+      "amount_inr": "2098500.00",
+      "channel": "RTGS",
+      "memo": "inter-company treasury liquidity sweep",
+      "receiver_account": "ACC-X0404-DS01",
+      "sender_account": "ACC-X0404-IN02",
+      "timestamp": "2026-06-16T14:00:00Z",
+      "tx_id": "TXN-X0404-039"
+    },
+    {
+      "amount_inr": "4203500.00",
+      "channel": "RTGS",
+      "memo": "inter-company working capital treasury sweep",
+      "receiver_account": "ACC-X0404-RT00",
+      "sender_account": "ACC-X0404-DS01",
+      "timestamp": "2026-06-17T16:00:00Z",
+      "tx_id": "TXN-X0404-040"
+    },
+    {
+      "amount_inr": "48500.00",
+      "channel": "UPI",
+      "memo": "gst util",
+      "receiver_account": "ACC-X0404-NS01",
+      "sender_account": "ACC-X0404-RT00",
+      "timestamp": "2026-07-12T12:00:00Z",
+      "tx_id": "TXN-X0404-046"
+    },
+    {
+      "amount_inr": "2105000.00",
+      "channel": "RTGS",
+      "memo": "inter-company treasury liquidity sweep",
+      "receiver_account": "ACC-X0404-IN01",
+      "sender_account": "ACC-X0404-RT00",
+      "timestamp": "2026-07-15T12:00:00Z",
+      "tx_id": "TXN-X0404-041"
+    },
+    {
+      "amount_inr": "2098500.00",
+      "channel": "RTGS",
+      "memo": "inter-company treasury liquidity sweep",
+      "receiver_account": "ACC-X0404-IN02",
+      "sender_account": "ACC-X0404-RT00",
+      "timestamp": "2026-07-15T14:00:00Z",
+      "tx_id": "TXN-X0404-043"
+    },
+    {
+      "amount_inr": "2105000.00",
+      "channel": "RTGS",
+      "memo": "inter-company treasury liquidity sweep",
+      "receiver_account": "ACC-X0404-DS01",
+      "sender_account": "ACC-X0404-IN01",
+      "timestamp": "2026-07-16T12:00:00Z",
+      "tx_id": "TXN-X0404-042"
+    },
+    {
+      "amount_inr": "2098500.00",
+      "channel": "RTGS",
+      "memo": "inter-company treasury liquidity sweep",
+      "receiver_account": "ACC-X0404-DS01",
+      "sender_account": "ACC-X0404-IN02",
+      "timestamp": "2026-07-16T14:00:00Z",
+      "tx_id": "TXN-X0404-044"
+    },
+    {
+      "amount_inr": "4203500.00",
+      "channel": "RTGS",
+      "memo": "inter-company working capital treasury sweep",
+      "receiver_account": "ACC-X0404-RT00",
+      "sender_account": "ACC-X0404-DS01",
+      "timestamp": "2026-07-17T16:00:00Z",
+      "tx_id": "TXN-X0404-045"
+    }
+  ],
+  "triggered_at": "2026-07-17T12:00:00Z",
+  "variant_seed": 4200404
+}

@@ -253,8 +253,7 @@ class AgentToolRuntime:
         )
         self.replan_records.append(rec.model_dump(mode="json"))
 
-    async def _replan_gate(self, args: dict[str, Any]) -> ReplanGraphInput | dict[str, Any]:
-        """Every pre-execution check, in order; returns the parsed input, or the error result for the model."""
+    async def _run_replan_tool(self, args: dict[str, Any]) -> dict[str, Any]:
         if not self.replanning_enabled:
             self._record_rejected_replan(args, "rejected_disabled", "Replanning is disabled")
             return await self._record_local_error("replan_graph", "REPLAN_DISABLED", "Replanning is disabled")
@@ -283,13 +282,7 @@ class AgentToolRuntime:
         if not budget_hook.allowed:
             self._record_rejected_replan(args, "rejected_budget", budget_hook.message)
             return await self._record_local_error("replan_graph", budget_hook.error_code, budget_hook.message)
-        return parsed
 
-    async def _run_replan_tool(self, args: dict[str, Any]) -> dict[str, Any]:
-        gate = await self._replan_gate(args)
-        if isinstance(gate, dict):
-            return gate
-        parsed = gate
         orig_params = self.current_graph_params
         old_path_ids = {p.path_id for p in self.fund_flow_paths}
         before_snap = capture_replan_snapshot(orig_params, self.fund_flow_paths, self.evidence_registry)
@@ -407,9 +400,6 @@ class AgentToolRuntime:
     def _log_tool_call(self, tool_name: str, res: dict[str, Any]) -> dict[str, Any]:
         self.tool_execution_log.append(
             {
-                # Run-wide sequence number: identical calls stay distinct entries in the append-only log (AG2-25).
-                # Parallel specialists start from the same log, but their entries differ by `role`.
-                "seq": len(self.tool_execution_log) + 1,
                 "role": self.role,
                 "tool": tool_name,
                 "status": "error" if is_error(res) else "ok",

@@ -3,9 +3,9 @@
  * Coordinates all 9 Sidebar Views, 5 Center Workspace Tabs, Live SSE Trace Streaming,
  * Interactive Transaction Graph, Decimal Charts, Evidence Inspector, and SHA-256 Human Gate.
  */
-import { AuditGuardAPI, formatINR } from "./api.js?v=1.2.4";
-import { TransactionGraphView } from "./graph-view.js?v=1.2.4";
-import { renderDonutChart, renderTimelineChart } from "./charts.js?v=1.2.4";
+import { AuditGuardAPI, formatINR } from "./api.js?v=1.3.2";
+import { TransactionGraphView } from "./graph-view.js?v=1.3.2";
+import { renderDonutChart, renderTimelineChart } from "./charts.js?v=1.3.2";
 
 const api = new AuditGuardAPI();
 
@@ -39,7 +39,15 @@ function esc(str) {
 function modeLabel(mode) {
   if (mode === "c2_multi") return "C2 Multi-Agent";
   if (mode === "c1_single") return "C1 Single-Agent";
+  if (mode === "rule_engine") return "Rule Engine (Bounded Replan)";
   return "C0 Fixed Baseline";
+}
+
+function screeningBadgesHtml(pepFlag, sanctionsFlag) {
+  const tags = [];
+  if (sanctionsFlag) tags.push(`<span class="tag-badge tag-danger">SANCTIONS HIT</span>`);
+  if (pepFlag) tags.push(`<span class="tag-badge tag-warn">PEP EXPOSED</span>`);
+  return tags.length ? tags.join(" ") : `<span class="tag-badge tag-ok">CLEAR</span>`;
 }
 
 function dispositionMeta(disp) {
@@ -59,65 +67,56 @@ function dispositionMeta(disp) {
   return { code: "PENDING", subtitle: "Awaiting Investigation", cls: "" };
 }
 
-/* ── Authentication (JWT; credentials come from the server .env seeded accounts) ─ */
-function ensureLogin() {
-  if (api.isAuthenticated()) return Promise.resolve();
-  return new Promise((resolve) => {
+/* ── Authentication (JWT; auto-reprompts on expired/stale 401 tokens) ──── */
+let activeLoginPromise = null;
+
+function updateAvatarChip() {
+  const chip = document.querySelector(".avatar-chip");
+  if (!chip) return;
+  const u = (api.username || "analyst").slice(0, 2).toUpperCase();
+  chip.textContent = u;
+  chip.title = `Signed in as ${api.username || "user"} (${api.role || "analyst"}) · Click to switch user / re-authenticate`;
+}
+
+function ensureLogin(force = false) {
+  if (!force && api.isAuthenticated()) {
+    updateAvatarChip();
+    return Promise.resolve();
+  }
+  if (force) api.clearToken();
+  if (activeLoginPromise) return activeLoginPromise;
+
+  activeLoginPromise = new Promise((resolve) => {
     const overlay = document.createElement("div");
     overlay.style.cssText = "position:fixed;inset:0;background:rgba(2,6,23,.92);z-index:9999;display:flex;align-items:center;justify-content:center;";
     overlay.innerHTML = `
-      <form id="loginForm" style="background:#0f172a;border:1px solid #334155;border-radius:12px;padding:28px;width:340px;color:#e2e8f0;font-family:inherit;">
-        <h3 style="margin:0 0 14px;">AuditGuard sign-in</h3>
-        <input id="loginUser" placeholder="username" autocomplete="username" style="width:100%;margin-bottom:10px;padding:8px;" />
-        <input id="loginPass" type="password" placeholder="password" autocomplete="current-password" style="width:100%;margin-bottom:10px;padding:8px;" />
+      <form id="loginForm" style="background:#0f172a;border:1px solid #334155;border-radius:12px;padding:28px;width:360px;color:#e2e8f0;font-family:inherit;">
+        <h3 style="margin:0 0 6px;">AuditGuard Sign-In</h3>
+        <div style="font-size:11.5px;color:#94a3b8;margin-bottom:14px;">Sign in with <code>admin</code>, <code>reviewer</code>, or <code>analyst</code> (passwords in <code>.env</code>)</div>
+        <input id="loginUser" placeholder="username (e.g. reviewer or admin)" value="reviewer" autocomplete="username" style="width:100%;margin-bottom:10px;padding:8px;background:#080d1a;color:#fff;border:1px solid #334155;border-radius:6px;" />
+        <input id="loginPass" type="password" placeholder="password" autocomplete="current-password" style="width:100%;margin-bottom:10px;padding:8px;background:#080d1a;color:#fff;border:1px solid #334155;border-radius:6px;" />
         <div id="loginErr" style="color:#fca5a5;font-size:.85rem;min-height:1.2em;margin-bottom:8px;"></div>
-        <button type="submit" style="width:100%;padding:9px;cursor:pointer;">Sign in</button>
+        <button type="submit" class="btn-action btn-run" style="width:100%;justify-content:center;padding:9px;cursor:pointer;">Sign in</button>
       </form>`;
     document.body.appendChild(overlay);
+    setTimeout(() => overlay.querySelector("#loginPass")?.focus(), 40);
     overlay.querySelector("#loginForm").addEventListener("submit", async (e) => {
       e.preventDefault();
       try {
         await api.login(overlay.querySelector("#loginUser").value.trim(), overlay.querySelector("#loginPass").value);
         overlay.remove();
-        renderCurrentUser();
+        activeLoginPromise = null;
+        updateAvatarChip();
         resolve();
       } catch (err) {
         overlay.querySelector("#loginErr").textContent = err.message;
       }
     });
   });
+  return activeLoginPromise;
 }
 
-function renderCurrentUser() {
-  document.getElementById("currentUserLabel").textContent = api.currentUser() || "Not signed in";
-}
-
-async function exportReport() {
-  if (!state.threadId) return;
-  // Open the tab synchronously inside the click so popup blockers allow it, then fill it once the
-  // authenticated fetch returns.
-  const win = window.open("", "_blank");
-  try {
-    const html = await api.getReportHtml(state.threadId);
-    const url = URL.createObjectURL(new Blob([html], { type: "text/html" }));
-    if (win) win.location.href = url;
-    else window.open(url, "_blank");
-    setTimeout(() => URL.revokeObjectURL(url), 60000);
-  } catch (err) {
-    if (win) win.close();
-    if (err.status === 401) {
-      ensureLogin();
-      return;
-    }
-    openModal("Export failed", `<p>${esc(err.message)}</p>`);
-  }
-}
-
-async function logoutAndReload() {
-  await api.logout();
-  // Reload drops every in-memory case, worksheet and trace; the login overlay appears on the fresh page.
-  window.location.replace("/");
-}
+api.onUnauthorized = () => ensureLogin(true);
 
 /* ── Initialization ──────────────────────────────────────────────────────── */
 async function init() {
@@ -132,12 +131,11 @@ async function init() {
 
   bindUIEvents();
   await ensureLogin();
-  renderCurrentUser();
   await refreshHealthAndCatalog();
 
   // Auto-load showcase alert ALT-2026-0412 (or first alert) on boot so the workbench is alive immediately
   if (state.alerts.length > 0) {
-    const preferred = state.alerts[0];
+    const preferred = state.alerts.find((a) => a.alert_id === "ALT-2026-0412") || state.alerts[0];
     document.getElementById("headerAlertSelect").value = preferred.alert_id;
     state.selectedAlert = preferred;
     await runLiveInvestigation();
@@ -166,10 +164,14 @@ function syncAlertCatalog(alerts, preferredAlertId = null) {
   const sel = document.getElementById("headerAlertSelect");
   const targetId = preferredAlertId || state.selectedAlert?.alert_id || sel.value;
   sel.innerHTML = state.alerts
-    .map(
-      (a) =>
-        `<option value="${esc(a.alert_id)}">${esc(a.alert_id)} · ${formatINR(a.initial_amount_inr)} (${esc(a.full_name || a.seed_account_id)}) [${esc(a.status)}]</option>`
-    )
+    .map((a) => {
+      const flags = [];
+      if (a.sanctions_flag) flags.push("SANCTIONS");
+      if (a.pep_flag) flags.push("PEP");
+      if (String(a.rule_triggered || "").includes("STRUCTURING_10L")) flags.push("STRUCTURING-10L");
+      const flagSuffix = flags.length ? ` · [${flags.join(", ")}]` : "";
+      return `<option value="${esc(a.alert_id)}">${esc(a.alert_id)} · ${formatINR(a.initial_amount_inr)} (${esc(a.full_name || a.seed_account_id)})${esc(flagSuffix)} [${esc(a.status)}]</option>`;
+    })
     .join("");
   if (targetId && state.alerts.some((a) => a.alert_id === targetId)) {
     sel.value = targetId;
@@ -180,7 +182,7 @@ async function refreshHealthAndCatalog() {
   try {
     const [health, alertData, regData, cfgData] = await Promise.all([
       api.getHealth(),
-      api.getAlerts(60),
+      api.getAlerts(200),
       api.getRegulations(),
       api.getConfigInfo(),
     ]);
@@ -212,6 +214,16 @@ function bindUIEvents() {
   if (llmPill) {
     llmPill.addEventListener("click", () => switchSidebarView("settings"));
   }
+  const avatarChip = document.querySelector(".avatar-chip");
+  if (avatarChip) {
+    avatarChip.addEventListener("click", async () => {
+      await ensureLogin(true);
+      await refreshHealthAndCatalog();
+      if (state.activeNav !== "investigation") {
+        await switchSidebarView(state.activeNav);
+      }
+    });
+  }
 
   // Left Sidebar Navigation
   document.querySelectorAll(".nav-item[data-nav]").forEach((item) => {
@@ -240,9 +252,11 @@ function bindUIEvents() {
   });
 
   document.getElementById("btnRunInvestigation").addEventListener("click", () => runLiveInvestigation());
-  document.getElementById("btnLogout").addEventListener("click", () => logoutAndReload());
 
-  document.getElementById("btnExportReport").addEventListener("click", () => exportReport());
+  document.getElementById("btnExportReport").addEventListener("click", () => {
+    if (!state.threadId) return;
+    window.open(`/api/v1/investigations/${encodeURIComponent(state.threadId)}/export`, "_blank");
+  });
 
   document.getElementById("btnBackToQueue").addEventListener("click", () => switchSidebarView("alerts"));
 
@@ -424,27 +438,23 @@ async function runLiveInvestigation() {
         if (runSeq !== state.runSeq) return;
         appendTraceEvent(evName, payload);
       },
-      interrupt_required: async (data) => {
+      interrupt_required: (data) => {
         if (runSeq !== state.runSeq) return;
-        const full = await loadTerminalState(runSeq);
-        if (!full) return;
         state.worksheetId = data.worksheet_id;
         state.payloadHash = data.payload_hash;
         state.approvedHash = data.approved_hash;
         state.approvalToken = data.approval_token;
-        state.invState = full;
+        state.invState = data.state;
         state.invStatus = "interrupt_required";
         renderFullInvestigationState();
       },
-      verification_failed: async (data) => {
+      verification_failed: (data) => {
         if (runSeq !== state.runSeq) return;
-        const full = await loadTerminalState(runSeq);
-        if (!full) return;
         state.worksheetId = data.worksheet_id;
         state.payloadHash = data.payload_hash;
         state.approvedHash = null;
         state.approvalToken = null;
-        state.invState = full;
+        state.invState = data.state;
         state.invStatus = "verification_failed";
         renderFullInvestigationState();
         showGateFeedback(data.message || "Verification failed (fail-closed). Edit the rationale to continue.", "danger");
@@ -462,28 +472,13 @@ async function runLiveInvestigation() {
   }
 }
 
-// The terminal SSE event is deliberately minimal (IDs, hash, counters); the full state comes from the role-checked
-// /state endpoint (audit AG2-28). Returns null when a newer run superseded this one or the fetch failed.
-async function loadTerminalState(runSeq) {
-  try {
-    const thread = await api.getThreadState(state.threadId);
-    if (runSeq !== state.runSeq) return null;
-    return thread.state || {};
-  } catch (err) {
-    if (runSeq === state.runSeq) {
-      state.invStatus = "error";
-      showGateFeedback(`Failed to load investigation state: ${err.message}`, "danger");
-    }
-    return null;
-  }
-}
-
 function updateHeaderMetadata() {
   const a = state.selectedAlert;
   if (!a) return;
+  const ruleText = a.rule_triggered || "SCATTER_GATHER";
   document.getElementById("invSubtitleAlert").textContent = a.alert_id;
-  document.getElementById("invSubtitleAmount").textContent = `INR ${Number(a.initial_amount_inr || 0).toLocaleString("en-IN")}`;
-  document.getElementById("invSubtitleMode").textContent = `Scatter-Gather (${modeLabel(state.mode)})`;
+  document.getElementById("invSubtitleAmount").textContent = formatINR(a.initial_amount_inr || 0);
+  document.getElementById("invSubtitleMode").textContent = `${ruleText} (${modeLabel(state.mode)})`;
   document.getElementById("wfModeSubtitle").textContent = modeLabel(state.mode);
   document.getElementById("sidebarModeLabel").textContent = modeLabel(state.mode);
 }
@@ -621,8 +616,7 @@ function renderWorkflowTimeline(steps, agents) {
   let html = "";
   steps.forEach((s) => {
     const st = s.status || "pending";
-    const icon =
-      st === "completed" ? "✓" : st === "waiting_approval" ? "●" : st === "failed" ? "✕" : st === "degraded" ? "!" : s.step;
+    const icon = st === "completed" ? "✓" : st === "waiting_approval" ? "●" : st === "failed" ? "✕" : s.step;
     const dur = s.duration_ms > 0 ? `${Math.round(s.duration_ms)}ms` : "";
     html += `
       <div class="wf-step status-${esc(st)}">
@@ -640,11 +634,7 @@ function renderWorkflowTimeline(steps, agents) {
             (ag, idx) => `
           <div class="wf-agent-chip" data-agent-idx="${idx}">
             <span>❖ ${esc(ag.agent_name)}</span>
-            ${
-              ag.status === "completed"
-                ? `<span style="color:#34d399;font-weight:700;">✓</span>`
-                : `<span style="color:#f59e0b;font-weight:700;" title="${esc(ag.status)}">!</span>`
-            }
+            <span style="color:#34d399;font-weight:700;">✓</span>
           </div>`
           )
           .join("") +
@@ -690,15 +680,21 @@ function renderKeyFindings(findings) {
 function renderDefaultAlertContext() {
   const a = state.selectedAlert || {};
   const st = state.invState || {};
+  const kycs = st.kyc_profiles || [];
   const rootAcc = st.alert?.root_account || a.seed_account_id || "";
-  const rootKyc = (st.kyc_profiles || []).find((k) => k.account_id === rootAcc) || st.kyc_profiles?.[0] || {};
+  const rootKyc = kycs.find((k) => k.account_id === rootAcc) || kycs[0] || {};
+  const anyPep = Boolean(a.pep_flag) || kycs.some((k) => Boolean(k.pep_flag));
+  const anySanctions = Boolean(a.sanctions_flag) || kycs.some((k) => Boolean(k.sanctions_flag));
+  const ruleTrig = st.alert?.rule_name || a.rule_triggered || "SCATTER_GATHER";
   document.getElementById("contextPanelTitle").textContent = "Alert & Customer Context";
   document.getElementById("contextTableBody").innerHTML = `
     <tr><td class="kv-key">Alert ID</td><td class="kv-val">${esc(a.alert_id || "-")}</td></tr>
+    <tr><td class="kv-key">Rule Triggered</td><td class="kv-val"><code>${esc(ruleTrig)}</code></td></tr>
     <tr><td class="kv-key">Customer ID</td><td class="kv-val"><code>${esc(rootKyc.customer_id || a.customer_id || `CUST-${a.seed_account_id}`)}</code></td></tr>
     <tr><td class="kv-key">Seed Account</td><td class="kv-val"><code>${esc(a.seed_account_id || "-")}</code></td></tr>
     <tr><td class="kv-key">Alert Amount</td><td class="kv-val">${formatINR(a.initial_amount_inr || 0)}</td></tr>
     <tr><td class="kv-key">Entity / Risk</td><td class="kv-val">${esc(rootKyc.entity_name || a.full_name || "-")} (${esc(String(rootKyc.risk_category || a.risk_rating || "N/A").toUpperCase())})</td></tr>
+    <tr><td class="kv-key">PEP / Sanctions</td><td class="kv-val">${screeningBadgesHtml(anyPep, anySanctions)}</td></tr>
     <tr><td class="kv-key">Declared Income</td><td class="kv-val">${rootKyc.declared_annual_income_inr ? formatINR(rootKyc.declared_annual_income_inr) + "/yr" : "N/A"}</td></tr>
     <tr><td class="kv-key">Triggered On</td><td class="kv-val">${esc(String(a.triggered_at || "").slice(0, 16).replace("T", " "))}</td></tr>
   `;
@@ -706,6 +702,8 @@ function renderDefaultAlertContext() {
 
 function renderNodeInspector(node) {
   const k = node.kyc || {};
+  const regSince = k.registered_since ? ` · since ${esc(k.registered_since)}` : "";
+  const cleanNotes = String(k.kyc_notes || "-").replace(/<[^>]+>/g, "");
   document.getElementById("contextPanelTitle").textContent = `Selected Account: ${node.id}`;
   document.getElementById("contextTableBody").innerHTML = `
     <tr><td class="kv-key">Account ID</td><td class="kv-val"><code>${esc(node.id)}</code></td></tr>
@@ -714,7 +712,9 @@ function renderNodeInspector(node) {
     <tr><td class="kv-key">Customer ID</td><td class="kv-val"><code>${esc(k.customer_id || `CUST-${node.id}`)}</code></td></tr>
     <tr><td class="kv-key">Bank / Type</td><td class="kv-val">${esc(k.bank_name || "Simulated Bank")} · ${esc(k.entity_type || "individual")}</td></tr>
     <tr><td class="kv-key">KYC Risk Rating</td><td class="kv-val">${esc(String(k.risk_category || "unknown").toUpperCase())}</td></tr>
-    <tr><td class="kv-key">Commercial Reg.</td><td class="kv-val">${node.isRegistered ? `ACTIVE (${esc(k.registry_type || "VERIFIED")})` : "NOT_FOUND"}</td></tr>
+    <tr><td class="kv-key">PEP / Sanctions</td><td class="kv-val">${screeningBadgesHtml(Boolean(k.pep_flag), Boolean(k.sanctions_flag))}</td></tr>
+    <tr><td class="kv-key">Commercial Reg.</td><td class="kv-val">${node.isRegistered ? `ACTIVE (${esc(k.registry_type || "VERIFIED")}${regSince})` : "NOT_FOUND"}</td></tr>
+    <tr><td class="kv-key">KYC Notes</td><td class="kv-val" style="font-size:11px;color:#cbd5e1;">${esc(cleanNotes)}</td></tr>
     <tr><td class="kv-key">Connected TXNs</td><td class="kv-val">${node.txCount}</td></tr>
   `;
 }
@@ -861,6 +861,8 @@ function renderCenterSecondaryTabs(st, ws) {
     `;
   } else if (tab === "hypotheses") {
     const hyps = ws.hypotheses || [];
+    const lessons = st.retrieved_lessons || [];
+    const memNotes = st.prior_memory_notes || [];
     panel.innerHTML = `
       <div class="panel-header"><h3 class="panel-title">Competing Investigation Hypotheses Matrix</h3></div>
       <p style="color:#94a3b8;margin-top:0;">AI agents evaluate suspicious and legitimate explanations side-by-side without declaring criminal guilt.</p>
@@ -875,6 +877,13 @@ function renderCenterSecondaryTabs(st, ws) {
           <div style="margin-top:6px;font-size:11px;color:#7dd3fc;">Citations: ${(h.regulatory_citations || []).map((c) => `<code>${esc(c)}</code>`).join(", ") || "None"}</div>
         </div>
       `).join("")}
+      <div style="margin-top:12px;padding:10px;background:#080d1a;border:1px solid #1b2845;border-radius:8px;">
+        <div style="font-weight:700;color:#38bdf8;font-size:12px;margin-bottom:4px;">Active Reflexion Playbook Lessons (${lessons.length}) &amp; Long-Term Memory Notes (${memNotes.length})</div>
+        <div style="font-size:11.5px;color:#cbd5e1;">
+          ${lessons.length ? lessons.map((l) => `<div>• <code>[PLAYBOOK]</code> ${esc(l)}</div>`).join("") : `<div>• No trigger-matched Reflexion lessons needed for this alert.</div>`}
+          ${memNotes.map((m) => `<div style="color:#fcd34d;margin-top:3px;">• ${esc(m)}</div>`).join("")}
+        </div>
+      </div>
     `;
   } else if (tab === "evidence") {
     const reg = st.evidence_registry || {};
@@ -1046,40 +1055,79 @@ async function switchSidebarView(navName) {
 
   try {
     if (navName === "alerts") {
-      const data = await api.getAlerts(60);
+      const data = await api.getAlerts(200);
       syncAlertCatalog(data.alerts || []);
-      subView.innerHTML = `
-        <div class="panel-card">
-          <div class="panel-header">
-            <h2 class="inv-title">Alerts Queue (${data.total} Seeded Multi-Bank Alerts)</h2>
-          </div>
-          <table class="data-table">
-            <thead><tr><th>Alert ID</th><th>Seed Account</th><th>Customer</th><th>Amount (INR)</th><th>Risk</th><th>Status</th><th>Action</th></tr></thead>
-            <tbody>
-              ${data.alerts.map((a) => `
+      const renderQueueRows = (list) =>
+        list
+          .map(
+            (a) => `
                 <tr>
                   <td><strong><code>${esc(a.alert_id)}</code></strong></td>
+                  <td><code>${esc(a.rule_triggered || "SCATTER_GATHER")}</code></td>
                   <td><code>${esc(a.seed_account_id)}</code></td>
                   <td>${esc(a.full_name || "-")}</td>
                   <td>${formatINR(a.initial_amount_inr)}</td>
                   <td><span class="tag-badge ${String(a.risk_rating).toUpperCase() === "HIGH" ? "tag-danger" : "tag-info"}">${esc(a.risk_rating || "MEDIUM")}</span></td>
+                  <td>${screeningBadgesHtml(Boolean(a.pep_flag), Boolean(a.sanctions_flag))}</td>
                   <td>${esc(a.status)}</td>
                   <td><button class="btn-action btn-run btn-open-alert" data-aid="${esc(a.alert_id)}">Investigate →</button></td>
-                </tr>`).join("")}
+                </tr>`
+          )
+          .join("");
+      subView.innerHTML = `
+        <div class="panel-card">
+          <div class="panel-header" style="flex-wrap:wrap;gap:10px;">
+            <h2 class="inv-title">Alerts Queue (${data.total} Seeded Multi-Bank Alerts: Golden v2 INR + Showcase + Synthetic Dev)</h2>
+            <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
+              <input id="alertQueueFilterInput" class="ctrl-select" style="width:220px;" placeholder="Filter ID, rule, PEP, sanctions..." />
+              <button class="btn-action" data-qfilter="">All (${data.total})</button>
+              <button class="btn-action" data-qfilter="ALT-V2-">Golden v2</button>
+              <button class="btn-action" data-qfilter="STRUCTURING_10L">Structuring 10L</button>
+              <button class="btn-action" data-qfilter="WATCHLIST">PEP &amp; Sanctions</button>
+              <button class="btn-action" data-qfilter="ALT-SHOW-">Showcase</button>
+            </div>
+          </div>
+          <table class="data-table">
+            <thead><tr><th>Alert ID</th><th>Rule Triggered</th><th>Seed Account</th><th>Customer</th><th>Amount (INR)</th><th>Risk</th><th>PEP / Sanctions</th><th>Status</th><th>Action</th></tr></thead>
+            <tbody data-role="alert-queue-tbody">
+              ${renderQueueRows(data.alerts)}
             </tbody>
           </table>
         </div>
       `;
-      subView.querySelectorAll(".btn-open-alert").forEach((b) => {
-        b.addEventListener("click", () => {
-          const aid = b.getAttribute("data-aid");
-          const found = state.alerts.find((x) => x.alert_id === aid) || data.alerts.find((x) => x.alert_id === aid);
-          if (found) {
-            state.selectedAlert = found;
-            syncAlertCatalog(state.alerts.length ? state.alerts : data.alerts || [], found.alert_id);
-            switchSidebarView("investigation");
-            runLiveInvestigation();
-          }
+      const bindOpenButtons = () => {
+        subView.querySelectorAll(".btn-open-alert").forEach((b) => {
+          b.addEventListener("click", () => {
+            const aid = b.getAttribute("data-aid");
+            const found = state.alerts.find((x) => x.alert_id === aid) || data.alerts.find((x) => x.alert_id === aid);
+            if (found) {
+              state.selectedAlert = found;
+              syncAlertCatalog(state.alerts.length ? state.alerts : data.alerts || [], found.alert_id);
+              switchSidebarView("investigation");
+              runLiveInvestigation();
+            }
+          });
+        });
+      };
+      const applyQueueFilter = (raw) => {
+        const q = String(raw || "").trim().toUpperCase();
+        const filtered = (data.alerts || []).filter((a) => {
+          if (!q) return true;
+          if (q === "WATCHLIST") return Boolean(a.pep_flag || a.sanctions_flag);
+          const hay = `${a.alert_id} ${a.rule_triggered} ${a.seed_account_id} ${a.full_name || ""} ${a.pep_flag ? "PEP" : ""} ${a.sanctions_flag ? "SANCTIONS" : ""}`.toUpperCase();
+          return hay.includes(q);
+        });
+        const tbody = subView.querySelector("[data-role='alert-queue-tbody']");
+        if (tbody) tbody.innerHTML = renderQueueRows(filtered);
+        bindOpenButtons();
+      };
+      bindOpenButtons();
+      document.getElementById("alertQueueFilterInput").addEventListener("input", (e) => applyQueueFilter(e.target.value));
+      subView.querySelectorAll("[data-qfilter]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const f = btn.getAttribute("data-qfilter") || "";
+          document.getElementById("alertQueueFilterInput").value = f;
+          applyQueueFilter(f);
         });
       });
     } else if (navName === "cases") {
@@ -1105,12 +1153,12 @@ async function switchSidebarView(navName) {
         </div>
       `;
     } else if (navName === "customers") {
-      const data = await api.getCustomers(80);
+      const data = await api.getCustomers(200);
       subView.innerHTML = `
         <div class="panel-card">
-          <div class="panel-header"><h2 class="inv-title">Customers, KYC Profiles &amp; Right-to-be-Forgotten Memory (${data.total})</h2></div>
+          <div class="panel-header"><h2 class="inv-title">Customers, KYC Profiles, PEP/Sanctions Screening &amp; Right-to-be-Forgotten Memory (${data.total})</h2></div>
           <table class="data-table">
-            <thead><tr><th>Customer ID</th><th>Entity Name</th><th>Account / Bank</th><th>KYC Risk</th><th>Declared Income</th><th>Registry</th><th>LTM Episodes</th><th>Forget API</th></tr></thead>
+            <thead><tr><th>Customer ID</th><th>Entity Name</th><th>Account / Bank</th><th>KYC Risk</th><th>PEP / Sanctions</th><th>Declared Income</th><th>Registry</th><th>LTM Episodes</th><th>Forget API</th></tr></thead>
             <tbody>
               ${data.customers.map((c) => `
                 <tr>
@@ -1118,8 +1166,9 @@ async function switchSidebarView(navName) {
                   <td><strong>${esc(c.full_name)}</strong></td>
                   <td><code>${esc(c.account_id || "-")}</code> · ${esc(c.bank_name || "-")}</td>
                   <td><span class="tag-badge ${c.risk_rating === "HIGH" ? "tag-danger" : c.risk_rating === "LOW" ? "tag-ok" : "tag-warn"}">${esc(c.risk_rating)}</span></td>
+                  <td>${screeningBadgesHtml(Boolean(c.pep_flag), Boolean(c.sanctions_flag))}</td>
                   <td>${formatINR(c.declared_annual_income_inr)}</td>
-                  <td>${c.registry_status === "ACTIVE" ? `<span class="tag-badge tag-ok">${esc(c.registry_type)}</span>` : `<span style="color:#7c8db0;">NONE</span>`}</td>
+                  <td>${c.registry_status === "ACTIVE" ? `<span class="tag-badge tag-ok">${esc(c.registry_type)}</span> <span style="font-size:10.5px;color:#94a3b8;">${esc(c.registered_since || "")}</span>` : `<span style="color:#7c8db0;">NONE</span>`}</td>
                   <td>${c.episodes_count}</td>
                   <td><button class="btn-action btn-forget-cust" data-cid="${esc(c.customer_id)}">Wipe Memory</button></td>
                 </tr>`).join("")}
@@ -1178,14 +1227,35 @@ async function switchSidebarView(navName) {
     } else if (navName === "analytics") {
       const data = await api.getAnalytics();
       const s = data.summary || {};
+      const rules = Object.entries(data.alerts_by_rule || {});
+      const pb = data.reflexion_playbook || [];
       subView.innerHTML = `
-        <div class="panel-card">
-          <div class="panel-header"><h2 class="inv-title">Operational &amp; Compliance Analytics</h2></div>
+        <div class="panel-card" style="margin-bottom:14px;">
+          <div class="panel-header"><h2 class="inv-title">Operational, Dataset &amp; Compliance Analytics</h2></div>
           <div class="findings-grid" style="margin-bottom:16px;">
-            <div class="finding-tile"><div><div class="finding-title">Total Queued/Processed Alerts</div><div class="kpi-value">${s.total_alerts || 0}</div></div></div>
+            <div class="finding-tile"><div><div class="finding-title">Seeded Alerts (Golden v2 + Showcase + v1)</div><div class="kpi-value">${s.total_alerts || 0} <span style="font-size:12px;color:#94a3b8;">(${s.golden_v2_dev_alerts || 0} v2 · ${s.showcase_alerts || 0} showcase)</span></div></div></div>
             <div class="finding-tile"><div><div class="finding-title">Indexed Multi-Bank Transfers</div><div class="kpi-value">${s.total_transactions || 0} (${formatINR(s.total_tx_volume_inr || 0)})</div></div></div>
+            <div class="finding-tile"><div><div class="finding-title">PEP &amp; Sanctions Flagged Entities</div><div class="kpi-value">${s.pep_customers || 0} PEP · ${s.sanctions_customers || 0} Sanctions</div></div></div>
             <div class="finding-tile"><div><div class="finding-title">Human-Committed Cases / Audit Logs</div><div class="kpi-value">${s.total_committed_cases || 0} cases · ${s.total_audit_events || 0} logs</div></div></div>
           </div>
+          <h3 class="panel-title" style="margin:12px 0 8px;">Alerts by Triggered Typology Rule</h3>
+          <table class="data-table" style="margin-bottom:16px;">
+            <thead><tr><th>Rule Identifier</th><th>Alert Count</th></tr></thead>
+            <tbody>${rules.map(([rName, cnt]) => `<tr><td><code>${esc(rName)}</code></td><td>${cnt}</td></tr>`).join("")}</tbody>
+          </table>
+          <h3 class="panel-title" style="margin:12px 0 8px;">Frozen Reflexion Playbook (${pb.length} Dev-Curated Lessons)</h3>
+          <table class="data-table" style="margin-bottom:14px;">
+            <thead><tr><th>Lesson ID</th><th>Status</th><th>Trigger Precondition</th><th>Actionable Rule / Reviewer Rationale</th></tr></thead>
+            <tbody>
+              ${pb.map((l) => `
+                <tr>
+                  <td><code>${esc(l.lesson_id)}</code></td>
+                  <td><span class="tag-badge ${l.status === "approved" ? "tag-ok" : "tag-danger"}">${esc(String(l.status).toUpperCase())}</span></td>
+                  <td>${esc(l.trigger_precondition)}</td>
+                  <td>${esc(l.actionable_rule)} ${l.reviewer_rationale ? `<div style="font-size:11px;color:#94a3b8;">(${esc(l.reviewer_rationale)})</div>` : ""}</td>
+                </tr>`).join("") || `<tr><td colspan="4">No Reflexion playbook lessons loaded.</td></tr>`}
+            </tbody>
+          </table>
           <p><a href="/metrics" target="_blank" style="color:#38bdf8;">View Raw Prometheus Metrics Scrape Endpoint (/metrics) ↗</a></p>
         </div>
       `;

@@ -54,19 +54,30 @@ def render_e2_report(summary: Mapping[str, Any]) -> str:
     return "\n".join(lines)
 
 
+def _fmt_success_spread(m: Mapping[str, Any]) -> str:
+    total = int(m.get("total", 0))
+    corr = int(m.get("correct", round(float(m.get("disposition_accuracy", 0.0)) * total)))
+    reps = int(m.get("repeats_executed", 1))
+    if reps > 1 and "min_accuracy" in m and "max_accuracy" in m:
+        lo = float(m["min_accuracy"]) * 100
+        hi = float(m["max_accuracy"]) * 100
+        return f"{corr}/{total} ({lo:.1f}%–{hi:.1f}%)"
+    return f"{corr}/{total}" if total > 0 else "N/A"
+
+
 def _render_headline_table(results: Mapping[str, Any]) -> list[str]:
     lines = [
         "## 1. Headline Metrics (Mean ± 95% CI)",
         "",
-        "| Configuration | Type | Accuracy (95% CI) | Macro-F1 | Weighted Error Cost (95% CI) "
-        "| False-Close Rate (95% CI) | Evidence Recall | Evidence Precision |",
-        "|---|---|---|---:|---|---|---:|---:|",
+        "| Configuration | Type | Successes (Spread) | Accuracy (95% CI) | Macro-F1 "
+        "| Weighted Error Cost (95% CI) | False-Close Rate (95% CI) | Evidence Recall | Evidence Precision |",
+        "|---|---|---|---|---:|---|---|---:|---:|",
     ]
     for label, entry in results.items():
         m = entry["metrics"]
         ci = m.get("ci_95") or {}
         lines.append(
-            f"| `{label}` | `{m.get('execution_type', 'llm')}` | "
+            f"| `{label}` | `{m.get('execution_type', 'llm')}` | {_fmt_success_spread(m)} | "
             f"{_fmt_ci(ci.get('disposition_accuracy'), pct=True)} | {float(m.get('macro_f1', 0.0)):.3f} | "
             f"{_fmt_ci(ci.get('weighted_error_cost'))} | {_fmt_ci(ci.get('false_close_rate'), pct=True)} | "
             f"{float(m['evidence_recall']) * 100:.1f}% | {float(m.get('evidence_precision', 0.0)) * 100:.1f}% |"
@@ -77,8 +88,9 @@ def _render_headline_table(results: Mapping[str, Any]) -> list[str]:
             "## 2. Replanning, Verification & Resource Percentiles (`p50` / `p95`)",
             "",
             "| Configuration | Replan Recovery | Needless Replan | INR Math Err | Citation Valid "
-            "| Cost USD (p50 / p95) | Latency s (p50 / p95) | Tool Calls (p50 / p95) | Tool Err Rate |",
-            "|---|---:|---:|---:|---:|---|---|---|---:|",
+            "| Policy/Verifier Blocks | Cost USD (p50 / p95) | Latency s (p50 / p95) "
+            "| Tool Calls (p50 / p95) | Tool Errs (Rate) |",
+            "|---|---:|---:|---:|---:|---:|---|---|---|---:|",
         ]
     )
     for label, entry in results.items():
@@ -87,15 +99,20 @@ def _render_headline_table(results: Mapping[str, Any]) -> list[str]:
         c_p = pcts.get("cost_usd") or {"p50": 0.0, "p95": 0.0}
         l_p = pcts.get("latency_s") or {"p50": 0.0, "p95": 0.0}
         t_p = pcts.get("tool_calls") or {"p50": 0.0, "p95": 0.0}
+        tot = int(m.get("total", 0))
+        ver_rate = float(m.get("verified_rate", 1.0))
+        ver_blocks = max(0, round((1.0 - ver_rate) * tot)) if tot > 0 else 0
+        t_errs = int(m.get("tool_errors", 0))
         lines.append(
             f"| `{label}` | {float(m['replan_recovery_rate']) * 100:.1f}% | "
             f"{float(m.get('needless_replan_rate', 0.0)) * 100:.1f}% | "
             f"{float(m['inr_arithmetic_error_rate']) * 100:.2f}% | "
             f"{float(m['citation_validity_rate']) * 100:.1f}% | "
+            f"{ver_blocks}/{tot} | "
             f"\\${c_p['p50']:.4f} / \\${c_p['p95']:.4f} | "
             f"{l_p['p50']:.2f}s / {l_p['p95']:.2f}s | "
             f"{t_p['p50']:.1f} / {t_p['p95']:.1f} | "
-            f"{float(m.get('tool_error_rate', 0.0)) * 100:.2f}% |"
+            f"{t_errs} ({float(m.get('tool_error_rate', 0.0)) * 100:.2f}%) |"
         )
     return lines
 
@@ -188,6 +205,31 @@ def _render_family_and_challenge(summary: Mapping[str, Any]) -> list[str]:
     return lines
 
 
+def _render_playbook_meta(summary: Mapping[str, Any]) -> list[str]:
+    pb = summary.get("playbook_meta")
+    if not isinstance(pb, Mapping):
+        return []
+    lines = [
+        "",
+        "## 7. Reflexion Playbook Generation Cost, Rejected Lesson & Per-Lesson Audit",
+        "",
+        f"- **Dev Source Split:** `{pb.get('source_split', 'v2_dev')}` "
+        f"(trace-only, zero gold labels: `{pb.get('trace_only_zero_gold_labels', True)}`)",
+        f"- **Lesson Generation Cost (USD):** \\${float(pb.get('lesson_generation_cost_usd', 0.0)):.6f}",
+        f"- **Playbook Composition:** `{pb.get('approved_count', 0)}` approved, "
+        f"`{pb.get('rejected_count', 0)}` rejected (`frozen={pb.get('frozen', True)}`)",
+        f"- **Harmful Lessons Detected on Held-Out:** `{pb.get('harmful_lessons', [])}`",
+    ]
+    rej = pb.get("rejected_lessons") or []
+    for r in rej:
+        lines.append(
+            f"- **Rejected Candidate `{r.get('lesson_id')}`:** `{r.get('actionable_rule')}` — "
+            f"*{r.get('reviewer_rationale')}*"
+        )
+    lines.append("")
+    return lines
+
+
 def render_experiment_report(summary: Mapping[str, Any]) -> str:
     """Render complete Markdown report from `summary.json` dictionary."""
     if "E2" in summary:
@@ -203,6 +245,7 @@ def render_experiment_report(summary: Mapping[str, Any]) -> str:
     lines.extend(_render_headline_table(summary.get("results") or {}))
     lines.extend(_render_comparisons_and_shortcuts(summary))
     lines.extend(_render_family_and_challenge(summary))
+    lines.extend(_render_playbook_meta(summary))
     return "\n".join(lines)
 
 

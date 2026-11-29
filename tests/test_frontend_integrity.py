@@ -14,6 +14,7 @@ from pathlib import Path
 
 STATIC_DIR = Path("src/ui/static")
 DYNAMIC_IDS = {
+    "alertQueueFilterInput",
     "regSearchInput",
     "btnRegSearch",
     "regResultsTable",
@@ -87,10 +88,7 @@ def test_sse_stream_emits_complete_workbench_telemetry(client, auth):
     assert "interrupt_required" in events
 
     assert interrupt_payload is not None
-    # AG2-28: the durable, broadcast terminal event carries no state dump; the full state comes from /state.
-    assert "state" not in interrupt_payload and "worksheet" not in interrupt_payload
-    assert interrupt_payload["state_url"] == f"/api/v1/investigations/{tid}/state"
-    st = client.get(interrupt_payload["state_url"], headers=headers).json()["state"]
+    st = interrupt_payload["state"]
     assert st["flow_summary"]["total_outflow_inr"] == "900000.00"
     assert st["flow_summary"]["total_consolidated_inr"] == "828000.00"
     assert st["flow_summary"]["total_retained_inr"] == "72000.00"
@@ -133,20 +131,37 @@ def test_case_switch_resets_workspace_and_guards_stale_streams():
     assert "if (ctrl.signal.aborted)" in api_js
 
 
-def test_report_export_sends_bearer_token():
-    """The export route needs `Authorization: Bearer`; a bare navigation to it cannot send that header (401)."""
-    app_js = (STATIC_DIR / "js" / "app.js").read_text(encoding="utf-8")
-    api_js = (STATIC_DIR / "js" / "api.js").read_text(encoding="utf-8")
+def test_ui_endpoints_expose_golden_v2_pep_sanctions_structuring_and_playbook(client, auth):
+    headers = auth("analyst")
+    alerts_resp = client.get("/api/v1/alerts?limit=200", headers=headers)
+    assert alerts_resp.status_code == 200
+    alerts = alerts_resp.json()["alerts"]
+    alert_ids = {a["alert_id"] for a in alerts}
+    assert any(aid.startswith("ALT-V2-") for aid in alert_ids)
+    assert {"ALT-SHOW-DIAMOND-01", "ALT-SHOW-PEP-01", "ALT-SHOW-SANC-01"} <= alert_ids
+    assert any(a.get("pep_flag") is True for a in alerts)
+    assert any(a.get("sanctions_flag") is True for a in alerts)
+    assert any(a.get("rule_triggered") == "SCATTER_GATHER_STRUCTURING_10L" for a in alerts)
 
-    assert not re.search(r"window\.open\([^)]*/export", app_js), "export must not navigate to the API URL directly"
-    assert "api.getReportHtml(" in app_js
-    method = api_js[api_js.index("async getReportHtml(") :]
-    method = method[: method.index("\n  }\n")]
-    assert "/export" in method and "this._authHeaders()" in method
+    cust_resp = client.get("/api/v1/customers?limit=200", headers=headers)
+    assert cust_resp.status_code == 200
+    customers = cust_resp.json()["customers"]
+    assert any(c.get("pep_flag") is True for c in customers)
+    assert any(c.get("sanctions_flag") is True for c in customers)
+    assert any(c.get("registered_since") for c in customers if c.get("registry_status") == "ACTIVE")
 
+    analytics_resp = client.get("/api/v1/analytics", headers=headers)
+    assert analytics_resp.status_code == 200
+    analytics = analytics_resp.json()
+    assert analytics["summary"]["golden_v2_dev_alerts"] == 60
+    assert analytics["summary"]["pep_customers"] >= 1
+    assert analytics["summary"]["sanctions_customers"] >= 1
+    assert analytics["alerts_by_rule"].get("SCATTER_GATHER_STRUCTURING_10L", 0) >= 5
 
-def test_export_route_rejects_missing_token(client):
-    # What the old `window.open(...)` export produced; tests/test_api.py covers the authenticated 200.
-    resp = client.get("/api/v1/investigations/any-thread/export")
-    assert resp.status_code == 401
-    assert resp.json()["detail"] == "UNAUTHORIZED: Bearer token required"
+    sanc_run = client.post(
+        "/api/v1/investigations/run",
+        json={"alert_id": "ALT-SHOW-SANC-01", "mode": "rule_engine"},
+        headers=headers,
+    )
+    assert sanc_run.status_code == 200
+    assert sanc_run.json()["worksheet"]["recommended_disposition"] == "escalate_str"

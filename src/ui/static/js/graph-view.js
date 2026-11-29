@@ -7,7 +7,7 @@
  * - Renders glowing FinTech circular node badges (Green Source, Blue Intermediary, Amber Destination,
  *   Red High-Risk KYC Halo, Grey Unknown) + directed edges with formatted INR labels + dashed detected paths
  */
-import { formatINR } from "./api.js?v=1.2.4";
+import { formatINR } from "./api.js?v=1.3.2";
 
 const SVG_NS = "http://www.w3.org/2000/svg";
 
@@ -252,12 +252,16 @@ export class TransactionGraphView {
         else role = "unknown";
       }
       const kyc = kycMap[accId] || {};
+      const isPep = Boolean(kyc.pep_flag);
+      const isSanctions = Boolean(kyc.sanctions_flag);
       return {
         id: accId,
         role,
         kyc,
+        isPep,
+        isSanctions,
         risk: String(kyc.risk_category || "").toLowerCase(),
-        isHighRisk: String(kyc.risk_category || "").toLowerCase() === "high",
+        isHighRisk: String(kyc.risk_category || "").toLowerCase() === "high" || isPep || isSanctions,
         isRegistered: Boolean(kyc.is_commercially_registered || kyc.registry_check?.is_registered),
         txCount: txCountByAcc[accId] || 0,
         x: 0,
@@ -604,6 +608,13 @@ export class TransactionGraphView {
           <circle cx="0" cy="0" r="24" fill="${palette.fill}" stroke="${palette.stroke}"
                   stroke-width="2.3" filter="url(#${filterId})" />
           ${this._nodeIconSVG(node.role)}
+          ${
+            node.isSanctions
+              ? `<rect x="-34" y="-42" width="68" height="14" rx="4" fill="#e11d48" stroke="#fda4af" stroke-width="0.8"/><text x="0" y="-32" text-anchor="middle" fill="#fff" font-size="8.5" font-weight="800">SANCTIONS</text>`
+              : node.isPep
+                ? `<rect x="-20" y="-42" width="40" height="14" rx="4" fill="#d97706" stroke="#fde68a" stroke-width="0.8"/><text x="0" y="-32" text-anchor="middle" fill="#fff" font-size="8.5" font-weight="800">PEP</text>`
+                : ""
+          }
           <text x="0" y="38" text-anchor="middle" fill="#f1f5f9" font-size="11" font-weight="700">${node.id}</text>
           ${
             roleCaption
@@ -636,12 +647,19 @@ export class TransactionGraphView {
 
       el.addEventListener("mousemove", (e) => {
         const k = node.kyc || {};
+        const watchTag = node.isSanctions
+          ? `<span style="color:#fda4af;font-weight:700;">SANCTIONS WATCHLIST HIT</span>`
+          : node.isPep
+            ? `<span style="color:#fcd34d;font-weight:700;">PEP EXPOSED</span>`
+            : `<span style="color:#6ee7b7;">CLEAR</span>`;
+        const regSince = k.registered_since ? ` since ${k.registered_since}` : "";
         this._showTooltip(
           e,
           `<div style="font-weight:700;color:#fff;margin-bottom:3px;">${node.id} <span style="color:#38bdf8;">(${ROLE_COLORS[node.role]?.label})</span></div>
            <div>Entity: <strong>${k.entity_name || "Unverified"}</strong></div>
            <div>Bank: ${k.bank_name || "Multi-Bank"} · KYC Risk: <strong style="text-transform:uppercase;">${k.risk_category || "N/A"}</strong></div>
-           <div>Registry: ${node.isRegistered ? `ACTIVE (${k.registry_type || "VERIFIED"})` : "NOT FOUND"}</div>
+           <div>Screening: ${watchTag}</div>
+           <div>Registry: ${node.isRegistered ? `ACTIVE (${k.registry_type || "VERIFIED"}${regSince})` : "NOT FOUND"}</div>
            <div>Connected Transfers: ${node.txCount}</div>`
         );
       });

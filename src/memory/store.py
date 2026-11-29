@@ -11,12 +11,18 @@ from __future__ import annotations
 
 from contextlib import AbstractContextManager
 import json
+import re
+import sqlite3
 from typing import Any, Optional
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from src.core.canonical import canonical_sha256, dumps_json
-from src.db.database import DbConn, get_db, init_db, utc_now_iso
+from src.core.canonical import dumps_json
+from src.db.database import DbConn, get_db, get_ro_db, init_db, utc_now_iso
+
+_LESSON_STOPWORDS: frozenset[str] = frozenset(
+    {"the", "and", "for", "with", "from", "into", "that", "this", "are", "was", "alert", "case", "account"}
+)
 
 
 class ReflexionLesson(BaseModel):
@@ -29,18 +35,6 @@ class ReflexionLesson(BaseModel):
     status: str = "pending"  # pending | approved | rejected
     reviewer_rationale: str = ""
     created_at: str = Field(default_factory=utc_now_iso)
-    # Human review record (`auditguard lessons ...`); kept in the playbook JSON, the reviewed artifact.
-    reviewer: str = ""
-    reviewed_at: str = ""
-
-
-class PlaybookIntegrityError(RuntimeError):
-    """A frozen playbook's lessons do not match its recorded `frozen_sha256` (edited after freezing)."""
-
-
-def playbook_sha256(lessons: list[dict[str, Any]]) -> str:
-    """Canonical hash of a playbook's lessons (order-independent, every field included)."""
-    return canonical_sha256(sorted(lessons, key=lambda les: str(les.get("lesson_id", ""))))
 
 
 def trim_messages_with_summary(
@@ -76,36 +70,26 @@ def trim_messages_with_summary(
     return [*pinned, *recent], " | ".join(summary_parts)[-2000:]
 
 
-def trim_live_context(messages: list[dict[str, Any]], window: int) -> list[dict[str, Any]]:
+def prepare_chat_messages(
+    messages: list[dict[str, Any]],
+    rolling_summary: str = "",
+    window_size: int = 12,
+) -> tuple[list[dict[str, Any]], str]:
     """
-    Copy of `messages` that fits `window` for the next LLM call (audit AG-11). Pins leading `system` messages and
-    the first `user` message (the alert), keeps the most recent turns without orphaning a `tool` reply (the newest
-    tool batch is always kept whole, even if it alone exceeds `window`), and puts a summary of the evicted turns
-    (wrapped as untrusted, since it quotes tool output) right after the pinned part.
+    Trim `messages` in-place to `window_size` before an LLM turn and inject `rolling_summary` into a copy
+    of the leading `system` message when overflow has occurred (zero mutation when `<= window_size`).
     """
-    from src.guardrails.guardrails import wrap_untrusted_data
-
-    if len(messages) <= window:
-        return messages
-    head = 0
-    while head < len(messages) and messages[head].get("role") == "system":
-        head += 1
-    if head < len(messages) and messages[head].get("role") == "user":
-        head += 1
-    pinned, rest = messages[:head], messages[head:]
-    keep = max(1, window - len(pinned) - 1)
-    cut = max(0, len(rest) - keep)
-    # Move the cut back to the assistant message that owns the tool replies, never forward past them: a parallel tool
-    # batch larger than the window is kept whole rather than dropped with the evidence just requested (AG2-14).
-    while cut > 0 and rest[cut].get("role") == "tool":
-        cut -= 1
-    summary = " | ".join(f"[{m.get('role', 'unknown')}] {str(m.get('content', ''))[:120]}" for m in rest[:cut])[-2000:]
-    note = {
-        "role": "user",
-        "content": "Earlier turns were trimmed to fit the context window. Summary of trimmed turns:\n"
-        + wrap_untrusted_data(summary, "memory:trimmed_turns"),
-    }
-    return [*pinned, note, *rest[cut:]]
+    if len(messages) <= window_size and not rolling_summary:
+        return messages, ""
+    trimmed, new_summary = trim_messages_with_summary(messages, rolling_summary, window_size=window_size)
+    messages[:] = trimmed
+    if new_summary and trimmed and trimmed[0].get("role") == "system":
+        sys_copy = {
+            **trimmed[0],
+            "content": f"{trimmed[0].get('content', '')}\n\n[Rolling Short-Term Summary]: {new_summary}",
+        }
+        return [sys_copy, *trimmed[1:]], new_summary
+    return list(trimmed), new_summary
 
 
 class LongTermMemoryStore:
@@ -144,8 +128,7 @@ class LongTermMemoryStore:
     def save_entity_profile(self, customer_id: str, profile: dict[str, Any]) -> None:
         now = utc_now_iso()
         rec = {**profile, "customer_id": customer_id, "updated_at": now}
-        if not self._persist:  # durable stores read from the DB; an in-memory copy would only grow (AG-36)
-            self._entity_profiles[customer_id] = rec
+        self._entity_profiles[customer_id] = rec
         if self._persist:
             with self._db() as conn:
                 conn.execute(
@@ -169,8 +152,7 @@ class LongTermMemoryStore:
             return False
         now = utc_now_iso()
         rec = {**episode, "archived_at": now}
-        if not self._persist:
-            self._case_episodes.setdefault(customer_id, []).append(rec)
+        self._case_episodes.setdefault(customer_id, []).append(rec)
         if self._persist:
             with self._db() as conn:
                 conn.execute(
@@ -208,8 +190,7 @@ class LongTermMemoryStore:
     def add_lesson(self, lesson: ReflexionLesson) -> bool:
         if self.is_playbook_frozen():
             return False
-        if not self._persist:
-            self._reflexion_playbook[lesson.lesson_id] = lesson
+        self._reflexion_playbook[lesson.lesson_id] = lesson
         if self._persist:
             with self._db() as conn:
                 conn.execute(
@@ -250,14 +231,6 @@ class LongTermMemoryStore:
             self._reflexion_playbook[lesson_id].reviewer_rationale = rationale
         return True
 
-    def set_status_for_ablation(self, lesson_id: str, status: str) -> None:
-        """Evaluation-only (E3 per-lesson ablation): flip a lesson's status even when frozen, then restore it."""
-        if lesson_id in self._reflexion_playbook:
-            self._reflexion_playbook[lesson_id].status = status
-        if self._persist:
-            with self._db() as conn:
-                conn.execute("UPDATE reflexion_playbook SET status = ? WHERE lesson_id = ?", (status, lesson_id))
-
     def list_all_lessons(self) -> list[ReflexionLesson]:
         if self._persist:
             with self._db() as conn:
@@ -273,8 +246,6 @@ class LongTermMemoryStore:
         if not p.exists():
             return 0
         raw = json.loads(p.read_text(encoding="utf-8"))
-        if raw.get("frozen") and raw.get("frozen_sha256") != playbook_sha256(list(raw.get("lessons", []))):
-            raise PlaybookIntegrityError(f"{p}: lessons changed after freezing (frozen_sha256 mismatch); refusing")
         # Temporarily unfreeze in target store to load exact exported rows, then restore exact frozen state
         self._playbook_frozen = False
         if self._persist:
@@ -284,8 +255,7 @@ class LongTermMemoryStore:
         count = 0
         for item in raw.get("lessons", []):
             lesson = ReflexionLesson(**item)
-            if not self._persist:
-                self._reflexion_playbook[lesson.lesson_id] = lesson
+            self._reflexion_playbook[lesson.lesson_id] = lesson
             if self._persist:
                 with self._db() as conn:
                     conn.execute(
@@ -309,14 +279,50 @@ class LongTermMemoryStore:
 
     def retrieve_top_lessons(self, query: str, top_k: int = 3) -> list[ReflexionLesson]:
         approved = [les for les in self.list_all_lessons() if les.status == "approved"]
-        words = set(query.lower().split())
-        scored = []
+        words = {w for w in re.findall(r"[a-z0-9_]{3,}", query.lower()) if w not in _LESSON_STOPWORDS}
+        if not words:
+            return []
+        scored: list[tuple[int, str, ReflexionLesson]] = []
         for lesson in approved:
             text = f"{lesson.trigger_precondition} {lesson.observed_failure} {lesson.actionable_rule}".lower()
-            overlap = sum(1 for w in words if w in text)
-            scored.append((overlap, lesson))
-        scored.sort(key=lambda x: -x[0])
-        return [les for _, les in scored[:top_k]]
+            doc_words = set(re.findall(r"[a-z0-9_]{3,}", text))
+            overlap = len(words & doc_words)
+            if overlap > 0:
+                scored.append((overlap, lesson.lesson_id, lesson))
+        scored.sort(key=lambda x: (-x[0], x[1]))
+        return [les for _, _, les in scored[:top_k]]
+
+    def _resolve_customer_id(self, account_or_customer_id: str) -> str:
+        if account_or_customer_id in self._entity_profiles or account_or_customer_id in self._case_episodes:
+            return account_or_customer_id
+        if self._persist:
+            try:
+                init_db()
+                with get_ro_db() as conn:
+                    row = conn.execute(
+                        "SELECT customer_id FROM accounts WHERE account_id = ?", (account_or_customer_id,)
+                    ).fetchone()
+                    if row and row["customer_id"]:
+                        return str(row["customer_id"])
+            except (sqlite3.Error, RuntimeError, KeyError):
+                return account_or_customer_id
+        return account_or_customer_id
+
+    def get_account_memory_notes(self, account_or_customer_id: str) -> list[str]:
+        """Retrieve PII-safe prior entity profile and human-approved case episodes for `account_or_customer_id`."""
+        cid = self._resolve_customer_id(account_or_customer_id)
+        notes: list[str] = []
+        profile = self.get_entity_profile(cid)
+        if profile:
+            last_alert = profile.get("last_alert_id", "none")
+            last_disp = profile.get("last_disposition", "unknown")
+            notes.append(f"[ENTITY_PROFILE customer={cid}] last_alert={last_alert}, last_disposition={last_disp}")
+        for ep in self.get_case_episodes(cid)[-3:]:
+            aid = ep.get("alert_id", ep.get("case_id", "prior"))
+            disp = ep.get("disposition", "unknown")
+            ph = str(ep.get("payload_hash", ""))[:12]
+            notes.append(f"[PRIOR_EPISODE customer={cid}] alert={aid}, disposition={disp}, hash={ph}")
+        return notes
 
     # ── Forget API (Section 11.1) ─────────────────────────────────────────────
     def forget_customer(self, customer_id: str) -> dict[str, Any]:

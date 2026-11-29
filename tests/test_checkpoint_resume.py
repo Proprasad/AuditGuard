@@ -3,11 +3,10 @@
 import pytest
 
 from src.agent.c0_fixed import run_fixed_pipeline
-from src.agent.c1_single import run_investigation
+from src.agent.c1_single import SimulatedCrashInterrupt, run_investigation
 from src.agent.c2_multi import run_multi_agent
 from src.db.database import get_db, load_checkpoint
 from src.models import Alert, RiskLevel
-from tests.crash import SimulatedCrashInterrupt, crash_after
 
 
 @pytest.mark.asyncio
@@ -22,7 +21,7 @@ async def test_mid_run_crash_and_exact_resume(client, auth):
     )
 
     with pytest.raises(SimulatedCrashInterrupt):
-        await run_investigation(alert=alert, thread_id=thread_id, on_node=crash_after("gather_evidence"))
+        await run_investigation(alert=alert, thread_id=thread_id, stop_after_node="gather_evidence")
 
     cp = load_checkpoint(thread_id)
     assert cp is not None
@@ -52,13 +51,13 @@ async def test_c0_and_c2_specialist_crash_resume_and_idempotent_draft(client, au
 
     # C0 crash after gather_evidence -> exact resume without duplicating worksheets
     with pytest.raises(SimulatedCrashInterrupt):
-        await run_fixed_pipeline(alert=alert, thread_id="thr-crash-c0", on_node=crash_after("gather_evidence"))
+        await run_fixed_pipeline(alert=alert, thread_id="thr-crash-c0", stop_after_node="gather_evidence")
     r_c0 = client.post("/api/v1/investigations/thr-crash-c0/resume", headers=headers)
     assert r_c0.status_code == 200 and r_c0.json()["status"] == "interrupt_required"
 
     # C2 crash right after flow_tracer specialist -> exact resume from specialist checkpoint
     with pytest.raises(SimulatedCrashInterrupt):
-        await run_multi_agent(alert=alert, thread_id="thr-crash-c2", on_node=crash_after("flow_tracer"))
+        await run_multi_agent(alert=alert, thread_id="thr-crash-c2", stop_after_node="flow_tracer")
     cp_c2 = load_checkpoint("thr-crash-c2")
     assert cp_c2 is not None and cp_c2["current_node"] == "flow_tracer"
     r_c2 = client.post("/api/v1/investigations/thr-crash-c2/resume", headers=headers)

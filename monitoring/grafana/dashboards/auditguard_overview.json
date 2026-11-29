@@ -70,13 +70,32 @@
       "id": 4,
       "title": "Regulatory Citations Verified (Passed vs Failed)",
       "type": "stat",
-      "gridPos": { "h": 5, "w": 12, "x": 12, "y": 7 },
+      "gridPos": { "h": 5, "w": 6, "x": 12, "y": 7 },
       "datasource": { "type": "prometheus", "uid": "prometheus" },
       "targets": [
         {
           "expr": "sum by (status) (auditguard_citations_verified_total)",
           "legendFormat": "{{status}}",
           "refId": "A"
+        }
+      ]
+    },
+    {
+      "id": 7,
+      "title": "Cumulative LLM Cost (USD) & Errors by Mode",
+      "type": "stat",
+      "gridPos": { "h": 5, "w": 6, "x": 18, "y": 7 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [
+        {
+          "expr": "sum by (mode) (auditguard_llm_cost_usd_total)",
+          "legendFormat": "cost_usd ({{mode}})",
+          "refId": "A"
+        },
+        {
+          "expr": "sum by (mode) (auditguard_tool_errors_total) + sum by (mode) (auditguard_errors_total)",
+          "legendFormat": "errors ({{mode}})",
+          "refId": "B"
         }
       ]
     },

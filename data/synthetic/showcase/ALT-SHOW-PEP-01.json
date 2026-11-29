@@ -1,0 +1,107 @@
+{
+  "alert_id": "ALT-SHOW-PEP-01",
+  "case_id": "CASE-SHOW-PEP-01",
+  "is_held_out": false,
+  "category": "pep_edd_review",
+  "rule_name": "SCATTER_GATHER",
+  "root_account": "ACC-SHOW-PEP0",
+  "network_accounts": [
+    "ACC-SHOW-PEP1",
+    "ACC-SHOW-PEP2",
+    "ACC-SHOW-PEP9"
+  ],
+  "total_amount_inr": "1875000.50",
+  "triggered_at": "2026-09-09T16:30:00Z",
+  "kyc_profiles": {
+    "ACC-SHOW-PEP0": {
+      "account_id": "ACC-SHOW-PEP0",
+      "customer_id": "CUST-SHOW-PEP0",
+      "entity_name": "Vikramaditya Deshmukh",
+      "entity_type": "individual",
+      "risk_category": "HIGH",
+      "declared_annual_income_inr": "1850000.00",
+      "is_commercially_registered": false,
+      "pep_flag": true,
+      "sanctions_flag": false,
+      "pan": "VDESH5102P",
+      "kyc_notes": "DOMESTIC PEP: Non-Executive State Infrastructure Board Member; RBI KYC Sec 41 Enhanced Due Diligence source-of-funds verification required."
+    },
+    "ACC-SHOW-PEP1": {
+      "account_id": "ACC-SHOW-PEP1",
+      "customer_id": "CUST-SHOW-PEP1",
+      "entity_name": "R. Kulkarni Retainer A/C",
+      "entity_type": "individual",
+      "risk_category": "MEDIUM",
+      "declared_annual_income_inr": "620000.00",
+      "is_commercially_registered": false,
+      "pep_flag": false,
+      "sanctions_flag": false,
+      "pan": "RKULK6211M",
+      "kyc_notes": "Savings account; occasional consultancy receipts."
+    },
+    "ACC-SHOW-PEP2": {
+      "account_id": "ACC-SHOW-PEP2",
+      "customer_id": "CUST-SHOW-PEP2",
+      "entity_name": "S. Patwardhan Associates",
+      "entity_type": "partnership",
+      "risk_category": "MEDIUM",
+      "declared_annual_income_inr": "780000.00",
+      "is_commercially_registered": false,
+      "pep_flag": false,
+      "sanctions_flag": false,
+      "pan": "SPATW7390N",
+      "kyc_notes": "Unregistered advisory firm; source-of-wealth documentation pending."
+    },
+    "ACC-SHOW-PEP9": {
+      "account_id": "ACC-SHOW-PEP9",
+      "customer_id": "CUST-SHOW-PEP9",
+      "entity_name": "Deshmukh Family Realty Trust",
+      "entity_type": "trust",
+      "risk_category": "HIGH",
+      "declared_annual_income_inr": "1200000.00",
+      "is_commercially_registered": false,
+      "pep_flag": true,
+      "sanctions_flag": false,
+      "pan": "DFRTR9018T",
+      "kyc_notes": "PEP-linked family trust beneficiary account; deed & EDD refresh pending."
+    }
+  },
+  "transactions": [
+    {
+      "tx_id": "TXN-SHOW-PEP-001",
+      "sender_account": "ACC-SHOW-PEP0",
+      "receiver_account": "ACC-SHOW-PEP1",
+      "amount_inr": "937500.25",
+      "timestamp": "2026-09-01T11:10:00Z",
+      "channel": "NEFT",
+      "memo": "Advisory disbursement tranche A"
+    },
+    {
+      "tx_id": "TXN-SHOW-PEP-002",
+      "sender_account": "ACC-SHOW-PEP0",
+      "receiver_account": "ACC-SHOW-PEP2",
+      "amount_inr": "937500.25",
+      "timestamp": "2026-09-01T11:25:00Z",
+      "channel": "NEFT",
+      "memo": "Advisory disbursement tranche B"
+    },
+    {
+      "tx_id": "TXN-SHOW-PEP-003",
+      "sender_account": "ACC-SHOW-PEP1",
+      "receiver_account": "ACC-SHOW-PEP9",
+      "amount_inr": "895000.00",
+      "timestamp": "2026-09-09T15:05:00Z",
+      "channel": "RTGS",
+      "memo": "Trust corpus contribution"
+    },
+    {
+      "tx_id": "TXN-SHOW-PEP-004",
+      "sender_account": "ACC-SHOW-PEP2",
+      "receiver_account": "ACC-SHOW-PEP9",
+      "amount_inr": "895000.00",
+      "timestamp": "2026-09-09T15:40:00Z",
+      "channel": "RTGS",
+      "memo": "Trust corpus contribution"
+    }
+  ]
+}

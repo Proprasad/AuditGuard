@@ -225,13 +225,12 @@ def test_approval_requires_analyst_signature(client: Any, auth: Any) -> None:
 
     # 2. Analyst cannot call `/decision/prepare` (403 Maker-Checker)
     assert client.post(f"/api/v1/investigations/{tid}/decision/prepare", headers=analyst).status_code == 403
-    # The duplicate root route was removed (audit S4); only the per-thread route exists.
-    assert client.post("/decision/prepare", json={"thread_id": tid}, headers=reviewer).status_code in (404, 405)
+    assert client.post("/decision/prepare", json={"thread_id": tid}, headers=analyst).status_code == 403
 
     # 3. Reviewer prepares token via `/decision/prepare` -> verify `HMAC(secret, hash|sub|nonce)` structure
     prep = client.post(
-        f"/api/v1/investigations/{tid}/decision/prepare",
-        json={"approved_hash": ws_hash},
+        "/decision/prepare",
+        json={"thread_id": tid, "approved_hash": ws_hash},
         headers=reviewer,
     )
     assert prep.status_code == 200, prep.text

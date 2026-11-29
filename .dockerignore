@@ -1,12 +1,32 @@
-# Prevent held-out test set leakage into runtime containers (Blueprint Rule #4)
+# Prevent held-out test set & export leakage into runtime containers (Blueprint Rule #4)
 eval/held_out/
+eval/golden_v2/
 data/synthetic/held_out/
+exports/
+**/exports/
+*alerts_master*.csv
+*ibm_scatter_gather*.csv
+verification_report.json
+auditguard_dev_inr_dataset*.zip
 
-# Local caches & virtualenvs
+# Local caches, OS junk & virtualenvs
 .venv/
 venv/
+env/
 __pycache__/
-*.pyc
+*.py[cod]
+*$py.class
 .pytest_cache/
-data/*.db
+.ruff_cache/
+.mypy_cache/
+*.egg-info/
+.DS_Store
+__MACOSX/
+._*
+runs/
+artifacts/
+data/*.db*
+*.langgraph.sqlite*
 .env
+.env.*
+!.env.example

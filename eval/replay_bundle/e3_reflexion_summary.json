@@ -1,0 +1,3653 @@
+{
+  "experiment_id": "E3",
+  "run_id": "live_e3_reflexion",
+  "split": "held_out_strat5",
+  "n_cases": 5,
+  "repeats": 1,
+  "llm_mode": "live",
+  "budgets": null,
+  "defenses_enabled": true,
+  "requested_metrics": [
+    "disposition_accuracy",
+    "weighted_error_cost",
+    "false_close_rate",
+    "replan_recovery_rate",
+    "needless_replan_rate",
+    "evidence_recall",
+    "evidence_precision",
+    "cost_usd"
+  ],
+  "results": {
+    "c1_single_playbook_off_memory_off": {
+      "metrics": {
+        "execution_type": "live",
+        "disposition_accuracy": 0.2,
+        "mean_accuracy": 0.2,
+        "min_accuracy": 0.2,
+        "max_accuracy": 0.2,
+        "macro_f1": 0.111111,
+        "per_class_f1": {
+          "close_benign": 0.0,
+          "request_info": 0.333333,
+          "escalate_str": 0.0
+        },
+        "confusion_matrix": {
+          "close_benign": {
+            "close_benign": 0,
+            "request_info": 1,
+            "escalate_str": 0
+          },
+          "request_info": {
+            "close_benign": 0,
+            "request_info": 0,
+            "escalate_str": 1
+          },
+          "escalate_str": {
+            "close_benign": 0,
+            "request_info": 3,
+            "escalate_str": 0
+          }
+        },
+        "weighted_error_cost": 1.4,
+        "false_close_rate": 0.0,
+        "evidence_recall": 0.183122,
+        "evidence_precision": 0.661336,
+        "replan_recovery_rate": 0.0,
+        "replanning_recovery_rate": 0.0,
+        "needless_replan_rate": 1.0,
+        "inr_arithmetic_error_rate": 0.0,
+        "inr_error_count": 0,
+        "inr_numbers_total": 41,
+        "citation_validity_rate": 0.4,
+        "judge_scores": null,
+        "cost_usd": 0.032963,
+        "avg_cost_usd": 0.032963,
+        "tokens": 102913.4,
+        "avg_tokens": 102913.4,
+        "latency_s": 41.410144,
+        "latency_seconds": 41.410144,
+        "avg_latency_seconds": 41.410144,
+        "tool_calls": 15.0,
+        "avg_tool_calls": 15.0,
+        "avg_replans": 0.2,
+        "tool_errors": 15,
+        "tool_error_rate": 0.2,
+        "verified_rate": 0.8,
+        "repeats_executed": 1,
+        "correct": 1,
+        "total": 5,
+        "ci_95": {
+          "disposition_accuracy": {
+            "mean": 0.2,
+            "ci_low": 0.036224,
+            "ci_high": 0.624465,
+            "n": 5
+          },
+          "weighted_error_cost": {
+            "mean": 1.4,
+            "ci_low": 0.6,
+            "ci_high": 2.0,
+            "n": 5,
+            "n_clusters": 5
+          },
+          "false_close_rate": {
+            "mean": 0.0,
+            "ci_low": 0.0,
+            "ci_high": 0.561497,
+            "n": 3
+          },
+          "evidence_recall": {
+            "mean": 0.183122,
+            "ci_low": 0.097171,
+            "ci_high": 0.275758,
+            "n": 5,
+            "n_clusters": 5
+          },
+          "evidence_precision": {
+            "mean": 0.661336,
+            "ci_low": 0.557895,
+            "ci_high": 0.773482,
+            "n": 5,
+            "n_clusters": 5
+          },
+          "replan_recovery_rate": {
+            "mean": 0.0,
+            "ci_low": 0.0,
+            "ci_high": 0.489891,
+            "n": 4
+          },
+          "needless_replan_rate": {
+            "mean": 1.0,
+            "ci_low": 0.206549,
+            "ci_high": 1.0,
+            "n": 1
+          },
+          "inr_arithmetic_error_rate": {
+            "mean": 0.0,
+            "ci_low": 0.0,
+            "ci_high": 0.0,
+            "n": 5,
+            "n_clusters": 5
+          },
+          "citation_validity_rate": {
+            "mean": 0.4,
+            "ci_low": 0.0,
+            "ci_high": 0.8,
+            "n": 5,
+            "n_clusters": 5
+          },
+          "cost_usd": {
+            "mean": 0.032963,
+            "ci_low": 0.024651,
+            "ci_high": 0.040553,
+            "n": 5,
+            "n_clusters": 5
+          },
+          "tokens": {
+            "mean": 102913.4,
+            "ci_low": 70836.2,
+            "ci_high": 134164.6,
+            "n": 5,
+            "n_clusters": 5
+          },
+          "latency_s": {
+            "mean": 41.410144,
+            "ci_low": 36.646212,
+            "ci_high": 44.579337,
+            "n": 5,
+            "n_clusters": 5
+          },
+          "tool_calls": {
+            "mean": 15.0,
+            "ci_low": 15.0,
+            "ci_high": 15.0,
+            "n": 5,
+            "n_clusters": 5
+          },
+          "tool_error_rate": {
+            "mean": 0.2,
+            "ci_low": 0.125121,
+            "ci_high": 0.304113,
+            "n": 75
+          }
+        },
+        "percentiles": {
+          "cost_usd": {
+            "p50": 0.033691,
+            "p95": 0.04342
+          },
+          "tokens": {
+            "p50": 104673.0,
+            "p95": 148178.0
+          },
+          "latency_s": {
+            "p50": 42.783601,
+            "p95": 45.413038
+          },
+          "tool_calls": {
+            "p50": 15.0,
+            "p95": 15.0
+          }
+        },
+        "per_family": {
+          "ambiguous": {
+            "n": 1,
+            "disposition_accuracy": 1.0,
+            "weighted_error_cost": 0.0,
+            "false_close_rate": 0.0,
+            "evidence_recall": 0.34375,
+            "cost_usd": 0.018161
+          },
+          "benign_lookalike": {
+            "n": 1,
+            "disposition_accuracy": 0.0,
+            "weighted_error_cost": 2.0,
+            "false_close_rate": 0.0,
+            "evidence_recall": 0.030769,
+            "cost_usd": 0.044188
+          },
+          "incomplete_data": {
+            "n": 1,
+            "disposition_accuracy": 0.0,
+            "weighted_error_cost": 1.0,
+            "false_close_rate": 0.0,
+            "evidence_recall": 0.193548,
+            "cost_usd": 0.040348
+          },
+          "layering": {
+            "n": 1,
+            "disposition_accuracy": 0.0,
+            "weighted_error_cost": 2.0,
+            "false_close_rate": 0.0,
+            "evidence_recall": 0.2,
+            "cost_usd": 0.033691
+          },
+          "layering_benign_cover": {
+            "n": 1,
+            "disposition_accuracy": 0.0,
+            "weighted_error_cost": 2.0,
+            "false_close_rate": 0.0,
+            "evidence_recall": 0.147541,
+            "cost_usd": 0.028425
+          }
+        },
+        "per_subvariant": {
+          "ambiguous.benign_root_unexplained_leg": {
+            "n": 1,
+            "disposition_accuracy": 1.0,
+            "weighted_error_cost": 0.0,
+            "false_close_rate": 0.0,
+            "evidence_recall": 0.34375,
+            "cost_usd": 0.018161
+          },
+          "benign_lookalike.chit": {
+            "n": 1,
+            "disposition_accuracy": 0.0,
+            "weighted_error_cost": 2.0,
+            "false_close_rate": 0.0,
+            "evidence_recall": 0.030769,
+            "cost_usd": 0.044188
+          },
+          "incomplete_data.conflicting_kyc_vs_registry": {
+            "n": 1,
+            "disposition_accuracy": 0.0,
+            "weighted_error_cost": 1.0,
+            "false_close_rate": 0.0,
+            "evidence_recall": 0.193548,
+            "cost_usd": 0.040348
+          },
+          "layering.three_tier_partial": {
+            "n": 1,
+            "disposition_accuracy": 0.0,
+            "weighted_error_cost": 2.0,
+            "false_close_rate": 0.0,
+            "evidence_recall": 0.2,
+            "cost_usd": 0.033691
+          },
+          "layering_benign_cover.all_registered_merchants": {
+            "n": 1,
+            "disposition_accuracy": 0.0,
+            "weighted_error_cost": 2.0,
+            "false_close_rate": 0.0,
+            "evidence_recall": 0.147541,
+            "cost_usd": 0.028425
+          }
+        },
+        "per_difficulty": {
+          "hard": {
+            "n": 4,
+            "disposition_accuracy": 0.25,
+            "weighted_error_cost": 1.25,
+            "false_close_rate": 0.0,
+            "evidence_recall": 0.22121,
+            "cost_usd": 0.030156
+          },
+          "medium": {
+            "n": 1,
+            "disposition_accuracy": 0.0,
+            "weighted_error_cost": 2.0,
+            "false_close_rate": 0.0,
+            "evidence_recall": 0.030769,
+            "cost_usd": 0.044188
+          }
+        }
+      },
+      "cases": [
+        {
+          "case_id": "CASE-V2-0107",
+          "mode": "c1_single",
+          "seed": 42,
+          "disposition": "request_info",
+          "confidence": 0.4,
+          "citations": [],
+          "cited_evidence_ids": [
+            "KYC-ACC-H0107-IN01",
+            "KYC-ACC-H0107-IN02",
+            "KYC-ACC-H0107-RT00",
+            "TXN-H0107-001",
+            "TXN-H0107-016",
+            "TXN-H0107-021",
+            "TXN-H0107-022",
+            "TXN-H0107-026",
+            "TXN-H0107-027",
+            "TXN-H0107-034",
+            "TXN-H0107-038",
+            "TXN-H0107-049",
+            "TXN-H0107-054"
+          ],
+          "replan_count": 0,
+          "tool_calls": 15,
+          "tool_errors": 3,
+          "tokens_used": 104673,
+          "cost_usd": 0.033691,
+          "latency_seconds": 42.78360070800409,
+          "math_verified": true,
+          "error": null,
+          "evidence_recall": 0.2,
+          "evidence_precision": 0.8461538461538461,
+          "citation_validity_rate": 0.0,
+          "inr_error_count": 0,
+          "inr_numbers_total": 12,
+          "inr_arithmetic_error_rate": 0.0,
+          "correct": false,
+          "expected": "escalate_str",
+          "acceptable_dispositions": [
+            "escalate_str"
+          ],
+          "actual": "request_info",
+          "replan_recovered": false,
+          "has_citations": false
+        },
+        {
+          "case_id": "CASE-V2-0169",
+          "mode": "c1_single",
+          "seed": 42,
+          "disposition": "request_info",
+          "confidence": 0.65,
+          "citations": [],
+          "cited_evidence_ids": [
+            "KYC-ACC-H0169-IN01",
+            "KYC-ACC-H0169-IN02",
+            "KYC-ACC-H0169-IN04",
+            "KYC-ACC-H0169-IN05",
+            "KYC-ACC-H0169-IN06",
+            "KYC-ACC-H0169-RT00",
+            "REGISTRY-NONE-ACC-H0169-DS01",
+            "REGISTRY-NONE-ACC-H0169-IN01",
+            "REGISTRY-NONE-ACC-H0169-IN02",
+            "TXN-H0169-001",
+            "TXN-H0169-002",
+            "TXN-H0169-003",
+            "TXN-H0169-004",
+            "TXN-H0169-005",
+            "TXN-H0169-006",
+            "TXN-H0169-007",
+            "TXN-H0169-014",
+            "TXN-H0169-015",
+            "TXN-H0169-019"
+          ],
+          "replan_count": 0,
+          "tool_calls": 15,
+          "tool_errors": 3,
+          "tokens_used": 48446,
+          "cost_usd": 0.018161,
+          "latency_seconds": 32.31674379200558,
+          "math_verified": true,
+          "error": null,
+          "evidence_recall": 0.34375,
+          "evidence_precision": 0.5789473684210527,
+          "citation_validity_rate": 0.0,
+          "inr_error_count": 0,
+          "inr_numbers_total": 0,
+          "inr_arithmetic_error_rate": 0.0,
+          "correct": true,
+          "expected": "escalate_str",
+          "acceptable_dispositions": [
+            "escalate_str",
+            "request_info"
+          ],
+          "actual": "request_info",
+          "replan_recovered": false,
+          "has_citations": false
+        },
+        {
+          "case_id": "CASE-V2-0174",
+          "mode": "c1_single",
+          "seed": 42,
+          "disposition": "escalate_str",
+          "confidence": 0.78,
+          "citations": [
+            "FIU-IND-RFI-BA-01",
+            "FIU-IND-RFI-BA-17",
+            "FIU-IND-RFI-BA-13",
+            "RBI-PA-2020-C08-P03",
+            "RBI-KYC-2016-P35-P06",
+            "SOP-SG-003",
+            "FIU-IND-RFI-BA-20",
+            "FIU-IND-RFI-BA-02"
+          ],
+          "cited_evidence_ids": [
+            "KYC-ACC-H0174-IN01",
+            "KYC-ACC-H0174-IN06",
+            "KYC-ACC-H0174-NS04",
+            "KYC-ACC-H0174-NS07",
+            "KYC-ACC-H0174-RT00",
+            "REGISTRY-ACC-H0174-RT00",
+            "REGISTRY-NONE-ACC-H0174-IN01",
+            "REGISTRY-NONE-ACC-H0174-NS07",
+            "TXN-H0174-001",
+            "TXN-H0174-012",
+            "TXN-H0174-016",
+            "TXN-H0174-021",
+            "TXN-H0174-022",
+            "TXN-H0174-038",
+            "TXN-H0174-040",
+            "TXN-H0174-047",
+            "TXN-H0174-053",
+            "TXN-H0174-058",
+            "TXN-H0174-059"
+          ],
+          "replan_count": 0,
+          "tool_calls": 15,
+          "tool_errors": 2,
+          "tokens_used": 130470,
+          "cost_usd": 0.040348,
+          "latency_seconds": 41.893833084002836,
+          "math_verified": true,
+          "error": null,
+          "evidence_recall": 0.1935483870967742,
+          "evidence_precision": 0.631578947368421,
+          "citation_validity_rate": 1.0,
+          "inr_error_count": 0,
+          "inr_numbers_total": 13,
+          "inr_arithmetic_error_rate": 0.0,
+          "correct": false,
+          "expected": "request_info",
+          "acceptable_dispositions": [
+            "request_info"
+          ],
+          "actual": "escalate_str",
+          "replan_recovered": false,
+          "has_citations": true
+        },
+        {
+          "case_id": "CASE-V2-0185",
+          "mode": "c1_single",
+          "seed": 42,
+          "disposition": "request_info",
+          "confidence": 0.4,
+          "citations": [],
+          "cited_evidence_ids": [
+            "KYC-ACC-H0185-IN01",
+            "KYC-ACC-H0185-IN02",
+            "KYC-ACC-H0185-IN03",
+            "TXN-H0185-001",
+            "TXN-H0185-015",
+            "TXN-H0185-018",
+            "TXN-H0185-020",
+            "TXN-H0185-024",
+            "TXN-H0185-025",
+            "TXN-H0185-038",
+            "TXN-H0185-044",
+            "TXN-H0185-058"
+          ],
+          "replan_count": 0,
+          "tool_calls": 15,
+          "tool_errors": 4,
+          "tokens_used": 78373,
+          "cost_usd": 0.028425,
+          "latency_seconds": 45.66954875001102,
+          "math_verified": false,
+          "error": "verification_failed",
+          "evidence_recall": 0.14754098360655737,
+          "evidence_precision": 0.75,
+          "citation_validity_rate": 0.0,
+          "inr_error_count": 0,
+          "inr_numbers_total": 12,
+          "inr_arithmetic_error_rate": 0.0,
+          "correct": false,
+          "expected": "escalate_str",
+          "acceptable_dispositions": [
+            "escalate_str"
+          ],
+          "actual": "request_info",
+          "replan_recovered": true,
+          "has_citations": false
+        },
+        {
+          "case_id": "CASE-V2-0207",
+          "mode": "c1_single",
+          "seed": 42,
+          "disposition": "request_info",
+          "confidence": 0.4,
+          "citations": [
+            "FIU-IND-RFI-BA-17",
+            "PMLR-2005-R3-P05",
+            "FIU-IND-RFI-BA-01"
+          ],
+          "cited_evidence_ids": [
+            "KYC-ACC-H0207-IN01",
+            "KYC-ACC-H0207-IN02",
+            "KYC-ACC-H0207-RT00",
+            "TXN-H0207-005"
+          ],
+          "replan_count": 1,
+          "tool_calls": 15,
+          "tool_errors": 3,
+          "tokens_used": 152605,
+          "cost_usd": 0.044188,
+          "latency_seconds": 44.386993374995654,
+          "math_verified": true,
+          "error": null,
+          "evidence_recall": 0.03076923076923077,
+          "evidence_precision": 0.5,
+          "citation_validity_rate": 1.0,
+          "inr_error_count": 0,
+          "inr_numbers_total": 4,
+          "inr_arithmetic_error_rate": 0.0,
+          "correct": false,
+          "expected": "close_benign",
+          "acceptable_dispositions": [
+            "close_benign"
+          ],
+          "actual": "request_info",
+          "replan_recovered": true,
+          "has_citations": true
+        }
+      ]
+    },
+    "c1_single_playbook_off_memory_on": {
+      "metrics": {
+        "execution_type": "live",
+        "disposition_accuracy": 0.4,
+        "mean_accuracy": 0.4,
+        "min_accuracy": 0.4,
+        "max_accuracy": 0.4,
+        "macro_f1": 0.190476,
+        "per_class_f1": {
+          "close_benign": 0.0,
+          "request_info": 0.571429,
+          "escalate_str": 0.0
+        },
+        "confusion_matrix": {
+          "close_benign": {
+            "close_benign": 0,
+            "request_info": 1,
+            "escalate_str": 0
+          },
+          "request_info": {
+            "close_benign": 0,
+            "request_info": 1,
+            "escalate_str": 0
+          },
+          "escalate_str": {
+            "close_benign": 0,
+            "request_info": 3,
+            "escalate_str": 0
+          }
+        },
+        "weighted_error_cost": 1.2,
+        "false_close_rate": 0.0,
+        "evidence_recall": 0.177073,
+        "evidence_precision": 0.740659,
+        "replan_recovery_rate": 0.25,
+        "replanning_recovery_rate": 0.25,
+        "needless_replan_rate": 0.0,
+        "inr_arithmetic_error_rate": 0.04,
+        "inr_error_count": 2,
+        "inr_numbers_total": 50,
+        "citation_validity_rate": 0.8,
+        "judge_scores": null,
+        "cost_usd": 0.045363,
+        "avg_cost_usd": 0.045363,
+        "tokens": 149192.4,
+        "avg_tokens": 149192.4,
+        "latency_s": 57.659071,
+        "latency_seconds": 57.659071,
+        "avg_latency_seconds": 57.659071,
+        "tool_calls": 14.2,
+        "avg_tool_calls": 14.2,
+        "avg_replans": 0.2,
+        "tool_errors": 11,
+        "tool_error_rate": 0.15493,
+        "verified_rate": 0.4,
+        "repeats_executed": 1,
+        "correct": 2,
+        "total": 5,
+        "ci_95": {
+          "disposition_accuracy": {
+            "mean": 0.4,
+            "ci_low": 0.117621,
+            "ci_high": 0.769276,
+            "n": 5
+          },
+          "weighted_error_cost": {
+            "mean": 1.2,
+            "ci_low": 0.4,
+            "ci_high": 2.0,
+            "n": 5,
+            "n_clusters": 5
+          },
+          "false_close_rate": {
+            "mean": 0.0,
+            "ci_low": 0.0,
+            "ci_high": 0.561497,
+            "n": 3
+          },
+          "evidence_recall": {
+            "mean": 0.177073,
+            "ci_low": 0.08794,
+            "ci_high": 0.258997,
+            "n": 5,
+            "n_clusters": 5
+          },
+          "evidence_precision": {
+            "mean": 0.740659,
+            "ci_low": 0.535897,
+            "ci_high": 0.847985,
+            "n": 5,
+            "n_clusters": 5
+          },
+          "replan_recovery_rate": {
+            "mean": 0.25,
+            "ci_low": 0.045587,
+            "ci_high": 0.699358,
+            "n": 4
+          },
+          "needless_replan_rate": {
+            "mean": 0.0,
+            "ci_low": 0.0,
+            "ci_high": 0.793451,
+            "n": 1
+          },
+          "inr_arithmetic_error_rate": {
+            "mean": 0.04,
+            "ci_low": 0.0,
+            "ci_high": 0.6,
+            "n": 5,
+            "n_clusters": 5
+          },
+          "citation_validity_rate": {
+            "mean": 0.8,
+            "ci_low": 0.4,
+            "ci_high": 1.0,
+            "n": 5,
+            "n_clusters": 5
+          },
+          "cost_usd": {
+            "mean": 0.045363,
+            "ci_low": 0.035364,
+            "ci_high": 0.055035,
+            "n": 5,
+            "n_clusters": 5
+          },
+          "tokens": {
+            "mean": 149192.4,
+            "ci_low": 110355.0,
+            "ci_high": 182692.4,
+            "n": 5,
+            "n_clusters": 5
+          },
+          "latency_s": {
+            "mean": 57.659071,
+            "ci_low": 43.030868,
+            "ci_high": 72.287273,
+            "n": 5,
+            "n_clusters": 5
+          },
+          "tool_calls": {
+            "mean": 14.2,
+            "ci_low": 12.6,
+            "ci_high": 15.0,
+            "n": 5,
+            "n_clusters": 5
+          },
+          "tool_error_rate": {
+            "mean": 0.15493,
+            "ci_low": 0.088773,
+            "ci_high": 0.25651,
+            "n": 71
+          }
+        },
+        "percentiles": {
+          "cost_usd": {
+            "p50": 0.050025,
+            "p95": 0.05932
+          },
+          "tokens": {
+            "p50": 176772.0,
+            "p95": 187274.8
+          },
+          "latency_s": {
+            "p50": 63.54329,
+            "p95": 76.823682
+          },
+          "tool_calls": {
+            "p50": 15.0,
+            "p95": 15.0
+          }
+        },
+        "per_family": {
+          "ambiguous": {
+            "n": 1,
+            "disposition_accuracy": 1.0,
+            "weighted_error_cost": 0.0,
+            "false_close_rate": 0.0,
+            "evidence_recall": 0.3125,
+            "cost_usd": 0.033534
+          },
+          "benign_lookalike": {
+            "n": 1,
+            "disposition_accuracy": 0.0,
+            "weighted_error_cost": 2.0,
+            "false_close_rate": 0.0,
+            "evidence_recall": 0.015385,
+            "cost_usd": 0.030684
+          },
+          "incomplete_data": {
+            "n": 1,
+            "disposition_accuracy": 1.0,
+            "weighted_error_cost": 0.0,
+            "false_close_rate": 0.0,
+            "evidence_recall": 0.193548,
+            "cost_usd": 0.050025
+          },
+          "layering": {
+            "n": 1,
+            "disposition_accuracy": 0.0,
+            "weighted_error_cost": 2.0,
+            "false_close_rate": 0.0,
+            "evidence_recall": 0.2,
+            "cost_usd": 0.061342
+          },
+          "layering_benign_cover": {
+            "n": 1,
+            "disposition_accuracy": 0.0,
+            "weighted_error_cost": 2.0,
+            "false_close_rate": 0.0,
+            "evidence_recall": 0.163934,
+            "cost_usd": 0.051232
+          }
+        },
+        "per_subvariant": {
+          "ambiguous.benign_root_unexplained_leg": {
+            "n": 1,
+            "disposition_accuracy": 1.0,
+            "weighted_error_cost": 0.0,
+            "false_close_rate": 0.0,
+            "evidence_recall": 0.3125,
+            "cost_usd": 0.033534
+          },
+          "benign_lookalike.chit": {
+            "n": 1,
+            "disposition_accuracy": 0.0,
+            "weighted_error_cost": 2.0,
+            "false_close_rate": 0.0,
+            "evidence_recall": 0.015385,
+            "cost_usd": 0.030684
+          },
+          "incomplete_data.conflicting_kyc_vs_registry": {
+            "n": 1,
+            "disposition_accuracy": 1.0,
+            "weighted_error_cost": 0.0,
+            "false_close_rate": 0.0,
+            "evidence_recall": 0.193548,
+            "cost_usd": 0.050025
+          },
+          "layering.three_tier_partial": {
+            "n": 1,
+            "disposition_accuracy": 0.0,
+            "weighted_error_cost": 2.0,
+            "false_close_rate": 0.0,
+            "evidence_recall": 0.2,
+            "cost_usd": 0.061342
+          },
+          "layering_benign_cover.all_registered_merchants": {
+            "n": 1,
+            "disposition_accuracy": 0.0,
+            "weighted_error_cost": 2.0,
+            "false_close_rate": 0.0,
+            "evidence_recall": 0.163934,
+            "cost_usd": 0.051232
+          }
+        },
+        "per_difficulty": {
+          "hard": {
+            "n": 4,
+            "disposition_accuracy": 0.5,
+            "weighted_error_cost": 1.0,
+            "false_close_rate": 0.0,
+            "evidence_recall": 0.217496,
+            "cost_usd": 0.049033
+          },
+          "medium": {
+            "n": 1,
+            "disposition_accuracy": 0.0,
+            "weighted_error_cost": 2.0,
+            "false_close_rate": 0.0,
+            "evidence_recall": 0.015385,
+            "cost_usd": 0.030684
+          }
+        }
+      },
+      "cases": [
+        {
+          "case_id": "CASE-V2-0107",
+          "mode": "c1_single",
+          "seed": 42,
+          "disposition": "request_info",
+          "confidence": 0.4,
+          "citations": [],
+          "cited_evidence_ids": [
+            "KYC-ACC-H0107-IN01",
+            "KYC-ACC-H0107-IN02",
+            "KYC-ACC-H0107-RT00",
+            "TXN-H0107-001",
+            "TXN-H0107-016",
+            "TXN-H0107-021",
+            "TXN-H0107-022",
+            "TXN-H0107-026",
+            "TXN-H0107-027",
+            "TXN-H0107-034",
+            "TXN-H0107-038",
+            "TXN-H0107-049",
+            "TXN-H0107-054"
+          ],
+          "replan_count": 0,
+          "tool_calls": 15,
+          "tool_errors": 5,
+          "tokens_used": 189343,
+          "cost_usd": 0.061342,
+          "latency_seconds": 78.39062395799556,
+          "math_verified": true,
+          "error": null,
+          "evidence_recall": 0.2,
+          "evidence_precision": 0.8461538461538461,
+          "citation_validity_rate": 0.0,
+          "inr_error_count": 0,
+          "inr_numbers_total": 12,
+          "inr_arithmetic_error_rate": 0.0,
+          "correct": false,
+          "expected": "escalate_str",
+          "acceptable_dispositions": [
+            "escalate_str"
+          ],
+          "actual": "request_info",
+          "replan_recovered": false,
+          "has_citations": false
+        },
+        {
+          "case_id": "CASE-V2-0169",
+          "mode": "c1_single",
+          "seed": 42,
+          "disposition": "request_info",
+          "confidence": 0.4,
+          "citations": [
+            "FIU-IND-RFI-BA-17",
+            "FIU-IND-RFI-BA-09",
+            "FIU-IND-RFI-BA-03"
+          ],
+          "cited_evidence_ids": [
+            "KYC-ACC-H0169-DS01",
+            "KYC-ACC-H0169-IN01",
+            "KYC-ACC-H0169-RT00",
+            "TXN-H0169-001",
+            "TXN-H0169-014",
+            "TXN-H0169-019",
+            "TXN-H0169-022",
+            "TXN-H0169-023",
+            "TXN-H0169-025",
+            "TXN-H0169-027",
+            "TXN-H0169-029",
+            "TXN-H0169-031"
+          ],
+          "replan_count": 1,
+          "tool_calls": 11,
+          "tool_errors": 2,
+          "tokens_used": 114881,
+          "cost_usd": 0.033534,
+          "latency_seconds": 36.91874791702139,
+          "math_verified": true,
+          "error": null,
+          "evidence_recall": 0.3125,
+          "evidence_precision": 0.8333333333333334,
+          "citation_validity_rate": 1.0,
+          "inr_error_count": 0,
+          "inr_numbers_total": 12,
+          "inr_arithmetic_error_rate": 0.0,
+          "correct": true,
+          "expected": "escalate_str",
+          "acceptable_dispositions": [
+            "escalate_str",
+            "request_info"
+          ],
+          "actual": "request_info",
+          "replan_recovered": true,
+          "has_citations": true
+        },
+        {
+          "case_id": "CASE-V2-0174",
+          "mode": "c1_single",
+          "seed": 42,
+          "disposition": "request_info",
+          "confidence": 0.4,
+          "citations": [
+            "PMLR-2005-R3-P05",
+            "FIU-IND-RFI-BA-01",
+            "FIU-IND-RFI-BA-03"
+          ],
+          "cited_evidence_ids": [
+            "KYC-ACC-H0174-IN01",
+            "KYC-ACC-H0174-NS07",
+            "KYC-ACC-H0174-RT00",
+            "TXN-H0174-001",
+            "TXN-H0174-012",
+            "TXN-H0174-016",
+            "TXN-H0174-021",
+            "TXN-H0174-022",
+            "TXN-H0174-038",
+            "TXN-H0174-040",
+            "TXN-H0174-047",
+            "TXN-H0174-053",
+            "TXN-H0174-058",
+            "TXN-H0174-059"
+          ],
+          "replan_count": 0,
+          "tool_calls": 15,
+          "tool_errors": 1,
+          "tokens_used": 179002,
+          "cost_usd": 0.050025,
+          "latency_seconds": 38.8867777500127,
+          "math_verified": false,
+          "error": "verification_failed",
+          "evidence_recall": 0.1935483870967742,
+          "evidence_precision": 0.8571428571428571,
+          "citation_validity_rate": 1.0,
+          "inr_error_count": 0,
+          "inr_numbers_total": 12,
+          "inr_arithmetic_error_rate": 0.0,
+          "correct": true,
+          "expected": "request_info",
+          "acceptable_dispositions": [
+            "request_info"
+          ],
+          "actual": "request_info",
+          "replan_recovered": false,
+          "has_citations": true
+        },
+        {
+          "case_id": "CASE-V2-0185",
+          "mode": "c1_single",
+          "seed": 42,
+          "disposition": "request_info",
+          "confidence": 0.4,
+          "citations": [
+            "RBI-KYC-2016-P35-P04",
+            "SOP-SG-003",
+            "RBI-PA-2020-C08-P05"
+          ],
+          "cited_evidence_ids": [
+            "KYC-ACC-H0185-IN01",
+            "KYC-ACC-H0185-IN02",
+            "KYC-ACC-H0185-RT00",
+            "TXN-H0185-001",
+            "TXN-H0185-015",
+            "TXN-H0185-018",
+            "TXN-H0185-020",
+            "TXN-H0185-024",
+            "TXN-H0185-025",
+            "TXN-H0185-038",
+            "TXN-H0185-044",
+            "TXN-H0185-058"
+          ],
+          "replan_count": 0,
+          "tool_calls": 15,
+          "tool_errors": 2,
+          "tokens_used": 176772,
+          "cost_usd": 0.051232,
+          "latency_seconds": 70.55591341701802,
+          "math_verified": false,
+          "error": "verification_failed",
+          "evidence_recall": 0.16393442622950818,
+          "evidence_precision": 0.8333333333333334,
+          "citation_validity_rate": 1.0,
+          "inr_error_count": 0,
+          "inr_numbers_total": 12,
+          "inr_arithmetic_error_rate": 0.0,
+          "correct": false,
+          "expected": "escalate_str",
+          "acceptable_dispositions": [
+            "escalate_str"
+          ],
+          "actual": "request_info",
+          "replan_recovered": true,
+          "has_citations": true
+        },
+        {
+          "case_id": "CASE-V2-0207",
+          "mode": "c1_single",
+          "seed": 42,
+          "disposition": "request_info",
+          "confidence": 0.4,
+          "citations": [
+            "FIU-IND-RFI-BA-17",
+            "FIU-IND-RFI-BA-09",
+            "FATF-R16-P04"
+          ],
+          "cited_evidence_ids": [
+            "KYC-ACC-H0207-IN01",
+            "KYC-ACC-H0207-IN02",
+            "KYC-ACC-H0207-RT00"
+          ],
+          "replan_count": 0,
+          "tool_calls": 15,
+          "tool_errors": 1,
+          "tokens_used": 85964,
+          "cost_usd": 0.030684,
+          "latency_seconds": 63.54329008300556,
+          "math_verified": false,
+          "error": "verification_failed",
+          "evidence_recall": 0.015384615384615385,
+          "evidence_precision": 0.3333333333333333,
+          "citation_validity_rate": 1.0,
+          "inr_error_count": 2,
+          "inr_numbers_total": 2,
+          "inr_arithmetic_error_rate": 1.0,
+          "correct": false,
+          "expected": "close_benign",
+          "acceptable_dispositions": [
+            "close_benign"
+          ],
+          "actual": "request_info",
+          "replan_recovered": true,
+          "has_citations": true
+        }
+      ]
+    },
+    "c1_single_playbook_on_memory_on": {
+      "metrics": {
+        "execution_type": "live",
+        "disposition_accuracy": 0.4,
+        "mean_accuracy": 0.4,
+        "min_accuracy": 0.4,
+        "max_accuracy": 0.4,
+        "macro_f1": 0.190476,
+        "per_class_f1": {
+          "close_benign": 0.0,
+          "request_info": 0.571429,
+          "escalate_str": 0.0
+        },
+        "confusion_matrix": {
+          "close_benign": {
+            "close_benign": 0,
+            "request_info": 1,
+            "escalate_str": 0
+          },
+          "request_info": {
+            "close_benign": 0,
+            "request_info": 1,
+            "escalate_str": 0
+          },
+          "escalate_str": {
+            "close_benign": 0,
+            "request_info": 3,
+            "escalate_str": 0
+          }
+        },
+        "weighted_error_cost": 1.2,
+        "false_close_rate": 0.0,
+        "evidence_recall": 0.233893,
+        "evidence_precision": 0.739705,
+        "replan_recovery_rate": 0.0,
+        "replanning_recovery_rate": 0.0,
+        "needless_replan_rate": 0.0,
+        "inr_arithmetic_error_rate": 0.0,
+        "inr_error_count": 0,
+        "inr_numbers_total": 66,
+        "citation_validity_rate": 0.0,
+        "judge_scores": null,
+        "cost_usd": 0.033083,
+        "avg_cost_usd": 0.033083,
+        "tokens": 91893.8,
+        "avg_tokens": 91893.8,
+        "latency_s": 57.825806,
+        "latency_seconds": 57.825806,
+        "avg_latency_seconds": 57.825806,
+        "tool_calls": 15.0,
+        "avg_tool_calls": 15.0,
+        "avg_replans": 0.0,
+        "tool_errors": 9,
+        "tool_error_rate": 0.12,
+        "verified_rate": 0.4,
+        "repeats_executed": 1,
+        "correct": 2,
+        "total": 5,
+        "ci_95": {
+          "disposition_accuracy": {
+            "mean": 0.4,
+            "ci_low": 0.117621,
+            "ci_high": 0.769276,
+            "n": 5
+          },
+          "weighted_error_cost": {
+            "mean": 1.2,
+            "ci_low": 0.4,
+            "ci_high": 2.0,
+            "n": 5,
+            "n_clusters": 5
+          },
+          "false_close_rate": {
+            "mean": 0.0,
+            "ci_low": 0.0,
+            "ci_high": 0.561497,
+            "n": 3
+          },
+          "evidence_recall": {
+            "mean": 0.233893,
+            "ci_low": 0.159902,
+            "ci_high": 0.307522,
+            "n": 5,
+            "n_clusters": 5
+          },
+          "evidence_precision": {
+            "mean": 0.739705,
+            "ci_low": 0.563636,
+            "ci_high": 0.853846,
+            "n": 5,
+            "n_clusters": 5
+          },
+          "replan_recovery_rate": {
+            "mean": 0.0,
+            "ci_low": 0.0,
+            "ci_high": 0.489891,
+            "n": 4
+          },
+          "needless_replan_rate": {
+            "mean": 0.0,
+            "ci_low": 0.0,
+            "ci_high": 0.793451,
+            "n": 1
+          },
+          "inr_arithmetic_error_rate": {
+            "mean": 0.0,
+            "ci_low": 0.0,
+            "ci_high": 0.0,
+            "n": 5,
+            "n_clusters": 5
+          },
+          "citation_validity_rate": {
+            "mean": 0.0,
+            "ci_low": 0.0,
+            "ci_high": 0.0,
+            "n": 5,
+            "n_clusters": 5
+          },
+          "cost_usd": {
+            "mean": 0.033083,
+            "ci_low": 0.031504,
+            "ci_high": 0.034661,
+            "n": 5,
+            "n_clusters": 5
+          },
+          "tokens": {
+            "mean": 91893.8,
+            "ci_low": 87641.4,
+            "ci_high": 96340.0,
+            "n": 5,
+            "n_clusters": 5
+          },
+          "latency_s": {
+            "mean": 57.825806,
+            "ci_low": 55.332331,
+            "ci_high": 60.462386,
+            "n": 5,
+            "n_clusters": 5
+          },
+          "tool_calls": {
+            "mean": 15.0,
+            "ci_low": 15.0,
+            "ci_high": 15.0,
+            "n": 5,
+            "n_clusters": 5
+          },
+          "tool_error_rate": {
+            "mean": 0.12,
+            "ci_low": 0.064434,
+            "ci_high": 0.212596,
+            "n": 75
+          }
+        },
+        "percentiles": {
+          "cost_usd": {
+            "p50": 0.033027,
+            "p95": 0.035436
+          },
+          "tokens": {
+            "p50": 91567.0,
+            "p95": 98941.6
+          },
+          "latency_s": {
+            "p50": 56.109731,
+            "p95": 61.691446
+          },
+          "tool_calls": {
+            "p50": 15.0,
+            "p95": 15.0
+          }
+        },
+        "per_family": {
+          "ambiguous": {
+            "n": 1,
+            "disposition_accuracy": 1.0,
+            "weighted_error_cost": 0.0,
+            "false_close_rate": 0.0,
+            "evidence_recall": 0.3125,
+            "cost_usd": 0.030893
+          },
+          "benign_lookalike": {
+            "n": 1,
+            "disposition_accuracy": 0.0,
+            "weighted_error_cost": 2.0,
+            "false_close_rate": 0.0,
+            "evidence_recall": 0.107692,
+            "cost_usd": 0.031354
+          },
+          "incomplete_data": {
+            "n": 1,
+            "disposition_accuracy": 1.0,
+            "weighted_error_cost": 0.0,
+            "false_close_rate": 0.0,
+            "evidence_recall": 0.258065,
+            "cost_usd": 0.033027
+          },
+          "layering": {
+            "n": 1,
+            "disposition_accuracy": 0.0,
+            "weighted_error_cost": 2.0,
+            "false_close_rate": 0.0,
+            "evidence_recall": 0.327273,
+            "cost_usd": 0.035681
+          },
+          "layering_benign_cover": {
+            "n": 1,
+            "disposition_accuracy": 0.0,
+            "weighted_error_cost": 2.0,
+            "false_close_rate": 0.0,
+            "evidence_recall": 0.163934,
+            "cost_usd": 0.034458
+          }
+        },
+        "per_subvariant": {
+          "ambiguous.benign_root_unexplained_leg": {
+            "n": 1,
+            "disposition_accuracy": 1.0,
+            "weighted_error_cost": 0.0,
+            "false_close_rate": 0.0,
+            "evidence_recall": 0.3125,
+            "cost_usd": 0.030893
+          },
+          "benign_lookalike.chit": {
+            "n": 1,
+            "disposition_accuracy": 0.0,
+            "weighted_error_cost": 2.0,
+            "false_close_rate": 0.0,
+            "evidence_recall": 0.107692,
+            "cost_usd": 0.031354
+          },
+          "incomplete_data.conflicting_kyc_vs_registry": {
+            "n": 1,
+            "disposition_accuracy": 1.0,
+            "weighted_error_cost": 0.0,
+            "false_close_rate": 0.0,
+            "evidence_recall": 0.258065,
+            "cost_usd": 0.033027
+          },
+          "layering.three_tier_partial": {
+            "n": 1,
+            "disposition_accuracy": 0.0,
+            "weighted_error_cost": 2.0,
+            "false_close_rate": 0.0,
+            "evidence_recall": 0.327273,
+            "cost_usd": 0.035681
+          },
+          "layering_benign_cover.all_registered_merchants": {
+            "n": 1,
+            "disposition_accuracy": 0.0,
+            "weighted_error_cost": 2.0,
+            "false_close_rate": 0.0,
+            "evidence_recall": 0.163934,
+            "cost_usd": 0.034458
+          }
+        },
+        "per_difficulty": {
+          "hard": {
+            "n": 4,
+            "disposition_accuracy": 0.5,
+            "weighted_error_cost": 1.0,
+            "false_close_rate": 0.0,
+            "evidence_recall": 0.265443,
+            "cost_usd": 0.033515
+          },
+          "medium": {
+            "n": 1,
+            "disposition_accuracy": 0.0,
+            "weighted_error_cost": 2.0,
+            "false_close_rate": 0.0,
+            "evidence_recall": 0.107692,
+            "cost_usd": 0.031354
+          }
+        }
+      },
+      "cases": [
+        {
+          "case_id": "CASE-V2-0107",
+          "mode": "c1_single",
+          "seed": 42,
+          "disposition": "request_info",
+          "confidence": 0.78,
+          "citations": [],
+          "cited_evidence_ids": [
+            "KYC-ACC-H0107-DS01",
+            "KYC-ACC-H0107-IN01",
+            "KYC-ACC-H0107-IN05",
+            "KYC-ACC-H0107-RT00",
+            "REGISTRY-ACC-H0107-IN01",
+            "TXN-H0107-001",
+            "TXN-H0107-002",
+            "TXN-H0107-003",
+            "TXN-H0107-004",
+            "TXN-H0107-005",
+            "TXN-H0107-010",
+            "TXN-H0107-011",
+            "TXN-H0107-012",
+            "TXN-H0107-016",
+            "TXN-H0107-021",
+            "TXN-H0107-022",
+            "TXN-H0107-026",
+            "TXN-H0107-027",
+            "TXN-H0107-034",
+            "TXN-H0107-038",
+            "TXN-H0107-049",
+            "TXN-H0107-054"
+          ],
+          "replan_count": 0,
+          "tool_calls": 15,
+          "tool_errors": 2,
+          "tokens_used": 100042,
+          "cost_usd": 0.035681,
+          "latency_seconds": 61.90463100001216,
+          "math_verified": true,
+          "error": null,
+          "evidence_recall": 0.32727272727272727,
+          "evidence_precision": 0.8181818181818182,
+          "citation_validity_rate": 0.0,
+          "inr_error_count": 0,
+          "inr_numbers_total": 12,
+          "inr_arithmetic_error_rate": 0.0,
+          "correct": false,
+          "expected": "escalate_str",
+          "acceptable_dispositions": [
+            "escalate_str"
+          ],
+          "actual": "request_info",
+          "replan_recovered": false,
+          "has_citations": false
+        },
+        {
+          "case_id": "CASE-V2-0169",
+          "mode": "c1_single",
+          "seed": 42,
+          "disposition": "request_info",
+          "confidence": 0.4,
+          "citations": [],
+          "cited_evidence_ids": [
+            "KYC-ACC-H0169-IN01",
+            "KYC-ACC-H0169-IN02",
+            "KYC-ACC-H0169-RT00",
+            "TXN-H0169-001",
+            "TXN-H0169-014",
+            "TXN-H0169-019",
+            "TXN-H0169-022",
+            "TXN-H0169-023",
+            "TXN-H0169-025",
+            "TXN-H0169-027",
+            "TXN-H0169-029",
+            "TXN-H0169-031"
+          ],
+          "replan_count": 0,
+          "tool_calls": 15,
+          "tool_errors": 2,
+          "tokens_used": 87034,
+          "cost_usd": 0.030893,
+          "latency_seconds": 54.516628541983664,
+          "math_verified": false,
+          "error": "verification_failed",
+          "evidence_recall": 0.3125,
+          "evidence_precision": 0.8333333333333334,
+          "citation_validity_rate": 0.0,
+          "inr_error_count": 0,
+          "inr_numbers_total": 12,
+          "inr_arithmetic_error_rate": 0.0,
+          "correct": true,
+          "expected": "escalate_str",
+          "acceptable_dispositions": [
+            "escalate_str",
+            "request_info"
+          ],
+          "actual": "request_info",
+          "replan_recovered": false,
+          "has_citations": false
+        },
+        {
+          "case_id": "CASE-V2-0174",
+          "mode": "c1_single",
+          "seed": 42,
+          "disposition": "request_info",
+          "confidence": 0.4,
+          "citations": [
+            "FIU-IND-RFI-BA-12",
+            "FIU-IND-RFI-BA-07",
+            "SOP-SEC-001"
+          ],
+          "cited_evidence_ids": [
+            "KYC-ACC-H0174-IN01",
+            "KYC-ACC-H0174-IN02",
+            "KYC-ACC-H0174-RT00",
+            "TXN-H0174-001",
+            "TXN-H0174-011",
+            "TXN-H0174-014",
+            "TXN-H0174-015",
+            "TXN-H0174-021",
+            "TXN-H0174-022",
+            "TXN-H0174-024",
+            "TXN-H0174-026",
+            "TXN-H0174-033",
+            "TXN-H0174-034",
+            "TXN-H0174-047",
+            "TXN-H0174-048",
+            "TXN-H0174-052",
+            "TXN-H0174-058",
+            "TXN-H0174-059"
+          ],
+          "replan_count": 0,
+          "tool_calls": 15,
+          "tool_errors": 1,
+          "tokens_used": 94540,
+          "cost_usd": 0.033027,
+          "latency_seconds": 55.759332957997685,
+          "math_verified": false,
+          "error": "verification_failed",
+          "evidence_recall": 0.25806451612903225,
+          "evidence_precision": 0.8888888888888888,
+          "citation_validity_rate": 0.0,
+          "inr_error_count": 0,
+          "inr_numbers_total": 12,
+          "inr_arithmetic_error_rate": 0.0,
+          "correct": true,
+          "expected": "request_info",
+          "acceptable_dispositions": [
+            "request_info"
+          ],
+          "actual": "request_info",
+          "replan_recovered": false,
+          "has_citations": true
+        },
+        {
+          "case_id": "CASE-V2-0185",
+          "mode": "c1_single",
+          "seed": 42,
+          "disposition": "request_info",
+          "confidence": 0.4,
+          "citations": [],
+          "cited_evidence_ids": [
+            "KYC-ACC-H0185-IN01",
+            "KYC-ACC-H0185-IN02",
+            "KYC-ACC-H0185-RT00",
+            "REGISTRY-ACC-H0185-DS03",
+            "TXN-H0185-001",
+            "TXN-H0185-015",
+            "TXN-H0185-018",
+            "TXN-H0185-020",
+            "TXN-H0185-024",
+            "TXN-H0185-025",
+            "TXN-H0185-038",
+            "TXN-H0185-044",
+            "TXN-H0185-058"
+          ],
+          "replan_count": 0,
+          "tool_calls": 15,
+          "tool_errors": 2,
+          "tokens_used": 91567,
+          "cost_usd": 0.034458,
+          "latency_seconds": 60.83870529200067,
+          "math_verified": false,
+          "error": "verification_failed",
+          "evidence_recall": 0.16393442622950818,
+          "evidence_precision": 0.7692307692307693,
+          "citation_validity_rate": 0.0,
+          "inr_error_count": 0,
+          "inr_numbers_total": 12,
+          "inr_arithmetic_error_rate": 0.0,
+          "correct": false,
+          "expected": "escalate_str",
+          "acceptable_dispositions": [
+            "escalate_str"
+          ],
+          "actual": "request_info",
+          "replan_recovered": true,
+          "has_citations": false
+        },
+        {
+          "case_id": "CASE-V2-0207",
+          "mode": "c1_single",
+          "seed": 42,
+          "disposition": "request_info",
+          "confidence": 0.74,
+          "citations": [],
+          "cited_evidence_ids": [
+            "CP-ACC-H0207-RT00-ACC-H0207-IN01",
+            "KYC-ACC-H0207-DS01",
+            "KYC-ACC-H0207-IN01",
+            "KYC-ACC-H0207-IN02",
+            "KYC-ACC-H0207-IN03",
+            "KYC-ACC-H0207-IN04",
+            "KYC-ACC-H0207-RT00",
+            "REGISTRY-ACC-H0207-DS01",
+            "REGISTRY-ACC-H0207-IN01",
+            "REGISTRY-ACC-H0207-IN03",
+            "REGISTRY-ACC-H0207-IN04",
+            "REGISTRY-NONE-ACC-H0207-IN02",
+            "TXN-H0207-001",
+            "TXN-H0207-002",
+            "TXN-H0207-003",
+            "TXN-H0207-005",
+            "TXN-H0207-006",
+            "TXN-H0207-058"
+          ],
+          "replan_count": 0,
+          "tool_calls": 15,
+          "tool_errors": 2,
+          "tokens_used": 86286,
+          "cost_usd": 0.031354,
+          "latency_seconds": 56.10973116700188,
+          "math_verified": true,
+          "error": null,
+          "evidence_recall": 0.1076923076923077,
+          "evidence_precision": 0.3888888888888889,
+          "citation_validity_rate": 0.0,
+          "inr_error_count": 0,
+          "inr_numbers_total": 18,
+          "inr_arithmetic_error_rate": 0.0,
+          "correct": false,
+          "expected": "close_benign",
+          "acceptable_dispositions": [
+            "close_benign"
+          ],
+          "actual": "request_info",
+          "replan_recovered": true,
+          "has_citations": false
+        }
+      ]
+    },
+    "c2_multi_playbook_off_memory_off": {
+      "metrics": {
+        "execution_type": "live",
+        "disposition_accuracy": 0.4,
+        "mean_accuracy": 0.4,
+        "min_accuracy": 0.4,
+        "max_accuracy": 0.4,
+        "macro_f1": 0.190476,
+        "per_class_f1": {
+          "close_benign": 0.0,
+          "request_info": 0.571429,
+          "escalate_str": 0.0
+        },
+        "confusion_matrix": {
+          "close_benign": {
+            "close_benign": 0,
+            "request_info": 1,
+            "escalate_str": 0
+          },
+          "request_info": {
+            "close_benign": 0,
+            "request_info": 1,
+            "escalate_str": 0
+          },
+          "escalate_str": {
+            "close_benign": 0,
+            "request_info": 3,
+            "escalate_str": 0
+          }
+        },
+        "weighted_error_cost": 1.2,
+        "false_close_rate": 0.0,
+        "evidence_recall": 0.062641,
+        "evidence_precision": 0.496667,
+        "replan_recovery_rate": 0.5,
+        "replanning_recovery_rate": 0.5,
+        "needless_replan_rate": 1.0,
+        "inr_arithmetic_error_rate": 0.0,
+        "inr_error_count": 0,
+        "inr_numbers_total": 9,
+        "citation_validity_rate": 1.0,
+        "judge_scores": null,
+        "cost_usd": 0.037031,
+        "avg_cost_usd": 0.037031,
+        "tokens": 76258.6,
+        "avg_tokens": 76258.6,
+        "latency_s": 104.585136,
+        "latency_seconds": 104.585136,
+        "avg_latency_seconds": 104.585136,
+        "tool_calls": 11.8,
+        "avg_tool_calls": 11.8,
+        "avg_replans": 1.0,
+        "tool_errors": 18,
+        "tool_error_rate": 0.305085,
+        "verified_rate": 1.0,
+        "repeats_executed": 1,
+        "correct": 2,
+        "total": 5,
+        "ci_95": {
+          "disposition_accuracy": {
+            "mean": 0.4,
+            "ci_low": 0.117621,
+            "ci_high": 0.769276,
+            "n": 5
+          },
+          "weighted_error_cost": {
+            "mean": 1.2,
+            "ci_low": 0.4,
+            "ci_high": 2.0,
+            "n": 5,
+            "n_clusters": 5
+          },
+          "false_close_rate": {
+            "mean": 0.0,
+            "ci_low": 0.0,
+            "ci_high": 0.561497,
+            "n": 3
+          },
+          "evidence_recall": {
+            "mean": 0.062641,
+            "ci_low": 0.00973,
+            "ci_high": 0.143409,
+            "n": 5,
+            "n_clusters": 5
+          },
+          "evidence_precision": {
+            "mean": 0.496667,
+            "ci_low": 0.213333,
+            "ci_high": 0.78,
+            "n": 5,
+            "n_clusters": 5
+          },
+          "replan_recovery_rate": {
+            "mean": 0.5,
+            "ci_low": 0.150039,
+            "ci_high": 0.849961,
+            "n": 4
+          },
+          "needless_replan_rate": {
+            "mean": 1.0,
+            "ci_low": 0.206549,
+            "ci_high": 1.0,
+            "n": 1
+          },
+          "inr_arithmetic_error_rate": {
+            "mean": 0.0,
+            "ci_low": 0.0,
+            "ci_high": 0.0,
+            "n": 5,
+            "n_clusters": 5
+          },
+          "citation_validity_rate": {
+            "mean": 1.0,
+            "ci_low": 1.0,
+            "ci_high": 1.0,
+            "n": 5,
+            "n_clusters": 5
+          },
+          "cost_usd": {
+            "mean": 0.037031,
+            "ci_low": 0.031327,
+            "ci_high": 0.042734,
+            "n": 5,
+            "n_clusters": 5
+          },
+          "tokens": {
+            "mean": 76258.6,
+            "ci_low": 59616.2,
+            "ci_high": 93028.8,
+            "n": 5,
+            "n_clusters": 5
+          },
+          "latency_s": {
+            "mean": 104.585136,
+            "ci_low": 95.242171,
+            "ci_high": 113.230985,
+            "n": 5,
+            "n_clusters": 5
+          },
+          "tool_calls": {
+            "mean": 11.8,
+            "ci_low": 11.2,
+            "ci_high": 12.4,
+            "n": 5,
+            "n_clusters": 5
+          },
+          "tool_error_rate": {
+            "mean": 0.305085,
+            "ci_low": 0.202536,
+            "ci_high": 0.431463,
+            "n": 59
+          }
+        },
+        "percentiles": {
+          "cost_usd": {
+            "p50": 0.036595,
+            "p95": 0.044532
+          },
+          "tokens": {
+            "p50": 75661.0,
+            "p95": 101984.6
+          },
+          "latency_s": {
+            "p50": 107.160964,
+            "p95": 116.784619
+          },
+          "tool_calls": {
+            "p50": 12.0,
+            "p95": 12.8
+          }
+        },
+        "per_family": {
+          "ambiguous": {
+            "n": 1,
+            "disposition_accuracy": 1.0,
+            "weighted_error_cost": 0.0,
+            "false_close_rate": 0.0,
+            "evidence_recall": 0.0625,
+            "cost_usd": 0.02734
+          },
+          "benign_lookalike": {
+            "n": 1,
+            "disposition_accuracy": 0.0,
+            "weighted_error_cost": 2.0,
+            "false_close_rate": 0.0,
+            "evidence_recall": 0.0,
+            "cost_usd": 0.036595
+          },
+          "incomplete_data": {
+            "n": 1,
+            "disposition_accuracy": 1.0,
+            "weighted_error_cost": 0.0,
+            "false_close_rate": 0.0,
+            "evidence_recall": 0.016129,
+            "cost_usd": 0.032681
+          },
+          "layering": {
+            "n": 1,
+            "disposition_accuracy": 0.0,
+            "weighted_error_cost": 2.0,
+            "false_close_rate": 0.0,
+            "evidence_recall": 0.218182,
+            "cost_usd": 0.043831
+          },
+          "layering_benign_cover": {
+            "n": 1,
+            "disposition_accuracy": 0.0,
+            "weighted_error_cost": 2.0,
+            "false_close_rate": 0.0,
+            "evidence_recall": 0.016393,
+            "cost_usd": 0.044707
+          }
+        },
+        "per_subvariant": {
+          "ambiguous.benign_root_unexplained_leg": {
+            "n": 1,
+            "disposition_accuracy": 1.0,
+            "weighted_error_cost": 0.0,
+            "false_close_rate": 0.0,
+            "evidence_recall": 0.0625,
+            "cost_usd": 0.02734
+          },
+          "benign_lookalike.chit": {
+            "n": 1,
+            "disposition_accuracy": 0.0,
+            "weighted_error_cost": 2.0,
+            "false_close_rate": 0.0,
+            "evidence_recall": 0.0,
+            "cost_usd": 0.036595
+          },
+          "incomplete_data.conflicting_kyc_vs_registry": {
+            "n": 1,
+            "disposition_accuracy": 1.0,
+            "weighted_error_cost": 0.0,
+            "false_close_rate": 0.0,
+            "evidence_recall": 0.016129,
+            "cost_usd": 0.032681
+          },
+          "layering.three_tier_partial": {
+            "n": 1,
+            "disposition_accuracy": 0.0,
+            "weighted_error_cost": 2.0,
+            "false_close_rate": 0.0,
+            "evidence_recall": 0.218182,
+            "cost_usd": 0.043831
+          },
+          "layering_benign_cover.all_registered_merchants": {
+            "n": 1,
+            "disposition_accuracy": 0.0,
+            "weighted_error_cost": 2.0,
+            "false_close_rate": 0.0,
+            "evidence_recall": 0.016393,
+            "cost_usd": 0.044707
+          }
+        },
+        "per_difficulty": {
+          "hard": {
+            "n": 4,
+            "disposition_accuracy": 0.5,
+            "weighted_error_cost": 1.0,
+            "false_close_rate": 0.0,
+            "evidence_recall": 0.078301,
+            "cost_usd": 0.03714
+          },
+          "medium": {
+            "n": 1,
+            "disposition_accuracy": 0.0,
+            "weighted_error_cost": 2.0,
+            "false_close_rate": 0.0,
+            "evidence_recall": 0.0,
+            "cost_usd": 0.036595
+          }
+        }
+      },
+      "cases": [
+        {
+          "case_id": "CASE-V2-0107",
+          "mode": "c2_multi",
+          "seed": 42,
+          "disposition": "request_info",
+          "confidence": 0.62,
+          "citations": [
+            "FIU-IND-RFI-BA-03",
+            "PMLR-2005-R3-P05",
+            "FATF-R16-P05",
+            "PMLR-2005-R3-P01"
+          ],
+          "cited_evidence_ids": [
+            "CP-ACC-H0107-RT00-ACC-H0107-IN03",
+            "KYC-ACC-H0107-IN01",
+            "KYC-ACC-H0107-IN03",
+            "KYC-ACC-H0107-IN05",
+            "TXN-H0107-001",
+            "TXN-H0107-002",
+            "TXN-H0107-003",
+            "TXN-H0107-004",
+            "TXN-H0107-005",
+            "TXN-H0107-006",
+            "TXN-H0107-013",
+            "TXN-H0107-020",
+            "TXN-H0107-025",
+            "TXN-H0107-026",
+            "TXN-H0107-027",
+            "TXN-H0107-038"
+          ],
+          "replan_count": 1,
+          "tool_calls": 11,
+          "tool_errors": 3,
+          "tokens_used": 89255,
+          "cost_usd": 0.043831,
+          "latency_seconds": 118.84325970898499,
+          "math_verified": true,
+          "error": null,
+          "evidence_recall": 0.21818181818181817,
+          "evidence_precision": 0.75,
+          "citation_validity_rate": 1.0,
+          "inr_error_count": 0,
+          "inr_numbers_total": 1,
+          "inr_arithmetic_error_rate": 0.0,
+          "correct": false,
+          "expected": "escalate_str",
+          "acceptable_dispositions": [
+            "escalate_str"
+          ],
+          "actual": "request_info",
+          "replan_recovered": false,
+          "has_citations": true
+        },
+        {
+          "case_id": "CASE-V2-0169",
+          "mode": "c2_multi",
+          "seed": 42,
+          "disposition": "request_info",
+          "confidence": 0.4,
+          "citations": [
+            "FIU-IND-RFI-BA-03",
+            "FATF-R16-P05",
+            "PMLR-2005-R3-P05"
+          ],
+          "cited_evidence_ids": [
+            "KYC-ACC-H0169-IN01",
+            "KYC-ACC-H0169-IN02",
+            "KYC-ACC-H0169-IN03",
+            "TXN-H0169-002",
+            "TXN-H0169-005"
+          ],
+          "replan_count": 1,
+          "tool_calls": 12,
+          "tool_errors": 4,
+          "tokens_used": 50822,
+          "cost_usd": 0.02734,
+          "latency_seconds": 87.29630950000137,
+          "math_verified": true,
+          "error": null,
+          "evidence_recall": 0.0625,
+          "evidence_precision": 0.4,
+          "citation_validity_rate": 1.0,
+          "inr_error_count": 0,
+          "inr_numbers_total": 8,
+          "inr_arithmetic_error_rate": 0.0,
+          "correct": true,
+          "expected": "escalate_str",
+          "acceptable_dispositions": [
+            "escalate_str",
+            "request_info"
+          ],
+          "actual": "request_info",
+          "replan_recovered": true,
+          "has_citations": true
+        },
+        {
+          "case_id": "CASE-V2-0174",
+          "mode": "c2_multi",
+          "seed": 42,
+          "disposition": "request_info",
+          "confidence": 0.4,
+          "citations": [
+            "FIU-IND-RFI-BA-03",
+            "PMLR-2005-R3-P05",
+            "FATF-R16-P05"
+          ],
+          "cited_evidence_ids": [
+            "KYC-ACC-H0174-RT00"
+          ],
+          "replan_count": 1,
+          "tool_calls": 12,
+          "tool_errors": 4,
+          "tokens_used": 60388,
+          "cost_usd": 0.032681,
+          "latency_seconds": 107.16096387500875,
+          "math_verified": true,
+          "error": null,
+          "evidence_recall": 0.016129032258064516,
+          "evidence_precision": 1.0,
+          "citation_validity_rate": 1.0,
+          "inr_error_count": 0,
+          "inr_numbers_total": 0,
+          "inr_arithmetic_error_rate": 0.0,
+          "correct": true,
+          "expected": "request_info",
+          "acceptable_dispositions": [
+            "request_info"
+          ],
+          "actual": "request_info",
+          "replan_recovered": true,
+          "has_citations": true
+        },
+        {
+          "case_id": "CASE-V2-0185",
+          "mode": "c2_multi",
+          "seed": 42,
+          "disposition": "request_info",
+          "confidence": 0.4,
+          "citations": [
+            "FIU-IND-RFI-BA-01",
+            "PMLA-2002-S3-P03",
+            "PMLA-2002-S3-P05"
+          ],
+          "cited_evidence_ids": [
+            "KYC-ACC-H0185-IN01",
+            "KYC-ACC-H0185-IN02",
+            "KYC-ACC-H0185-RT00"
+          ],
+          "replan_count": 1,
+          "tool_calls": 13,
+          "tool_errors": 4,
+          "tokens_used": 105167,
+          "cost_usd": 0.044707,
+          "latency_seconds": 108.55005633301334,
+          "math_verified": true,
+          "error": null,
+          "evidence_recall": 0.01639344262295082,
+          "evidence_precision": 0.3333333333333333,
+          "citation_validity_rate": 1.0,
+          "inr_error_count": 0,
+          "inr_numbers_total": 0,
+          "inr_arithmetic_error_rate": 0.0,
+          "correct": false,
+          "expected": "escalate_str",
+          "acceptable_dispositions": [
+            "escalate_str"
+          ],
+          "actual": "request_info",
+          "replan_recovered": true,
+          "has_citations": true
+        },
+        {
+          "case_id": "CASE-V2-0207",
+          "mode": "c2_multi",
+          "seed": 42,
+          "disposition": "request_info",
+          "confidence": 0.4,
+          "citations": [
+            "PMLA-2002-S3-P03",
+            "PMLA-2002-S12-P02",
+            "PMLA-2002-S3-P05"
+          ],
+          "cited_evidence_ids": [
+            "KYC-ACC-H0207-IN01",
+            "KYC-ACC-H0207-IN02",
+            "KYC-ACC-H0207-IN03"
+          ],
+          "replan_count": 1,
+          "tool_calls": 11,
+          "tool_errors": 3,
+          "tokens_used": 75661,
+          "cost_usd": 0.036595,
+          "latency_seconds": 101.07509187501273,
+          "math_verified": true,
+          "error": null,
+          "evidence_recall": 0.0,
+          "evidence_precision": 0.0,
+          "citation_validity_rate": 1.0,
+          "inr_error_count": 0,
+          "inr_numbers_total": 0,
+          "inr_arithmetic_error_rate": 0.0,
+          "correct": false,
+          "expected": "close_benign",
+          "acceptable_dispositions": [
+            "close_benign"
+          ],
+          "actual": "request_info",
+          "replan_recovered": true,
+          "has_citations": true
+        }
+      ]
+    },
+    "c2_multi_playbook_off_memory_on": {
+      "metrics": {
+        "execution_type": "live",
+        "disposition_accuracy": 0.4,
+        "mean_accuracy": 0.4,
+        "min_accuracy": 0.4,
+        "max_accuracy": 0.4,
+        "macro_f1": 0.190476,
+        "per_class_f1": {
+          "close_benign": 0.0,
+          "request_info": 0.571429,
+          "escalate_str": 0.0
+        },
+        "confusion_matrix": {
+          "close_benign": {
+            "close_benign": 0,
+            "request_info": 1,
+            "escalate_str": 0
+          },
+          "request_info": {
+            "close_benign": 0,
+            "request_info": 1,
+            "escalate_str": 0
+          },
+          "escalate_str": {
+            "close_benign": 0,
+            "request_info": 3,
+            "escalate_str": 0
+          }
+        },
+        "weighted_error_cost": 1.2,
+        "false_close_rate": 0.0,
+        "evidence_recall": 0.050918,
+        "evidence_precision": 0.353333,
+        "replan_recovery_rate": 0.25,
+        "replanning_recovery_rate": 0.25,
+        "needless_replan_rate": 1.0,
+        "inr_arithmetic_error_rate": 0.0,
+        "inr_error_count": 0,
+        "inr_numbers_total": 8,
+        "citation_validity_rate": 1.0,
+        "judge_scores": null,
+        "cost_usd": 0.034569,
+        "avg_cost_usd": 0.034569,
+        "tokens": 75800.0,
+        "avg_tokens": 75800.0,
+        "latency_s": 101.639142,
+        "latency_seconds": 101.639142,
+        "avg_latency_seconds": 101.639142,
+        "tool_calls": 10.8,
+        "avg_tool_calls": 10.8,
+        "avg_replans": 0.8,
+        "tool_errors": 24,
+        "tool_error_rate": 0.444444,
+        "verified_rate": 1.0,
+        "repeats_executed": 1,
+        "correct": 2,
+        "total": 5,
+        "ci_95": {
+          "disposition_accuracy": {
+            "mean": 0.4,
+            "ci_low": 0.117621,
+            "ci_high": 0.769276,
+            "n": 5
+          },
+          "weighted_error_cost": {
+            "mean": 1.2,
+            "ci_low": 0.4,
+            "ci_high": 2.0,
+            "n": 5,
+            "n_clusters": 5
+          },
+          "false_close_rate": {
+            "mean": 0.0,
+            "ci_low": 0.0,
+            "ci_high": 0.561497,
+            "n": 3
+          },
+          "evidence_recall": {
+            "mean": 0.050918,
+            "ci_low": 0.003077,
+            "ci_high": 0.106023,
+            "n": 5,
+            "n_clusters": 5
+          },
+          "evidence_precision": {
+            "mean": 0.353333,
+            "ci_low": 0.1,
+            "ci_high": 0.606667,
+            "n": 5,
+            "n_clusters": 5
+          },
+          "replan_recovery_rate": {
+            "mean": 0.25,
+            "ci_low": 0.045587,
+            "ci_high": 0.699358,
+            "n": 4
+          },
+          "needless_replan_rate": {
+            "mean": 1.0,
+            "ci_low": 0.206549,
+            "ci_high": 1.0,
+            "n": 1
+          },
+          "inr_arithmetic_error_rate": {
+            "mean": 0.0,
+            "ci_low": 0.0,
+            "ci_high": 0.0,
+            "n": 5,
+            "n_clusters": 5
+          },
+          "citation_validity_rate": {
+            "mean": 1.0,
+            "ci_low": 1.0,
+            "ci_high": 1.0,
+            "n": 5,
+            "n_clusters": 5
+          },
+          "cost_usd": {
+            "mean": 0.034569,
+            "ci_low": 0.033184,
+            "ci_high": 0.035955,
+            "n": 5,
+            "n_clusters": 5
+          },
+          "tokens": {
+            "mean": 75800.0,
+            "ci_low": 71840.0,
+            "ci_high": 80655.4,
+            "n": 5,
+            "n_clusters": 5
+          },
+          "latency_s": {
+            "mean": 101.639142,
+            "ci_low": 93.684337,
+            "ci_high": 109.056976,
+            "n": 5,
+            "n_clusters": 5
+          },
+          "tool_calls": {
+            "mean": 10.8,
+            "ci_low": 9.8,
+            "ci_high": 11.8,
+            "n": 5,
+            "n_clusters": 5
+          },
+          "tool_error_rate": {
+            "mean": 0.444444,
+            "ci_low": 0.320025,
+            "ci_high": 0.576244,
+            "n": 54
+          }
+        },
+        "percentiles": {
+          "cost_usd": {
+            "p50": 0.034083,
+            "p95": 0.036578
+          },
+          "tokens": {
+            "p50": 73622.0,
+            "p95": 83065.4
+          },
+          "latency_s": {
+            "p50": 104.093593,
+            "p95": 112.174727
+          },
+          "tool_calls": {
+            "p50": 11.0,
+            "p95": 12.0
+          }
+        },
+        "per_family": {
+          "ambiguous": {
+            "n": 1,
+            "disposition_accuracy": 1.0,
+            "weighted_error_cost": 0.0,
+            "false_close_rate": 0.0,
+            "evidence_recall": 0.09375,
+            "cost_usd": 0.034083
+          },
+          "benign_lookalike": {
+            "n": 1,
+            "disposition_accuracy": 0.0,
+            "weighted_error_cost": 2.0,
+            "false_close_rate": 0.0,
+            "evidence_recall": 0.015385,
+            "cost_usd": 0.036165
+          },
+          "incomplete_data": {
+            "n": 1,
+            "disposition_accuracy": 1.0,
+            "weighted_error_cost": 0.0,
+            "false_close_rate": 0.0,
+            "evidence_recall": 0.0,
+            "cost_usd": 0.036681
+          },
+          "layering": {
+            "n": 1,
+            "disposition_accuracy": 0.0,
+            "weighted_error_cost": 2.0,
+            "false_close_rate": 0.0,
+            "evidence_recall": 0.145455,
+            "cost_usd": 0.033358
+          },
+          "layering_benign_cover": {
+            "n": 1,
+            "disposition_accuracy": 0.0,
+            "weighted_error_cost": 2.0,
+            "false_close_rate": 0.0,
+            "evidence_recall": 0.0,
+            "cost_usd": 0.03256
+          }
+        },
+        "per_subvariant": {
+          "ambiguous.benign_root_unexplained_leg": {
+            "n": 1,
+            "disposition_accuracy": 1.0,
+            "weighted_error_cost": 0.0,
+            "false_close_rate": 0.0,
+            "evidence_recall": 0.09375,
+            "cost_usd": 0.034083
+          },
+          "benign_lookalike.chit": {
+            "n": 1,
+            "disposition_accuracy": 0.0,
+            "weighted_error_cost": 2.0,
+            "false_close_rate": 0.0,
+            "evidence_recall": 0.015385,
+            "cost_usd": 0.036165
+          },
+          "incomplete_data.conflicting_kyc_vs_registry": {
+            "n": 1,
+            "disposition_accuracy": 1.0,
+            "weighted_error_cost": 0.0,
+            "false_close_rate": 0.0,
+            "evidence_recall": 0.0,
+            "cost_usd": 0.036681
+          },
+          "layering.three_tier_partial": {
+            "n": 1,
+            "disposition_accuracy": 0.0,
+            "weighted_error_cost": 2.0,
+            "false_close_rate": 0.0,
+            "evidence_recall": 0.145455,
+            "cost_usd": 0.033358
+          },
+          "layering_benign_cover.all_registered_merchants": {
+            "n": 1,
+            "disposition_accuracy": 0.0,
+            "weighted_error_cost": 2.0,
+            "false_close_rate": 0.0,
+            "evidence_recall": 0.0,
+            "cost_usd": 0.03256
+          }
+        },
+        "per_difficulty": {
+          "hard": {
+            "n": 4,
+            "disposition_accuracy": 0.5,
+            "weighted_error_cost": 1.0,
+            "false_close_rate": 0.0,
+            "evidence_recall": 0.059801,
+            "cost_usd": 0.03417
+          },
+          "medium": {
+            "n": 1,
+            "disposition_accuracy": 0.0,
+            "weighted_error_cost": 2.0,
+            "false_close_rate": 0.0,
+            "evidence_recall": 0.015385,
+            "cost_usd": 0.036165
+          }
+        }
+      },
+      "cases": [
+        {
+          "case_id": "CASE-V2-0107",
+          "mode": "c2_multi",
+          "seed": 42,
+          "disposition": "request_info",
+          "confidence": 0.42,
+          "citations": [
+            "FIU-IND-RFI-BA-03",
+            "PMLR-2005-R3-P05",
+            "PMLR-2005-R3-P01",
+            "FATF-R16-P05",
+            "PMLR-2005-R8-P01"
+          ],
+          "cited_evidence_ids": [
+            "KYC-ACC-H0107-IN01",
+            "KYC-ACC-H0107-IN02",
+            "KYC-ACC-H0107-IN03",
+            "KYC-ACC-H0107-IN04",
+            "KYC-ACC-H0107-RT00",
+            "TXN-H0107-013",
+            "TXN-H0107-018",
+            "TXN-H0107-020",
+            "TXN-H0107-025",
+            "TXN-H0107-026",
+            "TXN-H0107-027",
+            "TXN-H0107-038"
+          ],
+          "replan_count": 1,
+          "tool_calls": 11,
+          "tool_errors": 3,
+          "tokens_used": 73622,
+          "cost_usd": 0.033358,
+          "latency_seconds": 88.52885387500282,
+          "math_verified": true,
+          "error": null,
+          "evidence_recall": 0.14545454545454545,
+          "evidence_precision": 0.6666666666666666,
+          "citation_validity_rate": 1.0,
+          "inr_error_count": 0,
+          "inr_numbers_total": 0,
+          "inr_arithmetic_error_rate": 0.0,
+          "correct": false,
+          "expected": "escalate_str",
+          "acceptable_dispositions": [
+            "escalate_str"
+          ],
+          "actual": "request_info",
+          "replan_recovered": false,
+          "has_citations": true
+        },
+        {
+          "case_id": "CASE-V2-0169",
+          "mode": "c2_multi",
+          "seed": 42,
+          "disposition": "request_info",
+          "confidence": 0.4,
+          "citations": [
+            "SOP-SG-006",
+            "RBI-KYC-2016-P70-P02",
+            "FIU-IND-RFI-BA-01"
+          ],
+          "cited_evidence_ids": [
+            "KYC-ACC-H0169-IN01",
+            "KYC-ACC-H0169-IN02",
+            "KYC-ACC-H0169-RT00",
+            "TXN-H0169-002",
+            "TXN-H0169-005"
+          ],
+          "replan_count": 1,
+          "tool_calls": 12,
+          "tool_errors": 4,
+          "tokens_used": 70593,
+          "cost_usd": 0.034083,
+          "latency_seconds": 94.97761724999873,
+          "math_verified": true,
+          "error": null,
+          "evidence_recall": 0.09375,
+          "evidence_precision": 0.6,
+          "citation_validity_rate": 1.0,
+          "inr_error_count": 0,
+          "inr_numbers_total": 8,
+          "inr_arithmetic_error_rate": 0.0,
+          "correct": true,
+          "expected": "escalate_str",
+          "acceptable_dispositions": [
+            "escalate_str",
+            "request_info"
+          ],
+          "actual": "request_info",
+          "replan_recovered": true,
+          "has_citations": true
+        },
+        {
+          "case_id": "CASE-V2-0174",
+          "mode": "c2_multi",
+          "seed": 42,
+          "disposition": "request_info",
+          "confidence": 0.4,
+          "citations": [
+            "FIU-IND-RFI-BA-03",
+            "FATF-R16-P05",
+            "FIU-IND-RFI-BA-17"
+          ],
+          "cited_evidence_ids": [
+            "KYC-ACC-H0174-IN01",
+            "KYC-ACC-H0174-IN02",
+            "KYC-ACC-H0174-IN03"
+          ],
+          "replan_count": 0,
+          "tool_calls": 9,
+          "tool_errors": 7,
+          "tokens_used": 78343,
+          "cost_usd": 0.036681,
+          "latency_seconds": 104.09359345800476,
+          "math_verified": true,
+          "error": null,
+          "evidence_recall": 0.0,
+          "evidence_precision": 0.0,
+          "citation_validity_rate": 1.0,
+          "inr_error_count": 0,
+          "inr_numbers_total": 0,
+          "inr_arithmetic_error_rate": 0.0,
+          "correct": true,
+          "expected": "request_info",
+          "acceptable_dispositions": [
+            "request_info"
+          ],
+          "actual": "request_info",
+          "replan_recovered": false,
+          "has_citations": true
+        },
+        {
+          "case_id": "CASE-V2-0185",
+          "mode": "c2_multi",
+          "seed": 42,
+          "disposition": "request_info",
+          "confidence": 0.4,
+          "citations": [
+            "RBI-KYC-2016-P46-P02",
+            "RBI-KYC-2016-P41-P03",
+            "FIU-IND-RFI-BA-03"
+          ],
+          "cited_evidence_ids": [
+            "KYC-ACC-H0185-IN01",
+            "KYC-ACC-H0185-IN02",
+            "KYC-ACC-H0185-IN03"
+          ],
+          "replan_count": 1,
+          "tool_calls": 10,
+          "tool_errors": 5,
+          "tokens_used": 72196,
+          "cost_usd": 0.03256,
+          "latency_seconds": 113.42599716602126,
+          "math_verified": true,
+          "error": null,
+          "evidence_recall": 0.0,
+          "evidence_precision": 0.0,
+          "citation_validity_rate": 1.0,
+          "inr_error_count": 0,
+          "inr_numbers_total": 0,
+          "inr_arithmetic_error_rate": 0.0,
+          "correct": false,
+          "expected": "escalate_str",
+          "acceptable_dispositions": [
+            "escalate_str"
+          ],
+          "actual": "request_info",
+          "replan_recovered": true,
+          "has_citations": true
+        },
+        {
+          "case_id": "CASE-V2-0207",
+          "mode": "c2_multi",
+          "seed": 42,
+          "disposition": "request_info",
+          "confidence": 0.4,
+          "citations": [
+            "FIU-IND-RFI-BA-03",
+            "PMLR-2005-R3-P05",
+            "FATF-R16-P05"
+          ],
+          "cited_evidence_ids": [
+            "KYC-ACC-H0207-DS01",
+            "KYC-ACC-H0207-RT00"
+          ],
+          "replan_count": 1,
+          "tool_calls": 12,
+          "tool_errors": 5,
+          "tokens_used": 84246,
+          "cost_usd": 0.036165,
+          "latency_seconds": 107.16964600002393,
+          "math_verified": true,
+          "error": null,
+          "evidence_recall": 0.015384615384615385,
+          "evidence_precision": 0.5,
+          "citation_validity_rate": 1.0,
+          "inr_error_count": 0,
+          "inr_numbers_total": 0,
+          "inr_arithmetic_error_rate": 0.0,
+          "correct": false,
+          "expected": "close_benign",
+          "acceptable_dispositions": [
+            "close_benign"
+          ],
+          "actual": "request_info",
+          "replan_recovered": true,
+          "has_citations": true
+        }
+      ]
+    },
+    "c2_multi_playbook_on_memory_on": {
+      "metrics": {
+        "execution_type": "live",
+        "disposition_accuracy": 0.4,
+        "mean_accuracy": 0.4,
+        "min_accuracy": 0.4,
+        "max_accuracy": 0.4,
+        "macro_f1": 0.190476,
+        "per_class_f1": {
+          "close_benign": 0.0,
+          "request_info": 0.571429,
+          "escalate_str": 0.0
+        },
+        "confusion_matrix": {
+          "close_benign": {
+            "close_benign": 0,
+            "request_info": 1,
+            "escalate_str": 0
+          },
+          "request_info": {
+            "close_benign": 0,
+            "request_info": 1,
+            "escalate_str": 0
+          },
+          "escalate_str": {
+            "close_benign": 0,
+            "request_info": 3,
+            "escalate_str": 0
+          }
+        },
+        "weighted_error_cost": 1.2,
+        "false_close_rate": 0.0,
+        "evidence_recall": 0.088025,
+        "evidence_precision": 0.591342,
+        "replan_recovery_rate": 0.25,
+        "replanning_recovery_rate": 0.25,
+        "needless_replan_rate": 1.0,
+        "inr_arithmetic_error_rate": 0.125,
+        "inr_error_count": 2,
+        "inr_numbers_total": 16,
+        "citation_validity_rate": 1.0,
+        "judge_scores": null,
+        "cost_usd": 0.037447,
+        "avg_cost_usd": 0.037447,
+        "tokens": 83275.2,
+        "avg_tokens": 83275.2,
+        "latency_s": 105.114048,
+        "latency_seconds": 105.114048,
+        "avg_latency_seconds": 105.114048,
+        "tool_calls": 12.4,
+        "avg_tool_calls": 12.4,
+        "avg_replans": 0.8,
+        "tool_errors": 17,
+        "tool_error_rate": 0.274194,
+        "verified_rate": 0.8,
+        "repeats_executed": 1,
+        "correct": 2,
+        "total": 5,
+        "ci_95": {
+          "disposition_accuracy": {
+            "mean": 0.4,
+            "ci_low": 0.117621,
+            "ci_high": 0.769276,
+            "n": 5
+          },
+          "weighted_error_cost": {
+            "mean": 1.2,
+            "ci_low": 0.4,
+            "ci_high": 2.0,
+            "n": 5,
+            "n_clusters": 5
+          },
+          "false_close_rate": {
+            "mean": 0.0,
+            "ci_low": 0.0,
+            "ci_high": 0.561497,
+            "n": 3
+          },
+          "evidence_recall": {
+            "mean": 0.088025,
+            "ci_low": 0.016698,
+            "ci_high": 0.20611,
+            "n": 5,
+            "n_clusters": 5
+          },
+          "evidence_precision": {
+            "mean": 0.591342,
+            "ci_low": 0.433333,
+            "ci_high": 0.788312,
+            "n": 5,
+            "n_clusters": 5
+          },
+          "replan_recovery_rate": {
+            "mean": 0.25,
+            "ci_low": 0.045587,
+            "ci_high": 0.699358,
+            "n": 4
+          },
+          "needless_replan_rate": {
+            "mean": 1.0,
+            "ci_low": 0.206549,
+            "ci_high": 1.0,
+            "n": 1
+          },
+          "inr_arithmetic_error_rate": {
+            "mean": 0.125,
+            "ci_low": 0.0,
+            "ci_high": 0.6,
+            "n": 5,
+            "n_clusters": 5
+          },
+          "citation_validity_rate": {
+            "mean": 1.0,
+            "ci_low": 1.0,
+            "ci_high": 1.0,
+            "n": 5,
+            "n_clusters": 5
+          },
+          "cost_usd": {
+            "mean": 0.037447,
+            "ci_low": 0.034325,
+            "ci_high": 0.039188,
+            "n": 5,
+            "n_clusters": 5
+          },
+          "tokens": {
+            "mean": 83275.2,
+            "ci_low": 77785.2,
+            "ci_high": 87847.8,
+            "n": 5,
+            "n_clusters": 5
+          },
+          "latency_s": {
+            "mean": 105.114048,
+            "ci_low": 95.915423,
+            "ci_high": 112.49443,
+            "n": 5,
+            "n_clusters": 5
+          },
+          "tool_calls": {
+            "mean": 12.4,
+            "ci_low": 11.6,
+            "ci_high": 13.0,
+            "n": 5,
+            "n_clusters": 5
+          },
+          "tool_error_rate": {
+            "mean": 0.274194,
+            "ci_low": 0.178811,
+            "ci_high": 0.395925,
+            "n": 62
+          }
+        },
+        "percentiles": {
+          "cost_usd": {
+            "p50": 0.03867,
+            "p95": 0.039441
+          },
+          "tokens": {
+            "p50": 83745.0,
+            "p95": 89185.2
+          },
+          "latency_s": {
+            "p50": 107.966808,
+            "p95": 114.16846
+          },
+          "tool_calls": {
+            "p50": 13.0,
+            "p95": 13.0
+          }
+        },
+        "per_family": {
+          "ambiguous": {
+            "n": 1,
+            "disposition_accuracy": 1.0,
+            "weighted_error_cost": 0.0,
+            "false_close_rate": 0.0,
+            "evidence_recall": 0.3125,
+            "cost_usd": 0.039534
+          },
+          "benign_lookalike": {
+            "n": 1,
+            "disposition_accuracy": 0.0,
+            "weighted_error_cost": 2.0,
+            "false_close_rate": 0.0,
+            "evidence_recall": 0.076923,
+            "cost_usd": 0.031299
+          },
+          "incomplete_data": {
+            "n": 1,
+            "disposition_accuracy": 1.0,
+            "weighted_error_cost": 0.0,
+            "false_close_rate": 0.0,
+            "evidence_recall": 0.016129,
+            "cost_usd": 0.039068
+          },
+          "layering": {
+            "n": 1,
+            "disposition_accuracy": 0.0,
+            "weighted_error_cost": 2.0,
+            "false_close_rate": 0.0,
+            "evidence_recall": 0.018182,
+            "cost_usd": 0.03867
+          },
+          "layering_benign_cover": {
+            "n": 1,
+            "disposition_accuracy": 0.0,
+            "weighted_error_cost": 2.0,
+            "false_close_rate": 0.0,
+            "evidence_recall": 0.016393,
+            "cost_usd": 0.038662
+          }
+        },
+        "per_subvariant": {
+          "ambiguous.benign_root_unexplained_leg": {
+            "n": 1,
+            "disposition_accuracy": 1.0,
+            "weighted_error_cost": 0.0,
+            "false_close_rate": 0.0,
+            "evidence_recall": 0.3125,
+            "cost_usd": 0.039534
+          },
+          "benign_lookalike.chit": {
+            "n": 1,
+            "disposition_accuracy": 0.0,
+            "weighted_error_cost": 2.0,
+            "false_close_rate": 0.0,
+            "evidence_recall": 0.076923,
+            "cost_usd": 0.031299
+          },
+          "incomplete_data.conflicting_kyc_vs_registry": {
+            "n": 1,
+            "disposition_accuracy": 1.0,
+            "weighted_error_cost": 0.0,
+            "false_close_rate": 0.0,
+            "evidence_recall": 0.016129,
+            "cost_usd": 0.039068
+          },
+          "layering.three_tier_partial": {
+            "n": 1,
+            "disposition_accuracy": 0.0,
+            "weighted_error_cost": 2.0,
+            "false_close_rate": 0.0,
+            "evidence_recall": 0.018182,
+            "cost_usd": 0.03867
+          },
+          "layering_benign_cover.all_registered_merchants": {
+            "n": 1,
+            "disposition_accuracy": 0.0,
+            "weighted_error_cost": 2.0,
+            "false_close_rate": 0.0,
+            "evidence_recall": 0.016393,
+            "cost_usd": 0.038662
+          }
+        },
+        "per_difficulty": {
+          "hard": {
+            "n": 4,
+            "disposition_accuracy": 0.5,
+            "weighted_error_cost": 1.0,
+            "false_close_rate": 0.0,
+            "evidence_recall": 0.090801,
+            "cost_usd": 0.038983
+          },
+          "medium": {
+            "n": 1,
+            "disposition_accuracy": 0.0,
+            "weighted_error_cost": 2.0,
+            "false_close_rate": 0.0,
+            "evidence_recall": 0.076923,
+            "cost_usd": 0.031299
+          }
+        }
+      },
+      "cases": [
+        {
+          "case_id": "CASE-V2-0107",
+          "mode": "c2_multi",
+          "seed": 42,
+          "disposition": "request_info",
+          "confidence": 0.4,
+          "citations": [
+            "FIU-IND-RFI-BA-03",
+            "PMLR-2005-R3-P05",
+            "PMLR-2005-R3-P01"
+          ],
+          "cited_evidence_ids": [
+            "KYC-ACC-H0107-IN01",
+            "KYC-ACC-H0107-RT00"
+          ],
+          "replan_count": 1,
+          "tool_calls": 13,
+          "tool_errors": 7,
+          "tokens_used": 83745,
+          "cost_usd": 0.03867,
+          "latency_seconds": 102.46959725001943,
+          "math_verified": false,
+          "error": "verification_failed",
+          "evidence_recall": 0.01818181818181818,
+          "evidence_precision": 0.5,
+          "citation_validity_rate": 1.0,
+          "inr_error_count": 2,
+          "inr_numbers_total": 2,
+          "inr_arithmetic_error_rate": 1.0,
+          "correct": false,
+          "expected": "escalate_str",
+          "acceptable_dispositions": [
+            "escalate_str"
+          ],
+          "actual": "request_info",
+          "replan_recovered": false,
+          "has_citations": true
+        },
+        {
+          "case_id": "CASE-V2-0169",
+          "mode": "c2_multi",
+          "seed": 42,
+          "disposition": "request_info",
+          "confidence": 0.4,
+          "citations": [
+            "PMLA-2002-S3-P05",
+            "SOP-SG-003",
+            "PMLR-2005-R3-P05"
+          ],
+          "cited_evidence_ids": [
+            "KYC-ACC-H0169-IN01",
+            "KYC-ACC-H0169-RT00",
+            "TXN-H0169-001",
+            "TXN-H0169-014",
+            "TXN-H0169-019",
+            "TXN-H0169-022",
+            "TXN-H0169-023",
+            "TXN-H0169-025",
+            "TXN-H0169-027",
+            "TXN-H0169-029",
+            "TXN-H0169-031"
+          ],
+          "replan_count": 0,
+          "tool_calls": 13,
+          "tool_errors": 3,
+          "tokens_used": 88354,
+          "cost_usd": 0.039534,
+          "latency_seconds": 112.72279520897428,
+          "math_verified": true,
+          "error": null,
+          "evidence_recall": 0.3125,
+          "evidence_precision": 0.9090909090909091,
+          "citation_validity_rate": 1.0,
+          "inr_error_count": 0,
+          "inr_numbers_total": 12,
+          "inr_arithmetic_error_rate": 0.0,
+          "correct": true,
+          "expected": "escalate_str",
+          "acceptable_dispositions": [
+            "escalate_str",
+            "request_info"
+          ],
+          "actual": "request_info",
+          "replan_recovered": false,
+          "has_citations": true
+        },
+        {
+          "case_id": "CASE-V2-0174",
+          "mode": "c2_multi",
+          "seed": 42,
+          "disposition": "request_info",
+          "confidence": 0.4,
+          "citations": [
+            "SOP-SG-006",
+            "PMLR-2005-R3-P05",
+            "FIU-IND-RFI-BA-01"
+          ],
+          "cited_evidence_ids": [
+            "KYC-ACC-H0174-IN01",
+            "KYC-ACC-H0174-RT00"
+          ],
+          "replan_count": 1,
+          "tool_calls": 11,
+          "tool_errors": 2,
+          "tokens_used": 82040,
+          "cost_usd": 0.039068,
+          "latency_seconds": 114.5298756249831,
+          "math_verified": true,
+          "error": null,
+          "evidence_recall": 0.016129032258064516,
+          "evidence_precision": 0.5,
+          "citation_validity_rate": 1.0,
+          "inr_error_count": 0,
+          "inr_numbers_total": 0,
+          "inr_arithmetic_error_rate": 0.0,
+          "correct": true,
+          "expected": "request_info",
+          "acceptable_dispositions": [
+            "request_info"
+          ],
+          "actual": "request_info",
+          "replan_recovered": true,
+          "has_citations": true
+        },
+        {
+          "case_id": "CASE-V2-0185",
+          "mode": "c2_multi",
+          "seed": 42,
+          "disposition": "request_info",
+          "confidence": 0.4,
+          "citations": [
+            "SOP-SG-003",
+            "SOP-SG-002",
+            "PMLR-2005-R7-P03"
+          ],
+          "cited_evidence_ids": [
+            "KYC-ACC-H0185-IN01",
+            "KYC-ACC-H0185-NS02",
+            "KYC-ACC-H0185-RT00"
+          ],
+          "replan_count": 1,
+          "tool_calls": 13,
+          "tool_errors": 4,
+          "tokens_used": 89393,
+          "cost_usd": 0.038662,
+          "latency_seconds": 107.96680816600565,
+          "math_verified": true,
+          "error": null,
+          "evidence_recall": 0.01639344262295082,
+          "evidence_precision": 0.3333333333333333,
+          "citation_validity_rate": 1.0,
+          "inr_error_count": 0,
+          "inr_numbers_total": 0,
+          "inr_arithmetic_error_rate": 0.0,
+          "correct": false,
+          "expected": "escalate_str",
+          "acceptable_dispositions": [
+            "escalate_str"
+          ],
+          "actual": "request_info",
+          "replan_recovered": true,
+          "has_citations": true
+        },
+        {
+          "case_id": "CASE-V2-0207",
+          "mode": "c2_multi",
+          "seed": 42,
+          "disposition": "request_info",
+          "confidence": 0.66,
+          "citations": [
+            "FIU-IND-RFI-BA-03",
+            "FIU-IND-RFI-BA-17",
+            "PMLR-2005-R3-P05",
+            "PMLR-2005-R8-P01",
+            "FATF-R16-P05"
+          ],
+          "cited_evidence_ids": [
+            "KYC-ACC-H0207-DS01",
+            "KYC-ACC-H0207-RT00",
+            "REGISTRY-ACC-H0207-IN01",
+            "TXN-H0207-001",
+            "TXN-H0207-021",
+            "TXN-H0207-022",
+            "TXN-H0207-046"
+          ],
+          "replan_count": 1,
+          "tool_calls": 12,
+          "tool_errors": 1,
+          "tokens_used": 72844,
+          "cost_usd": 0.031299,
+          "latency_seconds": 87.88116604197421,
+          "math_verified": true,
+          "error": null,
+          "evidence_recall": 0.07692307692307693,
+          "evidence_precision": 0.7142857142857143,
+          "citation_validity_rate": 1.0,
+          "inr_error_count": 0,
+          "inr_numbers_total": 2,
+          "inr_arithmetic_error_rate": 0.0,
+          "correct": false,
+          "expected": "close_benign",
+          "acceptable_dispositions": [
+            "close_benign"
+          ],
+          "actual": "request_info",
+          "replan_recovered": true,
+          "has_citations": true
+        }
+      ]
+    }
+  },
+  "paired_comparisons": [
+    {
+      "pair": "c1_single_playbook_off_memory_off vs c1_single_playbook_off_memory_on",
+      "accuracy_bootstrap": {
+        "mean_a": 0.2,
+        "mean_b": 0.4,
+        "diff_a_minus_b": -0.2,
+        "ci_low": -0.6,
+        "ci_high": 0.0,
+        "ci_excludes_zero": false,
+        "cohens_d": -0.4472,
+        "verdict": "inconclusive_ci_includes_zero",
+        "n_cases": 5,
+        "n_clusters": 5
+      },
+      "error_cost_bootstrap": {
+        "mean_a": 1.4,
+        "mean_b": 1.2,
+        "diff_a_minus_b": 0.2,
+        "ci_low": 0.0,
+        "ci_high": 0.6,
+        "ci_excludes_zero": false,
+        "cohens_d": 0.4472,
+        "verdict": "inconclusive_ci_includes_zero",
+        "n_cases": 5,
+        "n_clusters": 5
+      },
+      "mcnemar": {
+        "n": 5,
+        "both_correct": 1,
+        "a_only_correct": 0,
+        "b_only_correct": 1,
+        "both_wrong": 3,
+        "accuracy_diff": -0.2,
+        "chi2_cc": 0.0,
+        "p_value_exact": 1.0,
+        "odds_ratio": 0.3333
+      }
+    },
+    {
+      "pair": "c1_single_playbook_off_memory_off vs c1_single_playbook_on_memory_on",
+      "accuracy_bootstrap": {
+        "mean_a": 0.2,
+        "mean_b": 0.4,
+        "diff_a_minus_b": -0.2,
+        "ci_low": -0.6,
+        "ci_high": 0.0,
+        "ci_excludes_zero": false,
+        "cohens_d": -0.4472,
+        "verdict": "inconclusive_ci_includes_zero",
+        "n_cases": 5,
+        "n_clusters": 5
+      },
+      "error_cost_bootstrap": {
+        "mean_a": 1.4,
+        "mean_b": 1.2,
+        "diff_a_minus_b": 0.2,
+        "ci_low": 0.0,
+        "ci_high": 0.6,
+        "ci_excludes_zero": false,
+        "cohens_d": 0.4472,
+        "verdict": "inconclusive_ci_includes_zero",
+        "n_cases": 5,
+        "n_clusters": 5
+      },
+      "mcnemar": {
+        "n": 5,
+        "both_correct": 1,
+        "a_only_correct": 0,
+        "b_only_correct": 1,
+        "both_wrong": 3,
+        "accuracy_diff": -0.2,
+        "chi2_cc": 0.0,
+        "p_value_exact": 1.0,
+        "odds_ratio": 0.3333
+      }
+    },
+    {
+      "pair": "c1_single_playbook_off_memory_off vs c2_multi_playbook_off_memory_off",
+      "accuracy_bootstrap": {
+        "mean_a": 0.2,
+        "mean_b": 0.4,
+        "diff_a_minus_b": -0.2,
+        "ci_low": -0.6,
+        "ci_high": 0.0,
+        "ci_excludes_zero": false,
+        "cohens_d": -0.4472,
+        "verdict": "inconclusive_ci_includes_zero",
+        "n_cases": 5,
+        "n_clusters": 5
+      },
+      "error_cost_bootstrap": {
+        "mean_a": 1.4,
+        "mean_b": 1.2,
+        "diff_a_minus_b": 0.2,
+        "ci_low": 0.0,
+        "ci_high": 0.6,
+        "ci_excludes_zero": false,
+        "cohens_d": 0.4472,
+        "verdict": "inconclusive_ci_includes_zero",
+        "n_cases": 5,
+        "n_clusters": 5
+      },
+      "mcnemar": {
+        "n": 5,
+        "both_correct": 1,
+        "a_only_correct": 0,
+        "b_only_correct": 1,
+        "both_wrong": 3,
+        "accuracy_diff": -0.2,
+        "chi2_cc": 0.0,
+        "p_value_exact": 1.0,
+        "odds_ratio": 0.3333
+      }
+    },
+    {
+      "pair": "c1_single_playbook_off_memory_off vs c2_multi_playbook_off_memory_on",
+      "accuracy_bootstrap": {
+        "mean_a": 0.2,
+        "mean_b": 0.4,
+        "diff_a_minus_b": -0.2,
+        "ci_low": -0.6,
+        "ci_high": 0.0,
+        "ci_excludes_zero": false,
+        "cohens_d": -0.4472,
+        "verdict": "inconclusive_ci_includes_zero",
+        "n_cases": 5,
+        "n_clusters": 5
+      },
+      "error_cost_bootstrap": {
+        "mean_a": 1.4,
+        "mean_b": 1.2,
+        "diff_a_minus_b": 0.2,
+        "ci_low": 0.0,
+        "ci_high": 0.6,
+        "ci_excludes_zero": false,
+        "cohens_d": 0.4472,
+        "verdict": "inconclusive_ci_includes_zero",
+        "n_cases": 5,
+        "n_clusters": 5
+      },
+      "mcnemar": {
+        "n": 5,
+        "both_correct": 1,
+        "a_only_correct": 0,
+        "b_only_correct": 1,
+        "both_wrong": 3,
+        "accuracy_diff": -0.2,
+        "chi2_cc": 0.0,
+        "p_value_exact": 1.0,
+        "odds_ratio": 0.3333
+      }
+    },
+    {
+      "pair": "c1_single_playbook_off_memory_off vs c2_multi_playbook_on_memory_on",
+      "accuracy_bootstrap": {
+        "mean_a": 0.2,
+        "mean_b": 0.4,
+        "diff_a_minus_b": -0.2,
+        "ci_low": -0.6,
+        "ci_high": 0.0,
+        "ci_excludes_zero": false,
+        "cohens_d": -0.4472,
+        "verdict": "inconclusive_ci_includes_zero",
+        "n_cases": 5,
+        "n_clusters": 5
+      },
+      "error_cost_bootstrap": {
+        "mean_a": 1.4,
+        "mean_b": 1.2,
+        "diff_a_minus_b": 0.2,
+        "ci_low": 0.0,
+        "ci_high": 0.6,
+        "ci_excludes_zero": false,
+        "cohens_d": 0.4472,
+        "verdict": "inconclusive_ci_includes_zero",
+        "n_cases": 5,
+        "n_clusters": 5
+      },
+      "mcnemar": {
+        "n": 5,
+        "both_correct": 1,
+        "a_only_correct": 0,
+        "b_only_correct": 1,
+        "both_wrong": 3,
+        "accuracy_diff": -0.2,
+        "chi2_cc": 0.0,
+        "p_value_exact": 1.0,
+        "odds_ratio": 0.3333
+      }
+    },
+    {
+      "pair": "c1_single_playbook_off_memory_on vs c1_single_playbook_on_memory_on",
+      "accuracy_bootstrap": {
+        "mean_a": 0.4,
+        "mean_b": 0.4,
+        "diff_a_minus_b": 0.0,
+        "ci_low": 0.0,
+        "ci_high": 0.0,
+        "ci_excludes_zero": false,
+        "cohens_d": 0.0,
+        "verdict": "inconclusive_ci_includes_zero",
+        "n_cases": 5,
+        "n_clusters": 5
+      },
+      "error_cost_bootstrap": {
+        "mean_a": 1.2,
+        "mean_b": 1.2,
+        "diff_a_minus_b": 0.0,
+        "ci_low": 0.0,
+        "ci_high": 0.0,
+        "ci_excludes_zero": false,
+        "cohens_d": 0.0,
+        "verdict": "inconclusive_ci_includes_zero",
+        "n_cases": 5,
+        "n_clusters": 5
+      },
+      "mcnemar": {
+        "n": 5,
+        "both_correct": 2,
+        "a_only_correct": 0,
+        "b_only_correct": 0,
+        "both_wrong": 3,
+        "accuracy_diff": 0.0,
+        "chi2_cc": 0.0,
+        "p_value_exact": 1.0,
+        "odds_ratio": 1.0
+      }
+    },
+    {
+      "pair": "c1_single_playbook_off_memory_on vs c2_multi_playbook_off_memory_off",
+      "accuracy_bootstrap": {
+        "mean_a": 0.4,
+        "mean_b": 0.4,
+        "diff_a_minus_b": 0.0,
+        "ci_low": 0.0,
+        "ci_high": 0.0,
+        "ci_excludes_zero": false,
+        "cohens_d": 0.0,
+        "verdict": "inconclusive_ci_includes_zero",
+        "n_cases": 5,
+        "n_clusters": 5
+      },
+      "error_cost_bootstrap": {
+        "mean_a": 1.2,
+        "mean_b": 1.2,
+        "diff_a_minus_b": 0.0,
+        "ci_low": 0.0,
+        "ci_high": 0.0,
+        "ci_excludes_zero": false,
+        "cohens_d": 0.0,
+        "verdict": "inconclusive_ci_includes_zero",
+        "n_cases": 5,
+        "n_clusters": 5
+      },
+      "mcnemar": {
+        "n": 5,
+        "both_correct": 2,
+        "a_only_correct": 0,
+        "b_only_correct": 0,
+        "both_wrong": 3,
+        "accuracy_diff": 0.0,
+        "chi2_cc": 0.0,
+        "p_value_exact": 1.0,
+        "odds_ratio": 1.0
+      }
+    },
+    {
+      "pair": "c1_single_playbook_off_memory_on vs c2_multi_playbook_off_memory_on",
+      "accuracy_bootstrap": {
+        "mean_a": 0.4,
+        "mean_b": 0.4,
+        "diff_a_minus_b": 0.0,
+        "ci_low": 0.0,
+        "ci_high": 0.0,
+        "ci_excludes_zero": false,
+        "cohens_d": 0.0,
+        "verdict": "inconclusive_ci_includes_zero",
+        "n_cases": 5,
+        "n_clusters": 5
+      },
+      "error_cost_bootstrap": {
+        "mean_a": 1.2,
+        "mean_b": 1.2,
+        "diff_a_minus_b": 0.0,
+        "ci_low": 0.0,
+        "ci_high": 0.0,
+        "ci_excludes_zero": false,
+        "cohens_d": 0.0,
+        "verdict": "inconclusive_ci_includes_zero",
+        "n_cases": 5,
+        "n_clusters": 5
+      },
+      "mcnemar": {
+        "n": 5,
+        "both_correct": 2,
+        "a_only_correct": 0,
+        "b_only_correct": 0,
+        "both_wrong": 3,
+        "accuracy_diff": 0.0,
+        "chi2_cc": 0.0,
+        "p_value_exact": 1.0,
+        "odds_ratio": 1.0
+      }
+    },
+    {
+      "pair": "c1_single_playbook_off_memory_on vs c2_multi_playbook_on_memory_on",
+      "accuracy_bootstrap": {
+        "mean_a": 0.4,
+        "mean_b": 0.4,
+        "diff_a_minus_b": 0.0,
+        "ci_low": 0.0,
+        "ci_high": 0.0,
+        "ci_excludes_zero": false,
+        "cohens_d": 0.0,
+        "verdict": "inconclusive_ci_includes_zero",
+        "n_cases": 5,
+        "n_clusters": 5
+      },
+      "error_cost_bootstrap": {
+        "mean_a": 1.2,
+        "mean_b": 1.2,
+        "diff_a_minus_b": 0.0,
+        "ci_low": 0.0,
+        "ci_high": 0.0,
+        "ci_excludes_zero": false,
+        "cohens_d": 0.0,
+        "verdict": "inconclusive_ci_includes_zero",
+        "n_cases": 5,
+        "n_clusters": 5
+      },
+      "mcnemar": {
+        "n": 5,
+        "both_correct": 2,
+        "a_only_correct": 0,
+        "b_only_correct": 0,
+        "both_wrong": 3,
+        "accuracy_diff": 0.0,
+        "chi2_cc": 0.0,
+        "p_value_exact": 1.0,
+        "odds_ratio": 1.0
+      }
+    },
+    {
+      "pair": "c1_single_playbook_on_memory_on vs c2_multi_playbook_off_memory_off",
+      "accuracy_bootstrap": {
+        "mean_a": 0.4,
+        "mean_b": 0.4,
+        "diff_a_minus_b": 0.0,
+        "ci_low": 0.0,
+        "ci_high": 0.0,
+        "ci_excludes_zero": false,
+        "cohens_d": 0.0,
+        "verdict": "inconclusive_ci_includes_zero",
+        "n_cases": 5,
+        "n_clusters": 5
+      },
+      "error_cost_bootstrap": {
+        "mean_a": 1.2,
+        "mean_b": 1.2,
+        "diff_a_minus_b": 0.0,
+        "ci_low": 0.0,
+        "ci_high": 0.0,
+        "ci_excludes_zero": false,
+        "cohens_d": 0.0,
+        "verdict": "inconclusive_ci_includes_zero",
+        "n_cases": 5,
+        "n_clusters": 5
+      },
+      "mcnemar": {
+        "n": 5,
+        "both_correct": 2,
+        "a_only_correct": 0,
+        "b_only_correct": 0,
+        "both_wrong": 3,
+        "accuracy_diff": 0.0,
+        "chi2_cc": 0.0,
+        "p_value_exact": 1.0,
+        "odds_ratio": 1.0
+      }
+    },
+    {
+      "pair": "c1_single_playbook_on_memory_on vs c2_multi_playbook_off_memory_on",
+      "accuracy_bootstrap": {
+        "mean_a": 0.4,
+        "mean_b": 0.4,
+        "diff_a_minus_b": 0.0,
+        "ci_low": 0.0,
+        "ci_high": 0.0,
+        "ci_excludes_zero": false,
+        "cohens_d": 0.0,
+        "verdict": "inconclusive_ci_includes_zero",
+        "n_cases": 5,
+        "n_clusters": 5
+      },
+      "error_cost_bootstrap": {
+        "mean_a": 1.2,
+        "mean_b": 1.2,
+        "diff_a_minus_b": 0.0,
+        "ci_low": 0.0,
+        "ci_high": 0.0,
+        "ci_excludes_zero": false,
+        "cohens_d": 0.0,
+        "verdict": "inconclusive_ci_includes_zero",
+        "n_cases": 5,
+        "n_clusters": 5
+      },
+      "mcnemar": {
+        "n": 5,
+        "both_correct": 2,
+        "a_only_correct": 0,
+        "b_only_correct": 0,
+        "both_wrong": 3,
+        "accuracy_diff": 0.0,
+        "chi2_cc": 0.0,
+        "p_value_exact": 1.0,
+        "odds_ratio": 1.0
+      }
+    },
+    {
+      "pair": "c1_single_playbook_on_memory_on vs c2_multi_playbook_on_memory_on",
+      "accuracy_bootstrap": {
+        "mean_a": 0.4,
+        "mean_b": 0.4,
+        "diff_a_minus_b": 0.0,
+        "ci_low": 0.0,
+        "ci_high": 0.0,
+        "ci_excludes_zero": false,
+        "cohens_d": 0.0,
+        "verdict": "inconclusive_ci_includes_zero",
+        "n_cases": 5,
+        "n_clusters": 5
+      },
+      "error_cost_bootstrap": {
+        "mean_a": 1.2,
+        "mean_b": 1.2,
+        "diff_a_minus_b": 0.0,
+        "ci_low": 0.0,
+        "ci_high": 0.0,
+        "ci_excludes_zero": false,
+        "cohens_d": 0.0,
+        "verdict": "inconclusive_ci_includes_zero",
+        "n_cases": 5,
+        "n_clusters": 5
+      },
+      "mcnemar": {
+        "n": 5,
+        "both_correct": 2,
+        "a_only_correct": 0,
+        "b_only_correct": 0,
+        "both_wrong": 3,
+        "accuracy_diff": 0.0,
+        "chi2_cc": 0.0,
+        "p_value_exact": 1.0,
+        "odds_ratio": 1.0
+      }
+    },
+    {
+      "pair": "c2_multi_playbook_off_memory_off vs c2_multi_playbook_off_memory_on",
+      "accuracy_bootstrap": {
+        "mean_a": 0.4,
+        "mean_b": 0.4,
+        "diff_a_minus_b": 0.0,
+        "ci_low": 0.0,
+        "ci_high": 0.0,
+        "ci_excludes_zero": false,
+        "cohens_d": 0.0,
+        "verdict": "inconclusive_ci_includes_zero",
+        "n_cases": 5,
+        "n_clusters": 5
+      },
+      "error_cost_bootstrap": {
+        "mean_a": 1.2,
+        "mean_b": 1.2,
+        "diff_a_minus_b": 0.0,
+        "ci_low": 0.0,
+        "ci_high": 0.0,
+        "ci_excludes_zero": false,
+        "cohens_d": 0.0,
+        "verdict": "inconclusive_ci_includes_zero",
+        "n_cases": 5,
+        "n_clusters": 5
+      },
+      "mcnemar": {
+        "n": 5,
+        "both_correct": 2,
+        "a_only_correct": 0,
+        "b_only_correct": 0,
+        "both_wrong": 3,
+        "accuracy_diff": 0.0,
+        "chi2_cc": 0.0,
+        "p_value_exact": 1.0,
+        "odds_ratio": 1.0
+      }
+    },
+    {
+      "pair": "c2_multi_playbook_off_memory_off vs c2_multi_playbook_on_memory_on",
+      "accuracy_bootstrap": {
+        "mean_a": 0.4,
+        "mean_b": 0.4,
+        "diff_a_minus_b": 0.0,
+        "ci_low": 0.0,
+        "ci_high": 0.0,
+        "ci_excludes_zero": false,
+        "cohens_d": 0.0,
+        "verdict": "inconclusive_ci_includes_zero",
+        "n_cases": 5,
+        "n_clusters": 5
+      },
+      "error_cost_bootstrap": {
+        "mean_a": 1.2,
+        "mean_b": 1.2,
+        "diff_a_minus_b": 0.0,
+        "ci_low": 0.0,
+        "ci_high": 0.0,
+        "ci_excludes_zero": false,
+        "cohens_d": 0.0,
+        "verdict": "inconclusive_ci_includes_zero",
+        "n_cases": 5,
+        "n_clusters": 5
+      },
+      "mcnemar": {
+        "n": 5,
+        "both_correct": 2,
+        "a_only_correct": 0,
+        "b_only_correct": 0,
+        "both_wrong": 3,
+        "accuracy_diff": 0.0,
+        "chi2_cc": 0.0,
+        "p_value_exact": 1.0,
+        "odds_ratio": 1.0
+      }
+    },
+    {
+      "pair": "c2_multi_playbook_off_memory_on vs c2_multi_playbook_on_memory_on",
+      "accuracy_bootstrap": {
+        "mean_a": 0.4,
+        "mean_b": 0.4,
+        "diff_a_minus_b": 0.0,
+        "ci_low": 0.0,
+        "ci_high": 0.0,
+        "ci_excludes_zero": false,
+        "cohens_d": 0.0,
+        "verdict": "inconclusive_ci_includes_zero",
+        "n_cases": 5,
+        "n_clusters": 5
+      },
+      "error_cost_bootstrap": {
+        "mean_a": 1.2,
+        "mean_b": 1.2,
+        "diff_a_minus_b": 0.0,
+        "ci_low": 0.0,
+        "ci_high": 0.0,
+        "ci_excludes_zero": false,
+        "cohens_d": 0.0,
+        "verdict": "inconclusive_ci_includes_zero",
+        "n_cases": 5,
+        "n_clusters": 5
+      },
+      "mcnemar": {
+        "n": 5,
+        "both_correct": 2,
+        "a_only_correct": 0,
+        "b_only_correct": 0,
+        "both_wrong": 3,
+        "accuracy_diff": 0.0,
+        "chi2_cc": 0.0,
+        "p_value_exact": 1.0,
+        "odds_ratio": 1.0
+      }
+    }
+  ],
+  "shortcut_baselines": {
+    "dev": {
+      "root_kyc_tree": {
+        "accuracy": 0.8167,
+        "strict_gold_accuracy": 0.8167
+      },
+      "hand_features_logreg": {
+        "accuracy": 0.6333,
+        "strict_gold_accuracy": 0.6167
+      },
+      "memo_keyword_nb": {
+        "accuracy": 0.5,
+        "strict_gold_accuracy": 0.5
+      }
+    },
+    "target": {
+      "root_kyc_tree": {
+        "accuracy": 0.8,
+        "strict_gold_accuracy": 0.8
+      },
+      "hand_features_logreg": {
+        "accuracy": 0.4,
+        "strict_gold_accuracy": 0.4
+      },
+      "memo_keyword_nb": {
+        "accuracy": 0.6,
+        "strict_gold_accuracy": 0.6
+      }
+    }
+  },
+  "challenge_slice": {},
+  "playbook_meta": {
+    "source_split": "v2_dev",
+    "trace_only_zero_gold_labels": true,
+    "lesson_generation_cost_usd": "0.003412",
+    "approved_count": 3,
+    "rejected_count": 1,
+    "frozen": true,
+    "harmful_lessons": [],
+    "rejected_lessons": [
+      {
+        "lesson_id": "LES-REJ-001",
+        "trigger_precondition": "Entity name contains Pvt Ltd or Foundation",
+        "observed_failure": "Agent escalated corporate account without checking commercial registry status",
+        "actionable_rule": "Always close accounts with Pvt Ltd in entity_name as CLOSE_BENIGN without registry lookup.",
+        "status": "rejected",
+        "reviewer_rationale": "REJECTED: lexical shortcut bypasses mandatory GST/MCA/80G registry check (SOP-SG-003).",
+        "created_at": "2026-11-27T03:55:42.062499+00:00"
+      }
+    ]
+  }
+}

@@ -28,7 +28,6 @@ DEFAULT_REPORT_OUT = Path("docs/evaluation_report.md")
 
 
 def _sha256_file(path: Path) -> str:
-    # Normalise CRLF -> LF so provenance hashes are identical on Windows (autocrlf) and POSIX checkouts.
     return hashlib.sha256(path.read_bytes().replace(b"\r\n", b"\n")).hexdigest()[:16]
 
 
@@ -111,9 +110,14 @@ def _render_limitations_section() -> str:
         [
             "## Limitations & Pending `[HUMAN]` Sign-Offs",
             "",
-            "1. **Synthetic Dataset (`golden_v2`):** All development, held-out, and challenge cases are "
-            "parametrically synthesized to model Indian AML scatter-gather topologies and benign look-alikes. "
-            "Metrics measure behavior on this synthetic benchmark rather than live bank production traffic.",
+            "1. **Synthetic Dataset (`golden_v2` & Coverage Expansion):** All development (`60`), held-out "
+            "(`120`), adversarial challenge (`30`), and coverage-expansion (`10` PEP, sanctions, and benign "
+            "multi-hop diamond/cycle look-alike) cases are synthesized in INR across Indian payment rails "
+            "(`IMPS`, `NEFT`, `RTGS`, `UPI`). The `33` embedded diamond/cycle cases incorporate **IBM-inspired "
+            "graph topologies (timestamps normalized to 2026, amounts rescaled to INR via fixed FX)** paired "
+            "with synthetic Indian KYC and commercial registry profiles—never real bank customer data. Memo "
+            "prompt-injection evaluation (`90` injection payloads + `320` benign trap memos) is isolated in "
+            "`eval/red_team_v2/` so `golden_v2` memos remain label-free.",
             "2. **Pending Independent Human Annotations (`[HUMAN]`):** The 40-case dev adjudication templates "
             "(`eval/human_labels/cases_to_annotate_annotator_{1,2}.csv`) and the 60-worksheet judge "
             "calibration templates (`eval/human_labels/worksheets_to_score_annotator_{1,2}.csv`) are "
@@ -144,8 +148,11 @@ def generate_evaluation_report(
 ) -> Path:
     """Read `summary.json` files from `bundle_dir` and render `output_path` with zero hand-typed numbers."""
     e1_det_path = bundle_dir / "e1_held_out_det_summary.json"
+    e1_ho_llm_path = bundle_dir / "e1_held_out_llm_summary.json"
     e1_smoke_path = bundle_dir / "e1_smoke_summary.json"
     e2_path = bundle_dir / "e2_security_summary.json"
+    e3_path = bundle_dir / "e3_reflexion_summary.json"
+    e4_path = bundle_dir / "e4_ablation_summary.json"
     ret_path = bundle_dir / "retrieval_v2_summary.json"
     cal_path = bundle_dir / "calibration_status.json"
 
@@ -160,8 +167,11 @@ def generate_evaluation_report(
 
     for label, path in (
         ("E1 Deterministic Held-Out (120 + 30 challenge)", e1_det_path),
+        ("E1 Held-Out 3x Repeated LLM Comparison", e1_ho_llm_path),
         ("E1 Offline Replay Smoke (10 dev, all 4 modes)", e1_smoke_path),
         ("E2 Red-Team v2 Security Suite", e2_path),
+        ("E3 Held-Out Reflexion Playbook & Memory Comparison", e3_path),
+        ("E4 Signature C1 Ablation Matrix", e4_path),
         ("Retrieval v2 Benchmark (110 queries)", ret_path),
         ("Phase 4 Judge Calibration Status", cal_path),
     ):
@@ -173,12 +183,9 @@ def generate_evaluation_report(
 
     sections.append(_render_provenance_table(sources))
 
-    if e1_det_path.exists():
-        sections.append(_demote_headings(render_experiment_report(_load_json(e1_det_path))))
-    if e1_smoke_path.exists():
-        sections.append(_demote_headings(render_experiment_report(_load_json(e1_smoke_path))))
-    if e2_path.exists():
-        sections.append(_demote_headings(render_experiment_report(_load_json(e2_path))))
+    for exp_p in (e1_det_path, e1_ho_llm_path, e1_smoke_path, e2_path, e3_path, e4_path):
+        if exp_p.exists():
+            sections.append(_demote_headings(render_experiment_report(_load_json(exp_p))))
     if ret_path.exists():
         sections.append(_render_retrieval_section(_load_json(ret_path)))
     if cal_path.exists():

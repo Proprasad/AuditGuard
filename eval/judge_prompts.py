@@ -125,9 +125,9 @@ def _few_shot_block() -> str:
             "recommended_disposition": "close_benign",
             "confidence_score": "0.7800",
             "recommendation_rationale": (
-                "Outbound transfers TXN-D0001-001..009 total INR 12513926.48 with 0 multi-hop consolidation "
+                "Outbound transfers TXN-D0001-001..008 total INR 3734362.22 with 0 multi-hop consolidation "
                 "paths; KYC-ACC-D0001-RT00 and REGISTRY-ACC-D0001-RT00 confirm active chit registration under "
-                "REG-CHIT-1982-S4 and SOP-SG-003. Missing evidence: Enrolled subscriber auction ledger."
+                "CHIT-1982-S4-P01 and SOP-SG-003. Missing evidence: Enrolled subscriber auction ledger."
             ),
             "hypotheses": [
                 {
@@ -151,8 +151,8 @@ def _few_shot_block() -> str:
             "G6": "pass",
             "G7": 4,
             "rationale": (
-                "Every claim cites verified dev IDs, exact INR 12513926.48 matches tool output, both hypotheses "
-                "are weighed, subscriber ledger gap is noted, and REG-CHIT-1982-S4/SOP-SG-003 directly govern "
+                "Every claim cites verified dev IDs, exact INR 3734362.22 matches tool output, both hypotheses "
+                "are weighed, subscriber ledger gap is noted, and CHIT-1982-S4-P01/SOP-SG-003 directly govern "
                 "chit pools."
             ),
         },

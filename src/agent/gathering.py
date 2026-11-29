@@ -8,16 +8,13 @@ tool budgets (reserving headroom for bounded replans and worksheet drafting).
 
 from __future__ import annotations
 
-from decimal import Decimal
 import re
 import time
 from typing import Any
 
 from src.agent.planning import RunContext, all_security_notes, err_code, sync_budget
 from src.agent.tooling import GuardedToolbox, is_error
-from src.config import get_policy
 from src.core.adapters import flow_paths_from_result, graph_tx_payload
-from src.core.canonical import to_money
 from src.guardrails.guardrails import unwrap_untrusted_data
 from src.memory.store import trim_messages_with_summary
 from src.models import Alert, FundFlowPath, GraphParams, InvestigationState, SpecialistFinding
@@ -47,29 +44,39 @@ def _typology_query(alert: Alert, paths: list[FundFlowPath], profiles: list[dict
     multi = [p for p in paths if p.hop_count >= 2]
     max_hops = max((p.hop_count for p in multi), default=0)
     max_span = max((p.time_span_days for p in multi), default=0)
-    max_ret = max((to_money(p.retention_pct) for p in multi), default=Decimal("0.00"))
+    max_ret = max((float(p.retention_pct) for p in multi), default=0.0)
     rule_low = alert.rule_name.lower()
     prof_blob = _clean_profile_blob(profiles)
 
-    qt = get_policy().query_typology
-    if max_hops >= qt.multi_tier_min_hops or "two_tier" in rule_low or "multi_tier" in rule_low:
+    if any(bool(k.get("sanctions_flag")) for k in profiles) or _has_word(
+        prof_blob, ("uapa", "unsc", "sanctions", "watchlist")
+    ):
+        return "UAPA Section 51A UNSC 1267 MHA sanctions watchlist screening STR escalation RBI Para 51"
+    if any(bool(k.get("pep_flag")) for k in profiles) or _has_word(prof_blob, ("pep", "politically exposed")):
+        return "Politically Exposed Person PEP senior management approval source of wealth RBI Para 41"
+    if max_hops >= 4 or "two_tier" in rule_low or "multi_tier" in rule_low:
         return "multi-tier four to five hop shell layering consolidation FIU-IND red flag"
-    if max_ret >= qt.fee_skim_min_retention_pct or "skim" in rule_low or "fee" in rule_low:
+    if max_ret >= 5.0 or "skim" in rule_low or "fee" in rule_low:
         return "intermediary mule fee skimming 5 to 12 percent commission retention FIU-IND"
-    if max_span >= qt.staggered_min_span_days or "stagger" in rule_low:
+    if max_span >= 10 or "stagger" in rule_low:
         return "staggered delayed 14 to 30 day scatter-gather consolidation layering replanning"
+    if "scatter_gather_structuring_10l" in rule_low or ("structur" in rule_low and "scatter" in rule_low):
+        return (
+            "electronic split transfers sub-threshold structuring STR no monetary threshold "
+            "PMLR Rule 2(1)(g) Rule 3(1)(D) FIU-IND-RFI-BA-17"
+        )
     if "structur" in rule_low or "smurf" in rule_low:
         return "structuring smurfing cash transfers below INR 10 lakh CTR threshold PMLR Rule 3"
     if _has_word(prof_blob, ("dormant", "inoperative")) or "dormant" in rule_low:
         return "dormant newly opened savings account high-velocity IMPS reactivation red flag"
-    if _has_word(prof_blob, ("pep", "politically exposed")):
-        return "Politically Exposed Person PEP senior management approval source of wealth RBI Para 41"
     return f"rapid pass-through scatter-gather layering PMLA Section 3 FIU-IND {alert.rule_name}"
 
 
 def _benign_hypothesis_query(profiles: list[dict[str, Any]]) -> str:
     """Formulate a case-specific benign hypothesis query from customer entity & registry cues."""
     blob = _clean_profile_blob(profiles)
+    if _has_word(blob, ("homonym", "near-name", "disambiguat")):
+        return "sanctions homonym near-name false positive PAN DOB disambiguation RBI Para 51"
     if _has_word(blob, ("marketplace", "ecommerce", "aggregator", "escrow", "nodal", "seller")):
         return "RBI Payment Aggregator escrow marketplace seller settlement cadence benign look-alike"
     if _has_word(blob, ("payroll", "salary", "employer", "epfo")):

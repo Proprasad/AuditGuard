@@ -1,37 +1,37 @@
-# AuditGuard Memory Retention, Consent & Deletion Policy
+# AuditGuard v3 — Memory Retention, Consent, Correction & Deletion Policy
 
-## 1. Short-Term Memory
-- **Mechanism:** LangGraph `InvestigationState` checkpointed per `thread_id` (PostgreSQL checkpointer in Docker/production).
-- **Context Trimming:**
-  - **Checkpointed state:** `trim_messages_with_summary()` keeps the most recent **12 messages** (`memory.short_term_window_messages`) and folds older turns into a deterministic `rolling_summary`.
-  - **Live LLM context:** before every C1 and C2-specialist `chat()` call, `trim_live_context()` trims the conversation once it exceeds `memory.live_context_window_messages` (**40**).
-    - The system prompt and the alert message stay pinned.
-    - Tool-call pairs are never split.
-    - Evicted turns become one summary message wrapped as `<untrusted_data>`, because it quotes tool output.
+> **Scope:** Authoritative 1-page governance policy for short-term conversational memory and long-term cross-case persistence in `src/memory/store.py` (`LongTermMemoryStore`) and `src/api/services/erasure.py`.
+
+---
+
+## 1. Short-Term Memory (Within-Investigation Context)
+- **Mechanism:** Every investigation executes inside a compiled LangGraph `StateGraph` (`src/agent/graph.py`) durably checkpointed per `thread_id` via `AsyncSqliteSaver` (local) or `AsyncPostgresSaver` (Docker/production).
+- **Mid-Loop Context Trimming & Rolling Summarization:** Before **every** `llm_client.chat(...)` turn in `c1_single` (`src/agent/loop.py`) and `c2_multi` (`src/agent/c2_loop.py`), `prepare_chat_messages()` invokes `trim_messages_with_summary()` (`window_size = 32` messages in `config/models.yaml`):
+  - Leading `system` prompt instructions remain pinned.
+  - Assistant `tool_calls` messages are **never** split from their paired `tool` response messages.
+  - Evicted older turns are folded into a bounded `rolling_summary` (`<= 2,000` chars) injected as `[Rolling Short-Term Summary]` and persisted in `InvestigationState.rolling_summary`.
+
+---
 
 ## 2. Long-Term Memory (`LongTermMemoryStore` — SQLite WAL / PostgreSQL)
-- **What is saved:**
-  1. `entity_profiles`: Synthetic customer prior alert metadata and human review summary.
-  2. `case_episodes`: Closed case disposition, reviewer identity, and canonical SHA-256 payload hash.
-  3. `reflexion_playbook`: Human-approved investigation heuristics with trigger preconditions.
-- **When saved:** Case episodes and entity profiles are written **only after human approval** (`human_approved=True`). Reflexion lessons are promoted **only after human review** and frozen prior to held-out evaluation.
-- **Who reads what:**
-  - **Subject history** (`src/memory/subject_history.py`): the C1 alert message and the C2 supervisor plan include up to 3 (`memory.subject_history_max_episodes`) prior **human-approved** case episodes. Rules:
-    - The episodes must belong to the customer holding the alert's **root account**. Network counterparties are never included, and an earlier episode of the same alert is excluded, since it would hand the agent its own previous answer.
-    - The block is labelled "may be stale … not evidence for this alert" and wrapped as `<untrusted_data source="memory:subject_history">`.
-    - It is omitted entirely when `memory_enabled` is off or there is no history.
-    - `entity_profiles` are written on commit but are not read by agents.
-  - **Reflexion lessons** (`src/reflexion/retrieval.py`): an approved lesson is offered only when its trigger precondition shares at least `lesson_retrieval.min_overlap` (3) content words with a description of what the investigation has **observed**, capped at `lesson_retrieval.top_k` (2). In practice that is after the first graph scan: C1 gets one note after the tool turn, and the C2 supervisor sees them at the replan check.
-  - **Playbook review:** only human reviewers change the playbook, via `auditguard lessons ...`. A frozen playbook carries `frozen_sha256` and is refused if edited afterwards.
-- **Evaluation note:** episodes are written only by a human approval commit, which evaluation runs never perform. So E1/E3 "memory on" and "memory off" arms see the same (empty) subject history; the read path is exercised by tests and by live use.
 
-## 3. Correction & Deletion (Right to be Forgotten)
-- `DELETE /api/v1/memory/{customer_id}` (`senior_reviewer`+ JWT required) invokes `erase_customer()`. It purges or redacts entity profiles, case episodes, customer PII, registry records, transaction memos, worksheets, cases, checkpoints, events, audit logs and LangGraph saver checkpoints.
-- **Order and failure handling:** the two stores cannot share one transaction, so the order is fixed and every failure is loud (audit AG-18):
-  1. **LangGraph checkpoint saver first.** If this fails, nothing has changed.
-  2. **Operational tables next, in one DB transaction.** If this fails, the checkpoint copy is already gone, and over-erasing the subject's own data is the safe direction.
+| Namespace / Table | Exact Fields Stored | Why Stored | When Written (Trigger & Gate) | Retention / TTL |
+|---|---|---|---|---|
+| **`entity_profiles`** | `customer_id`, `last_alert_id`, `last_disposition`, `reviewed_by`, `reviewed_at`, `updated_at` (zero raw PAN/Aadhaar/phone) | Gives investigators prior human-adjudicated context on repeat alerts involving the same customer without re-investigating settled history from scratch. | Written **only after** an authenticated `senior_reviewer` / `admin` commits a verified disposition at `human_gate` (`src/api/services/approval.py`). | Statutory 5-year PMLA Section 12 record window in production; immediately erasable in synthetic/dev environments. |
+| **`case_episodes`** | `episode_id`, `customer_id`, `alert_id`, `disposition`, `reviewer_id`, `payload_hash`, `archived_at` | Preserves tamper-evident prior disposition episodes (`human_approved=True` enforced in `save_case_episode`; unapproved writes return `False`). | Written **only** upon cryptographic human approval (`approval_token` + SHA-256 `payload_hash` match). | Up to most recent `3` episodes injected per repeat alert; subject to Right-to-Erasure. |
+| **`reflexion_playbook`** | `lesson_id`, `trigger_precondition`, `observed_failure`, `actionable_rule`, `status` (`pending` \| `approved` \| `rejected`), `reviewer_rationale`, `created_at` | Stores generalizable procedural heuristics derived strictly from sanitized `v2_dev` failure traces (zero ground-truth labels or case IDs). | Enters as `status="pending"`; promoted **only** via human `review_lesson(approve=True)` and locked via `freeze_playbook()` prior to any held-out evaluation. | Frozen across held-out runs; individual lessons can be rejected or withdrawn at review time. |
 
-  Either failure writes a `customer_erasure_failed` audit row (hashed customer id, stage, error type) and returns `503 ERASURE_INCOMPLETE`. Erasure is idempotent, so retrying completes it.
-- **Not covered by erasure:**
-  - LLM run transcripts under `runs/<run_id>/transcripts.jsonl` (local evaluation artefacts).
-  - Log lines already shipped to Loki (PII-redacted at source by `src/observability/redaction.py`; removed by Loki retention, not by this API).
+---
+
+## 3. Read Access & Runtime Isolation (`memory_enabled` Control)
+- **Who Can Read:**
+  - During active investigations (`ctx.memory_enabled=True`), `retrieve_entity_memory()` resolves the root account's `customer_id` via read-only SQL (`?mode=ro`) and injects PII-free `[ENTITY_PROFILE]` / `[PRIOR_EPISODE]` notes into `InvestigationState.prior_memory_notes` and the investigator/supervisor context.
+  - When `ctx.reflexion_enabled=True` and `ctx.memory_enabled=True`, `retrieve_top_lessons()` retrieves at most `top_k=3` **approved** lessons with strictly positive token overlap (`overlap > 0`); `rejected` and `pending` lessons are never exposed to agents.
+  - Setting `memory_enabled=False` (used in Experiment E3 `memory_off` ablations) completely disables both `entity_profiles`/`case_episodes` and `reflexion_playbook` reads.
+- **Who Can Write:** Autonomous agents have **zero** MCP tools to write to `entity_profiles`, `case_episodes`, or `reflexion_playbook`. Only post-approval service code (`approval.py`) and the dev-only Reflexion review pipeline (`src/reflexion/loop.py`) write to long-term memory.
+
+---
+
+## 4. Correction & Transactional Right-to-Erasure ("Forget Customer")
+- **Correction:** Superseding human review decisions update `entity_profiles` via `INSERT OR REPLACE` (`save_entity_profile`) and append a newly hashed episode; flawed Reflexion lessons are marked `status="rejected"` via `review_lesson(..., approve=False)`.
+- **Deletion (`DELETE /api/v1/memory/{customer_id}`):** Authenticated `senior_reviewer` / `admin` callers invoke `erase_customer(customer_id)` (`src/api/services/erasure.py`) + `memory_store.forget_customer(customer_id)`, which transactionally purges `entity_profiles`, `case_episodes`, in-memory caches, customer PII, commercial registry rows, worksheets, cases, checkpoints, events, audit logs, and LangGraph saver checkpoints for that customer.

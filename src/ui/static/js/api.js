@@ -6,6 +6,9 @@ export class AuditGuardAPI {
   constructor() {
     this.activeAbort = null;
     this.token = window.sessionStorage.getItem("ag_token") || "";
+    this.role = window.sessionStorage.getItem("ag_role") || "";
+    this.username = window.sessionStorage.getItem("ag_user") || "";
+    this.onUnauthorized = null;
   }
 
   isAuthenticated() {
@@ -14,26 +17,11 @@ export class AuditGuardAPI {
 
   clearToken() {
     this.token = "";
+    this.role = "";
+    this.username = "";
     window.sessionStorage.removeItem("ag_token");
+    window.sessionStorage.removeItem("ag_role");
     window.sessionStorage.removeItem("ag_user");
-  }
-
-  currentUser() {
-    return window.sessionStorage.getItem("ag_user") || "";
-  }
-
-  async logout() {
-    // Close any live SSE stream first, then revoke the JWT server-side; local state is cleared even if the
-    // server is unreachable, so a shared browser never keeps a usable session.
-    this.closeStream();
-    const token = this.token;
-    try {
-      if (token) await fetch("/api/v1/auth/logout", { method: "POST", headers: { Authorization: `Bearer ${token}` } });
-    } catch (err) {
-      console.warn("logout request failed; local session cleared anyway", err);
-    } finally {
-      this.clearToken();
-    }
   }
 
   async login(username, password) {
@@ -42,8 +30,11 @@ export class AuditGuardAPI {
       body: JSON.stringify({ username, password }),
     });
     this.token = data.access_token;
+    this.role = data.role || "analyst";
+    this.username = username;
     window.sessionStorage.setItem("ag_token", this.token);
-    window.sessionStorage.setItem("ag_user", `${username} (${data.role || "user"})`);
+    window.sessionStorage.setItem("ag_role", this.role);
+    window.sessionStorage.setItem("ag_user", username);
     return data;
   }
 
@@ -80,7 +71,13 @@ export class AuditGuardAPI {
       data = { raw: text };
     }
     if (!res.ok) {
-      if (res.status === 401 && url !== "/api/v1/auth/token") this.clearToken();
+      if (res.status === 401 && url !== "/api/v1/auth/token") {
+        this.clearToken();
+        if (!options._retried401 && typeof this.onUnauthorized === "function") {
+          await this.onUnauthorized();
+          return this._json(url, { ...options, _retried401: true });
+        }
+      }
       const err = new Error(AuditGuardAPI._detailMessage(data, res.status));
       err.status = res.status;
       err.payload = data;
@@ -159,30 +156,6 @@ export class AuditGuardAPI {
       method: "POST",
       body: JSON.stringify(body),
     });
-  }
-
-  /**
-   * Fetch the printable report HTML with the Bearer token. A plain navigation (window.open on the API URL)
-   * cannot send the Authorization header, so the export route would answer 401.
-   */
-  async getReportHtml(threadId) {
-    const res = await fetch(`/api/v1/investigations/${encodeURIComponent(threadId)}/export`, {
-      headers: this._authHeaders(),
-    });
-    const text = await res.text();
-    if (!res.ok) {
-      if (res.status === 401) this.clearToken();
-      let data = {};
-      try {
-        data = text ? JSON.parse(text) : {};
-      } catch {
-        data = {};
-      }
-      const err = new Error(AuditGuardAPI._detailMessage(data, res.status));
-      err.status = res.status;
-      throw err;
-    }
-    return text;
   }
 
   forgetCustomer(customerId) {
@@ -264,7 +237,14 @@ export class AuditGuardAPI {
 export function formatINR(value) {
   const num = Number(value || 0);
   if (Number.isNaN(num)) return "₹0";
-  return "₹" + num.toLocaleString("en-IN", { maximumFractionDigits: 0 });
+  const hasPaise = Math.abs(num - Math.round(num)) >= 0.005;
+  return (
+    "₹" +
+    num.toLocaleString("en-IN", {
+      minimumFractionDigits: hasPaise ? 2 : 0,
+      maximumFractionDigits: hasPaise ? 2 : 0,
+    })
+  );
 }
 
 export function formatINRCompact(value) {

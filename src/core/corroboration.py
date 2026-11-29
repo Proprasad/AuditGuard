@@ -57,6 +57,7 @@ class MissingDataReport:
     missing_kyc_accounts: tuple[str, ...] = field(default_factory=tuple)
     stale_or_conflicting_registry: tuple[str, ...] = field(default_factory=tuple)
     unconsolidated_outflows: bool = False
+    pep_edd_missing: bool = False
     external_bank_tx_ids: tuple[str, ...] = field(default_factory=tuple)
     missing_evidence_items: tuple[str, ...] = field(default_factory=tuple)
 
@@ -138,6 +139,42 @@ def _analyze_counterparty_cadence(
     return best_count, best_span, cadence_regular, recurring_12m
 
 
+def _registry_age_score(reg_active: bool, age_days: int | None) -> tuple[Decimal, list[str]]:
+    if not reg_active:
+        return Decimal("0.00"), []
+    reasons = ["active_commercial_registry(+0.30)"]
+    score = Decimal("0.30")
+    if age_days is not None and age_days >= _ESTABLISHED_REGISTRY_DAYS:
+        score += Decimal("0.30")
+        reasons.append(f"established_registry_age_{age_days}d(+0.30)")
+    elif age_days is not None and age_days >= _MIN_MATURE_REGISTRY_DAYS:
+        score += Decimal("0.15")
+        reasons.append(f"mature_registry_age_{age_days}d(+0.15)")
+    elif age_days is not None:
+        reasons.append(f"newly_registered_{age_days}d(+0.00)")
+    return score, reasons
+
+
+def _is_explained_multihop(
+    multi_hop: Sequence[FundFlowPath],
+    recipients: Sequence[Mapping[str, Any]],
+    *,
+    reg_active: bool,
+    age_days: int | None,
+    risk: str,
+    recurring_12m: bool,
+    any_pep: bool,
+    any_sanctions: bool,
+) -> bool:
+    if not multi_hop or any_sanctions or any_pep or not reg_active or not recurring_12m:
+        return False
+    if age_days is None or age_days < _ESTABLISHED_REGISTRY_DAYS or risk != "low" or not recipients:
+        return False
+    all_recip_low_reg = all(is_registered(r) and str(r.get("risk_category", "")).lower() == "low" for r in recipients)
+    low_fee = all(abs(p.retention_pct) <= Decimal("2.00") for p in multi_hop)
+    return all_recip_low_reg and low_fee
+
+
 def assess_registration_corroboration(
     root: str,
     root_kyc: Mapping[str, Any],
@@ -157,22 +194,22 @@ def assess_registration_corroboration(
     cp_count, cp_span, regular, recurring_12m = _analyze_counterparty_cadence(registry, transactions, root)
 
     multi_hop = [p for p in paths if p.hop_count >= 2]
-    has_unexplained_multihop = bool(multi_hop)
     risk = str(root_kyc.get("risk_category", "")).lower()
+    any_sanctions = bool(root_kyc.get("sanctions_flag")) or any(bool(r.get("sanctions_flag")) for r in recipients)
+    any_pep = bool(root_kyc.get("pep_flag")) or any(bool(r.get("pep_flag")) for r in recipients)
+    explained_multihop = _is_explained_multihop(
+        multi_hop,
+        recipients,
+        reg_active=reg_active,
+        age_days=age_days,
+        risk=risk,
+        recurring_12m=recurring_12m,
+        any_pep=any_pep,
+        any_sanctions=any_sanctions,
+    )
+    has_unexplained_multihop = bool(multi_hop) and not explained_multihop
 
-    score = Decimal("0.00")
-    reasons: list[str] = []
-    if reg_active:
-        score += Decimal("0.30")
-        reasons.append("active_commercial_registry(+0.30)")
-        if age_days is not None and age_days >= _ESTABLISHED_REGISTRY_DAYS:
-            score += Decimal("0.30")
-            reasons.append(f"established_registry_age_{age_days}d(+0.30)")
-        elif age_days is not None and age_days >= _MIN_MATURE_REGISTRY_DAYS:
-            score += Decimal("0.15")
-            reasons.append(f"mature_registry_age_{age_days}d(+0.15)")
-        elif age_days is not None:
-            reasons.append(f"newly_registered_{age_days}d(+0.00)")
+    score, reasons = _registry_age_score(reg_active, age_days)
     if recurring_12m:
         score += Decimal("0.65")
         reasons.append(f"recurring_12m_cadence_{cp_count}tx_{cp_span}d(+0.65)")
@@ -184,14 +221,27 @@ def assess_registration_corroboration(
         if reg_recip / len(recipients) >= 0.5:
             score += Decimal("0.15")
             reasons.append(f"verified_recipients_{reg_recip}/{len(recipients)}(+0.15)")
+    if explained_multihop:
+        reasons.append(f"explained_commercial_multihop_{len(multi_hop)}paths(escrow_or_treasury_cadence)")
     if risk == "high":
         score -= Decimal("0.25")
         reasons.append("high_kyc_risk_penalty(-0.25)")
+    if any_pep:
+        score -= Decimal("0.30")
+        reasons.append("pep_enhanced_due_diligence_required(blocks_auto_close)")
+    if any_sanctions:
+        score = Decimal("0.00")
+        reasons.append("sanctions_watchlist_hit(blocks_auto_close)")
     if has_unexplained_multihop:
         reasons.append(f"unexplained_multihop_scatter_gather_{len(multi_hop)}paths(blocks_auto_close)")
 
     clamped = max(Decimal("0.00"), min(Decimal("1.00"), score))
-    corroborated = (not has_unexplained_multihop) and clamped >= CORROBORATION_THRESHOLD
+    corroborated = (
+        (not has_unexplained_multihop)
+        and (not any_sanctions)
+        and (not any_pep)
+        and clamped >= CORROBORATION_THRESHOLD
+    )
     return CorroborationAssessment(
         registry_active=reg_active,
         registry_age_days=age_days,
@@ -284,12 +334,23 @@ def detect_missing_data(
             f"Root {root} dispersed funds to {len(outbound_targets)} counterparties with no downstream "
             "consolidation visible within max scan window"
         )
+    pep_accounts = [str(k.get("account_id", "unknown")) for k in profiles if bool(k.get("pep_flag"))]
+    any_sanctions_prof = any(bool(k.get("sanctions_flag")) for k in profiles)
+    pep_edd_missing = bool(pep_accounts) and not any_sanctions_prof and not any(p.hop_count >= 2 for p in paths)
+    if pep_edd_missing:
+        items.append(
+            f"PEP Enhanced Due Diligence (RBI KYC Para 41) required for {', '.join(pep_accounts)}: "
+            "verified Source of Wealth and Senior Management approval missing"
+        )
 
     return MissingDataReport(
-        has_explicit_missing_data=bool(missing_kyc or stale_or_conflict or ext_tx_ids or unconsolidated),
+        has_explicit_missing_data=bool(
+            missing_kyc or stale_or_conflict or ext_tx_ids or unconsolidated or pep_edd_missing
+        ),
         missing_kyc_accounts=tuple(missing_kyc),
         stale_or_conflicting_registry=tuple(stale_or_conflict),
         unconsolidated_outflows=unconsolidated,
+        pep_edd_missing=pep_edd_missing,
         external_bank_tx_ids=tuple(ext_tx_ids),
         missing_evidence_items=tuple(items),
     )

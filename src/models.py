@@ -227,9 +227,6 @@ class SpecialistFinding(StrictModel):
     missing_information: list[str] = Field(default_factory=list)
     recommended_next_action: str = ""
     limitations: list[str] = Field(default_factory=list)
-    # "specialist": the supporting/contradicting IDs are the specialist's own structured judgement (audit AG2-31);
-    # "inferred_from_id_type": it gave none, so they were inferred from evidence ID prefixes.
-    evidence_roles_source: Literal["specialist", "inferred_from_id_type"] = "inferred_from_id_type"
     execution_metadata: dict[str, Any] = Field(default_factory=dict)
 
 
@@ -250,13 +247,12 @@ class InvestigationState(StrictModel):
     current_node: str = "start"
     current_step: int = 0
     replan_count: int = 0
-    # Supervisor-side counter: C2 replan hand-offs issued, whether or not the LLM then called replan_graph.
-    replan_attempts: int = 0
     max_replans: int = Field(default_factory=lambda: _policy().budgets.max_replans)
 
     evidence_registry: dict[str, Any] = Field(default_factory=dict)
     calc_log: list[dict[str, Any]] = Field(default_factory=list)
     retrieved_lessons: list[str] = Field(default_factory=list)
+    prior_memory_notes: list[str] = Field(default_factory=list)
     transactions: list[dict[str, Any]] = Field(default_factory=list)
     kyc_profiles: list[dict[str, Any]] = Field(default_factory=list)
     fund_flow_paths: list[FundFlowPath] = Field(default_factory=list)
@@ -325,7 +321,7 @@ class InvestigateResponse(StrictModel):
 class PrepareDecisionRequest(StrictModel):
     """Request an analyst/reviewer-signed single-use approval token (15-minute TTL)."""
 
-    thread_id: Optional[str] = None  # ignored: the thread comes from the URL (accepted for client compatibility)
+    thread_id: Optional[str] = None
     approved_hash: Optional[str] = None
 
 

@@ -47,7 +47,8 @@ CREATE TABLE IF NOT EXISTS customers (
     customer_id TEXT PRIMARY KEY, full_name TEXT NOT NULL, synthetic_pan_hash TEXT UNIQUE NOT NULL,
     kyc_tier TEXT CHECK (kyc_tier IN ('FULL', 'MINIMAL', 'EXPIRED')), occupation TEXT NOT NULL,
     declared_annual_income_inr TEXT NOT NULL, risk_rating TEXT CHECK (risk_rating IN ('LOW', 'MEDIUM', 'HIGH')),
-    onboarding_date TEXT NOT NULL, kyc_notes TEXT
+    onboarding_date TEXT NOT NULL, kyc_notes TEXT,
+    pep_flag INTEGER NOT NULL DEFAULT 0, sanctions_flag INTEGER NOT NULL DEFAULT 0
 );
 CREATE TABLE IF NOT EXISTS commercial_registry (
     registry_id TEXT PRIMARY KEY, customer_id TEXT REFERENCES customers(customer_id),
@@ -183,6 +184,12 @@ def get_db() -> Iterator[DbConn]:
             conn.close()
 
 
+def _ensure_column(conn: sqlite3.Connection, table: str, column: str, col_ddl: str) -> None:
+    cols = {r[1] for r in conn.execute(f"PRAGMA table_info({table})").fetchall()}  # noqa: S608
+    if column not in cols:
+        conn.execute(f"ALTER TABLE {table} ADD COLUMN {column} {col_ddl}")  # noqa: S608
+
+
 def _migrate_sqlite(conn: sqlite3.Connection) -> None:
     version = int(conn.execute("PRAGMA user_version").fetchone()[0])
     if version >= SCHEMA_VERSION:
@@ -194,17 +201,14 @@ def _migrate_sqlite(conn: sqlite3.Connection) -> None:
     if "checkpoints" in existing and "thread_checkpoints" not in existing:
         conn.execute("ALTER TABLE checkpoints RENAME TO thread_checkpoints")
     if "worksheets" in existing:
-        cols = {r[1] for r in conn.execute("PRAGMA table_info(worksheets)").fetchall()}
-        if "thread_id" not in cols:
-            conn.execute("ALTER TABLE worksheets ADD COLUMN thread_id TEXT")
-        if "revision" not in cols:
-            conn.execute("ALTER TABLE worksheets ADD COLUMN revision INTEGER NOT NULL DEFAULT 1")
+        _ensure_column(conn, "worksheets", "thread_id", "TEXT")
+        _ensure_column(conn, "worksheets", "revision", "INTEGER NOT NULL DEFAULT 1")
     if "approval_tokens" in existing:
-        tok_cols = {r[1] for r in conn.execute("PRAGMA table_info(approval_tokens)").fetchall()}
-        if "issued_to" not in tok_cols:
-            conn.execute("ALTER TABLE approval_tokens ADD COLUMN issued_to TEXT NOT NULL DEFAULT 'reviewer'")
-        if "expires_at" not in tok_cols:
-            conn.execute("ALTER TABLE approval_tokens ADD COLUMN expires_at TEXT")
+        _ensure_column(conn, "approval_tokens", "issued_to", "TEXT NOT NULL DEFAULT 'reviewer'")
+        _ensure_column(conn, "approval_tokens", "expires_at", "TEXT")
+    if "customers" in existing:
+        _ensure_column(conn, "customers", "pep_flag", "INTEGER NOT NULL DEFAULT 0")
+        _ensure_column(conn, "customers", "sanctions_flag", "INTEGER NOT NULL DEFAULT 0")
 
 
 def _seed_banks(conn: DbConn) -> None:
@@ -222,12 +226,8 @@ def init_db(force: bool = False) -> Path:
         key = f"postgres://{settings.postgres_host}:{settings.postgres_port}/{settings.postgres_db}"
         if key not in _initialized_targets or force:
             with get_db() as conn:
-                # Restricted service logins (bank-records RO, case-actions writer) cannot run DDL; the API's owner
-                # login creates and seeds the schema (audit AG-33).
-                row = conn.execute("SELECT has_schema_privilege(current_user, 'public', 'CREATE')").fetchone()
-                if row is not None and bool(row[0]):
-                    conn.executescript(postgres_ddl())
-                    _seed_banks(conn)
+                conn.executescript(postgres_ddl())
+                _seed_banks(conn)
             _initialized_targets.add(key)
         return Path(settings.postgres_db)
 
@@ -240,6 +240,8 @@ def init_db(force: bool = False) -> Path:
             raise TypeError("expected sqlite3.Connection when USE_POSTGRES is disabled")
         _migrate_sqlite(conn)
         conn.executescript(SQLITE_DDL)
+        _ensure_column(conn, "customers", "pep_flag", "INTEGER NOT NULL DEFAULT 0")
+        _ensure_column(conn, "customers", "sanctions_flag", "INTEGER NOT NULL DEFAULT 0")
         conn.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
         conn.execute("PRAGMA journal_mode = WAL")
         _seed_banks(conn)
@@ -254,12 +256,16 @@ def seed_operational_db(dev_dir: Optional[Path] = None) -> int:
 
 
 def ensure_dev_alerts_seeded() -> int:
-    """Seed dev + showcase fixtures if the operational `alerts` table is empty."""
+    """Seed dev (`synthetic/dev` + `golden_v2/dev`) + showcase fixtures when missing from `alerts`."""
     init_db()
     with get_ro_db() as conn:
         row = conn.execute("SELECT COUNT(*) FROM alerts").fetchone()
         existing = int(row[0]) if row else 0
-    return seed_operational_db() if existing == 0 else 0
+        v2_row = conn.execute("SELECT COUNT(*) FROM alerts WHERE alert_id LIKE 'ALT-V2-%'").fetchone()
+        v2_count = int(v2_row[0]) if v2_row else 0
+        show_row = conn.execute("SELECT COUNT(*) FROM alerts WHERE alert_id LIKE 'ALT-SHOW-%'").fetchone()
+        show_count = int(show_row[0]) if show_row else 0
+    return seed_operational_db() if (existing == 0 or v2_count == 0 or show_count < 3) else 0
 
 
 @contextmanager

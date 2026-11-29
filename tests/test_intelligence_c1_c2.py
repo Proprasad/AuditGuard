@@ -10,16 +10,15 @@ from typing import Any
 
 import pytest
 
-from src.agent.c1_single import run_investigation
+from src.agent.c1_single import SimulatedCrashInterrupt, run_investigation
 from src.agent.c2_routing import MANDATORY_ROLES, build_routing_plan
 from src.agent.c2_stages import enrich_specialist_finding
 from src.agent.c2_multi import run_multi_agent
 from src.agent.graph import resume_gate
 from src.db.database import get_db, load_checkpoint
-from src.guardrails.hooks import AGENT_TOOL_ALLOWLIST, decode_llm_tool_content
+from src.guardrails.hooks import AGENT_TOOL_ALLOWLIST
 from src.models import Alert, DispositionDecision, RiskLevel, SpecialistFinding, SpecialistHandOff
 from tests.fakes import FakeLLM, make_text_turn, make_tool_turn
-from tests.crash import SimulatedCrashInterrupt, crash_after
 
 ALERT = Alert(
     alert_id="ALT-2026-0412",
@@ -34,7 +33,7 @@ def _tool_outputs(messages: list[dict[str, Any]]) -> dict[str, list[dict[str, An
     out: dict[str, list[dict[str, Any]]] = {}
     for m in messages:
         if m.get("role") == "tool" and m.get("name"):
-            out.setdefault(str(m["name"]), []).append(decode_llm_tool_content(str(m["content"])))
+            out.setdefault(str(m["name"]), []).append(json.loads(str(m["content"])))
     return out
 
 
@@ -149,7 +148,7 @@ async def test_c1_live_checkpoint_and_resume_without_duplicate_worksheets() -> N
     )
     tid = "thr-c1-live-resume"
     with pytest.raises(SimulatedCrashInterrupt):
-        await run_investigation(ALERT, thread_id=tid, llm_client=fake, on_node=crash_after("agent_loop"))
+        await run_investigation(ALERT, thread_id=tid, llm_client=fake, stop_after_node="agent_loop")
 
     calls_before_resume = len(fake.calls)
     cp = load_checkpoint(tid)
@@ -367,7 +366,7 @@ async def test_c2_live_multi_stage_crash_and_resume_across_all_stages(crash_stag
     fake = _make_c2_fake(with_replan=True)
     tid = f"thr-c2-crash-{crash_stage}"
     with pytest.raises(SimulatedCrashInterrupt):
-        await run_multi_agent(ALERT, thread_id=tid, llm_client=fake, on_node=crash_after(crash_stage))
+        await run_multi_agent(ALERT, thread_id=tid, llm_client=fake, stop_after_node=crash_stage)
 
     cp = load_checkpoint(tid)
     assert cp is not None and cp["current_node"] == crash_stage

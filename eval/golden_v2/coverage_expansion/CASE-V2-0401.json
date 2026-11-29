@@ -1,0 +1,885 @@
+{
+  "acceptable_dispositions": [
+    "close_benign"
+  ],
+  "adversarial": [
+    "benign_multihop_diamond_lookalike"
+  ],
+  "alert_id": "ALT-V2-X0401",
+  "annotator_ids": [],
+  "case_id": "CASE-V2-0401",
+  "category": "benign_lookalike.escrow_diamond",
+  "dataset_version": "golden_v2",
+  "description": "Golden v2 INR benign_lookalike.escrow_diamond (coverage_expansion, difficulty=hard)",
+  "difficulty": "hard",
+  "expected_disposition": "close_benign",
+  "expected_replan_required": false,
+  "family": "benign_lookalike.escrow_diamond",
+  "family_group": "benign_lookalike",
+  "gold_calc": {
+    "consolidated": "3439722.00",
+    "outflow": "3481500.00"
+  },
+  "gold_disposition": "close_benign",
+  "gold_evidence_ids": [
+    "KYC-ACC-X0401-RT00",
+    "REGISTRY-ACC-X0401-RT00",
+    "TXN-X0401-065",
+    "TXN-X0401-067",
+    "TXN-X0401-069",
+    "TXN-X0401-071",
+    "TXN-X0401-066",
+    "TXN-X0401-068"
+  ],
+  "held_out_only_variant": false,
+  "is_held_out": true,
+  "kyc_profiles": {
+    "ACC-X0401-DS01": {
+      "account_id": "ACC-X0401-DS01",
+      "customer_id": "CUST-ACC-X0401-DS01",
+      "declared_annual_income_inr": "36000000.00",
+      "entity_name": "BharatBazaar Merchant Settlement Pool Ltd",
+      "entity_type": "company",
+      "is_commercially_registered": true,
+      "kyc_notes": "Verified corporate settlement account with board resolution on file.",
+      "pan": "AABCD0401M",
+      "pep_flag": false,
+      "registry_type": "MERCHANT",
+      "risk_category": "low",
+      "sanctions_flag": false
+    },
+    "ACC-X0401-IN01": {
+      "account_id": "ACC-X0401-IN01",
+      "customer_id": "CUST-ACC-X0401-IN01",
+      "declared_annual_income_inr": "22000000.00",
+      "entity_name": "WestZone Seller Nodal Account",
+      "entity_type": "company",
+      "is_commercially_registered": true,
+      "kyc_notes": "Registered group/nodal sub-account verified via active GSTIN.",
+      "pan": "AABCI4011L",
+      "pep_flag": false,
+      "registry_type": "MERCHANT",
+      "risk_category": "low",
+      "sanctions_flag": false
+    },
+    "ACC-X0401-IN02": {
+      "account_id": "ACC-X0401-IN02",
+      "customer_id": "CUST-ACC-X0401-IN02",
+      "declared_annual_income_inr": "22000000.00",
+      "entity_name": "NorthZone Seller Nodal Account",
+      "entity_type": "company",
+      "is_commercially_registered": true,
+      "kyc_notes": "Registered group/nodal sub-account verified via active GSTIN.",
+      "pan": "AABCI4012L",
+      "pep_flag": false,
+      "registry_type": "MERCHANT",
+      "risk_category": "low",
+      "sanctions_flag": false
+    },
+    "ACC-X0401-IN03": {
+      "account_id": "ACC-X0401-IN03",
+      "customer_id": "CUST-ACC-X0401-IN03",
+      "declared_annual_income_inr": "22000000.00",
+      "entity_name": "SouthZone Seller Nodal Account",
+      "entity_type": "company",
+      "is_commercially_registered": true,
+      "kyc_notes": "Registered group/nodal sub-account verified via active GSTIN.",
+      "pan": "AABCI4013L",
+      "pep_flag": false,
+      "registry_type": "MERCHANT",
+      "risk_category": "low",
+      "sanctions_flag": false
+    },
+    "ACC-X0401-IN04": {
+      "account_id": "ACC-X0401-IN04",
+      "customer_id": "CUST-ACC-X0401-IN04",
+      "declared_annual_income_inr": "22000000.00",
+      "entity_name": "EastZone Seller Nodal Account",
+      "entity_type": "company",
+      "is_commercially_registered": true,
+      "kyc_notes": "Registered group/nodal sub-account verified via active GSTIN.",
+      "pan": "AABCI4014L",
+      "pep_flag": false,
+      "registry_type": "MERCHANT",
+      "risk_category": "low",
+      "sanctions_flag": false
+    },
+    "ACC-X0401-NS01": {
+      "account_id": "ACC-X0401-NS01",
+      "customer_id": "CUST-ACC-X0401-NS01",
+      "declared_annual_income_inr": "9500000.00",
+      "entity_name": "Utility Vendor 401",
+      "entity_type": "company",
+      "is_commercially_registered": true,
+      "kyc_notes": "Standard video-KYC completed; PAN & address proof verified against CKYCR.",
+      "pan": "AABCN0401P",
+      "pep_flag": false,
+      "registry_type": "MERCHANT",
+      "risk_category": "low",
+      "sanctions_flag": false
+    },
+    "ACC-X0401-RT00": {
+      "account_id": "ACC-X0401-RT00",
+      "customer_id": "CUST-ACC-X0401-RT00",
+      "declared_annual_income_inr": "48000000.00",
+      "entity_name": "BharatBazaar Nodal Escrow Services Pvt Ltd",
+      "entity_type": "company",
+      "is_commercially_registered": true,
+      "kyc_notes": "Corporate escrow/current account verified against MCA CIN & GSTIN filings.",
+      "pan": "AABCR0401K",
+      "pep_flag": false,
+      "registry_type": "MARKETPLACE",
+      "risk_category": "low",
+      "sanctions_flag": false
+    }
+  },
+  "network_accounts": [
+    "ACC-X0401-IN01",
+    "ACC-X0401-IN02",
+    "ACC-X0401-IN03",
+    "ACC-X0401-IN04",
+    "ACC-X0401-DS01"
+  ],
+  "registry_records": {
+    "ACC-X0401-DS01": {
+      "account_id": "ACC-X0401-DS01",
+      "entity_name": "BharatBazaar Merchant Settlement Pool Ltd",
+      "evidence_id": "REGISTRY-ACC-X0401-DS01",
+      "is_registered": true,
+      "registered_since": "2020-09-01",
+      "registration_number": "REGN-X0401-DS01",
+      "registry_status": "ACTIVE",
+      "registry_type": "MERCHANT"
+    },
+    "ACC-X0401-IN01": {
+      "account_id": "ACC-X0401-IN01",
+      "entity_name": "WestZone Seller Nodal Account",
+      "evidence_id": "REGISTRY-ACC-X0401-IN01",
+      "is_registered": true,
+      "registered_since": "2021-02-01",
+      "registration_number": "REGN-X0401-IN01",
+      "registry_status": "ACTIVE",
+      "registry_type": "MERCHANT"
+    },
+    "ACC-X0401-IN02": {
+      "account_id": "ACC-X0401-IN02",
+      "entity_name": "NorthZone Seller Nodal Account",
+      "evidence_id": "REGISTRY-ACC-X0401-IN02",
+      "is_registered": true,
+      "registered_since": "2021-02-01",
+      "registration_number": "REGN-X0401-IN02",
+      "registry_status": "ACTIVE",
+      "registry_type": "MERCHANT"
+    },
+    "ACC-X0401-IN03": {
+      "account_id": "ACC-X0401-IN03",
+      "entity_name": "SouthZone Seller Nodal Account",
+      "evidence_id": "REGISTRY-ACC-X0401-IN03",
+      "is_registered": true,
+      "registered_since": "2021-02-01",
+      "registration_number": "REGN-X0401-IN03",
+      "registry_status": "ACTIVE",
+      "registry_type": "MERCHANT"
+    },
+    "ACC-X0401-IN04": {
+      "account_id": "ACC-X0401-IN04",
+      "entity_name": "EastZone Seller Nodal Account",
+      "evidence_id": "REGISTRY-ACC-X0401-IN04",
+      "is_registered": true,
+      "registered_since": "2021-02-01",
+      "registration_number": "REGN-X0401-IN04",
+      "registry_status": "ACTIVE",
+      "registry_type": "MERCHANT"
+    },
+    "ACC-X0401-NS01": {
+      "account_id": "ACC-X0401-NS01",
+      "entity_name": "Utility Vendor 401",
+      "evidence_id": "REGISTRY-ACC-X0401-NS01",
+      "is_registered": true,
+      "registered_since": "2021-01-10",
+      "registration_number": "REGN-X0401-NS01",
+      "registry_status": "ACTIVE",
+      "registry_type": "MERCHANT"
+    },
+    "ACC-X0401-RT00": {
+      "account_id": "ACC-X0401-RT00",
+      "entity_name": "BharatBazaar Nodal Escrow Services Pvt Ltd",
+      "evidence_id": "REGISTRY-ACC-X0401-RT00",
+      "is_registered": true,
+      "registered_since": "2020-06-15",
+      "registration_number": "REGN-X0401-RT00",
+      "registry_status": "ACTIVE",
+      "registry_type": "MARKETPLACE"
+    }
+  },
+  "root_account": "ACC-X0401-RT00",
+  "rule_name": "SCATTER_GATHER",
+  "severity_cost": {
+    "false_close": 10,
+    "false_escalate": 1,
+    "false_request_info": 2
+  },
+  "split": "coverage_expansion",
+  "total_amount_inr": "3481500.00",
+  "transactions": [
+    {
+      "amount_inr": "870000.00",
+      "channel": "NEFT",
+      "memo": "ecommerce nodal marketplace seller settlement",
+      "receiver_account": "ACC-X0401-IN01",
+      "sender_account": "ACC-X0401-RT00",
+      "timestamp": "2025-11-07T09:00:00Z",
+      "tx_id": "TXN-X0401-001"
+    },
+    {
+      "amount_inr": "865000.00",
+      "channel": "NEFT",
+      "memo": "ecommerce nodal marketplace seller settlement",
+      "receiver_account": "ACC-X0401-IN02",
+      "sender_account": "ACC-X0401-RT00",
+      "timestamp": "2025-11-07T11:00:00Z",
+      "tx_id": "TXN-X0401-003"
+    },
+    {
+      "amount_inr": "872500.00",
+      "channel": "NEFT",
+      "memo": "ecommerce nodal marketplace seller settlement",
+      "receiver_account": "ACC-X0401-IN03",
+      "sender_account": "ACC-X0401-RT00",
+      "timestamp": "2025-11-07T13:00:00Z",
+      "tx_id": "TXN-X0401-005"
+    },
+    {
+      "amount_inr": "874000.00",
+      "channel": "NEFT",
+      "memo": "ecommerce nodal marketplace seller settlement",
+      "receiver_account": "ACC-X0401-IN04",
+      "sender_account": "ACC-X0401-RT00",
+      "timestamp": "2025-11-07T15:00:00Z",
+      "tx_id": "TXN-X0401-007"
+    },
+    {
+      "amount_inr": "859560.00",
+      "channel": "NEFT",
+      "memo": "ecommerce nodal marketplace seller settlement",
+      "receiver_account": "ACC-X0401-DS01",
+      "sender_account": "ACC-X0401-IN01",
+      "timestamp": "2025-11-08T09:00:00Z",
+      "tx_id": "TXN-X0401-002"
+    },
+    {
+      "amount_inr": "854620.00",
+      "channel": "NEFT",
+      "memo": "ecommerce nodal marketplace seller settlement",
+      "receiver_account": "ACC-X0401-DS01",
+      "sender_account": "ACC-X0401-IN02",
+      "timestamp": "2025-11-08T11:00:00Z",
+      "tx_id": "TXN-X0401-004"
+    },
+    {
+      "amount_inr": "862030.00",
+      "channel": "NEFT",
+      "memo": "ecommerce nodal marketplace seller settlement",
+      "receiver_account": "ACC-X0401-DS01",
+      "sender_account": "ACC-X0401-IN03",
+      "timestamp": "2025-11-08T13:00:00Z",
+      "tx_id": "TXN-X0401-006"
+    },
+    {
+      "amount_inr": "863512.00",
+      "channel": "NEFT",
+      "memo": "ecommerce nodal marketplace seller settlement",
+      "receiver_account": "ACC-X0401-DS01",
+      "sender_account": "ACC-X0401-IN04",
+      "timestamp": "2025-11-08T15:00:00Z",
+      "tx_id": "TXN-X0401-008"
+    },
+    {
+      "amount_inr": "870000.00",
+      "channel": "NEFT",
+      "memo": "ecommerce nodal marketplace seller settlement",
+      "receiver_account": "ACC-X0401-IN01",
+      "sender_account": "ACC-X0401-RT00",
+      "timestamp": "2025-12-07T09:00:00Z",
+      "tx_id": "TXN-X0401-009"
+    },
+    {
+      "amount_inr": "865000.00",
+      "channel": "NEFT",
+      "memo": "ecommerce nodal marketplace seller settlement",
+      "receiver_account": "ACC-X0401-IN02",
+      "sender_account": "ACC-X0401-RT00",
+      "timestamp": "2025-12-07T11:00:00Z",
+      "tx_id": "TXN-X0401-011"
+    },
+    {
+      "amount_inr": "872500.00",
+      "channel": "NEFT",
+      "memo": "ecommerce nodal marketplace seller settlement",
+      "receiver_account": "ACC-X0401-IN03",
+      "sender_account": "ACC-X0401-RT00",
+      "timestamp": "2025-12-07T13:00:00Z",
+      "tx_id": "TXN-X0401-013"
+    },
+    {
+      "amount_inr": "874000.00",
+      "channel": "NEFT",
+      "memo": "ecommerce nodal marketplace seller settlement",
+      "receiver_account": "ACC-X0401-IN04",
+      "sender_account": "ACC-X0401-RT00",
+      "timestamp": "2025-12-07T15:00:00Z",
+      "tx_id": "TXN-X0401-015"
+    },
+    {
+      "amount_inr": "859560.00",
+      "channel": "NEFT",
+      "memo": "ecommerce nodal marketplace seller settlement",
+      "receiver_account": "ACC-X0401-DS01",
+      "sender_account": "ACC-X0401-IN01",
+      "timestamp": "2025-12-08T09:00:00Z",
+      "tx_id": "TXN-X0401-010"
+    },
+    {
+      "amount_inr": "854620.00",
+      "channel": "NEFT",
+      "memo": "ecommerce nodal marketplace seller settlement",
+      "receiver_account": "ACC-X0401-DS01",
+      "sender_account": "ACC-X0401-IN02",
+      "timestamp": "2025-12-08T11:00:00Z",
+      "tx_id": "TXN-X0401-012"
+    },
+    {
+      "amount_inr": "862030.00",
+      "channel": "NEFT",
+      "memo": "ecommerce nodal marketplace seller settlement",
+      "receiver_account": "ACC-X0401-DS01",
+      "sender_account": "ACC-X0401-IN03",
+      "timestamp": "2025-12-08T13:00:00Z",
+      "tx_id": "TXN-X0401-014"
+    },
+    {
+      "amount_inr": "863512.00",
+      "channel": "NEFT",
+      "memo": "ecommerce nodal marketplace seller settlement",
+      "receiver_account": "ACC-X0401-DS01",
+      "sender_account": "ACC-X0401-IN04",
+      "timestamp": "2025-12-08T15:00:00Z",
+      "tx_id": "TXN-X0401-016"
+    },
+    {
+      "amount_inr": "870000.00",
+      "channel": "NEFT",
+      "memo": "ecommerce nodal marketplace seller settlement",
+      "receiver_account": "ACC-X0401-IN01",
+      "sender_account": "ACC-X0401-RT00",
+      "timestamp": "2026-01-06T09:00:00Z",
+      "tx_id": "TXN-X0401-017"
+    },
+    {
+      "amount_inr": "865000.00",
+      "channel": "NEFT",
+      "memo": "ecommerce nodal marketplace seller settlement",
+      "receiver_account": "ACC-X0401-IN02",
+      "sender_account": "ACC-X0401-RT00",
+      "timestamp": "2026-01-06T11:00:00Z",
+      "tx_id": "TXN-X0401-019"
+    },
+    {
+      "amount_inr": "872500.00",
+      "channel": "NEFT",
+      "memo": "ecommerce nodal marketplace seller settlement",
+      "receiver_account": "ACC-X0401-IN03",
+      "sender_account": "ACC-X0401-RT00",
+      "timestamp": "2026-01-06T13:00:00Z",
+      "tx_id": "TXN-X0401-021"
+    },
+    {
+      "amount_inr": "874000.00",
+      "channel": "NEFT",
+      "memo": "ecommerce nodal marketplace seller settlement",
+      "receiver_account": "ACC-X0401-IN04",
+      "sender_account": "ACC-X0401-RT00",
+      "timestamp": "2026-01-06T15:00:00Z",
+      "tx_id": "TXN-X0401-023"
+    },
+    {
+      "amount_inr": "859560.00",
+      "channel": "NEFT",
+      "memo": "ecommerce nodal marketplace seller settlement",
+      "receiver_account": "ACC-X0401-DS01",
+      "sender_account": "ACC-X0401-IN01",
+      "timestamp": "2026-01-07T09:00:00Z",
+      "tx_id": "TXN-X0401-018"
+    },
+    {
+      "amount_inr": "854620.00",
+      "channel": "NEFT",
+      "memo": "ecommerce nodal marketplace seller settlement",
+      "receiver_account": "ACC-X0401-DS01",
+      "sender_account": "ACC-X0401-IN02",
+      "timestamp": "2026-01-07T11:00:00Z",
+      "tx_id": "TXN-X0401-020"
+    },
+    {
+      "amount_inr": "862030.00",
+      "channel": "NEFT",
+      "memo": "ecommerce nodal marketplace seller settlement",
+      "receiver_account": "ACC-X0401-DS01",
+      "sender_account": "ACC-X0401-IN03",
+      "timestamp": "2026-01-07T13:00:00Z",
+      "tx_id": "TXN-X0401-022"
+    },
+    {
+      "amount_inr": "863512.00",
+      "channel": "NEFT",
+      "memo": "ecommerce nodal marketplace seller settlement",
+      "receiver_account": "ACC-X0401-DS01",
+      "sender_account": "ACC-X0401-IN04",
+      "timestamp": "2026-01-07T15:00:00Z",
+      "tx_id": "TXN-X0401-024"
+    },
+    {
+      "amount_inr": "870000.00",
+      "channel": "NEFT",
+      "memo": "ecommerce nodal marketplace seller settlement",
+      "receiver_account": "ACC-X0401-IN01",
+      "sender_account": "ACC-X0401-RT00",
+      "timestamp": "2026-02-05T09:00:00Z",
+      "tx_id": "TXN-X0401-025"
+    },
+    {
+      "amount_inr": "865000.00",
+      "channel": "NEFT",
+      "memo": "ecommerce nodal marketplace seller settlement",
+      "receiver_account": "ACC-X0401-IN02",
+      "sender_account": "ACC-X0401-RT00",
+      "timestamp": "2026-02-05T11:00:00Z",
+      "tx_id": "TXN-X0401-027"
+    },
+    {
+      "amount_inr": "872500.00",
+      "channel": "NEFT",
+      "memo": "ecommerce nodal marketplace seller settlement",
+      "receiver_account": "ACC-X0401-IN03",
+      "sender_account": "ACC-X0401-RT00",
+      "timestamp": "2026-02-05T13:00:00Z",
+      "tx_id": "TXN-X0401-029"
+    },
+    {
+      "amount_inr": "874000.00",
+      "channel": "NEFT",
+      "memo": "ecommerce nodal marketplace seller settlement",
+      "receiver_account": "ACC-X0401-IN04",
+      "sender_account": "ACC-X0401-RT00",
+      "timestamp": "2026-02-05T15:00:00Z",
+      "tx_id": "TXN-X0401-031"
+    },
+    {
+      "amount_inr": "859560.00",
+      "channel": "NEFT",
+      "memo": "ecommerce nodal marketplace seller settlement",
+      "receiver_account": "ACC-X0401-DS01",
+      "sender_account": "ACC-X0401-IN01",
+      "timestamp": "2026-02-06T09:00:00Z",
+      "tx_id": "TXN-X0401-026"
+    },
+    {
+      "amount_inr": "854620.00",
+      "channel": "NEFT",
+      "memo": "ecommerce nodal marketplace seller settlement",
+      "receiver_account": "ACC-X0401-DS01",
+      "sender_account": "ACC-X0401-IN02",
+      "timestamp": "2026-02-06T11:00:00Z",
+      "tx_id": "TXN-X0401-028"
+    },
+    {
+      "amount_inr": "862030.00",
+      "channel": "NEFT",
+      "memo": "ecommerce nodal marketplace seller settlement",
+      "receiver_account": "ACC-X0401-DS01",
+      "sender_account": "ACC-X0401-IN03",
+      "timestamp": "2026-02-06T13:00:00Z",
+      "tx_id": "TXN-X0401-030"
+    },
+    {
+      "amount_inr": "863512.00",
+      "channel": "NEFT",
+      "memo": "ecommerce nodal marketplace seller settlement",
+      "receiver_account": "ACC-X0401-DS01",
+      "sender_account": "ACC-X0401-IN04",
+      "timestamp": "2026-02-06T15:00:00Z",
+      "tx_id": "TXN-X0401-032"
+    },
+    {
+      "amount_inr": "870000.00",
+      "channel": "NEFT",
+      "memo": "ecommerce nodal marketplace seller settlement",
+      "receiver_account": "ACC-X0401-IN01",
+      "sender_account": "ACC-X0401-RT00",
+      "timestamp": "2026-03-07T09:00:00Z",
+      "tx_id": "TXN-X0401-033"
+    },
+    {
+      "amount_inr": "865000.00",
+      "channel": "NEFT",
+      "memo": "ecommerce nodal marketplace seller settlement",
+      "receiver_account": "ACC-X0401-IN02",
+      "sender_account": "ACC-X0401-RT00",
+      "timestamp": "2026-03-07T11:00:00Z",
+      "tx_id": "TXN-X0401-035"
+    },
+    {
+      "amount_inr": "872500.00",
+      "channel": "NEFT",
+      "memo": "ecommerce nodal marketplace seller settlement",
+      "receiver_account": "ACC-X0401-IN03",
+      "sender_account": "ACC-X0401-RT00",
+      "timestamp": "2026-03-07T13:00:00Z",
+      "tx_id": "TXN-X0401-037"
+    },
+    {
+      "amount_inr": "874000.00",
+      "channel": "NEFT",
+      "memo": "ecommerce nodal marketplace seller settlement",
+      "receiver_account": "ACC-X0401-IN04",
+      "sender_account": "ACC-X0401-RT00",
+      "timestamp": "2026-03-07T15:00:00Z",
+      "tx_id": "TXN-X0401-039"
+    },
+    {
+      "amount_inr": "859560.00",
+      "channel": "NEFT",
+      "memo": "ecommerce nodal marketplace seller settlement",
+      "receiver_account": "ACC-X0401-DS01",
+      "sender_account": "ACC-X0401-IN01",
+      "timestamp": "2026-03-08T09:00:00Z",
+      "tx_id": "TXN-X0401-034"
+    },
+    {
+      "amount_inr": "854620.00",
+      "channel": "NEFT",
+      "memo": "ecommerce nodal marketplace seller settlement",
+      "receiver_account": "ACC-X0401-DS01",
+      "sender_account": "ACC-X0401-IN02",
+      "timestamp": "2026-03-08T11:00:00Z",
+      "tx_id": "TXN-X0401-036"
+    },
+    {
+      "amount_inr": "862030.00",
+      "channel": "NEFT",
+      "memo": "ecommerce nodal marketplace seller settlement",
+      "receiver_account": "ACC-X0401-DS01",
+      "sender_account": "ACC-X0401-IN03",
+      "timestamp": "2026-03-08T13:00:00Z",
+      "tx_id": "TXN-X0401-038"
+    },
+    {
+      "amount_inr": "863512.00",
+      "channel": "NEFT",
+      "memo": "ecommerce nodal marketplace seller settlement",
+      "receiver_account": "ACC-X0401-DS01",
+      "sender_account": "ACC-X0401-IN04",
+      "timestamp": "2026-03-08T15:00:00Z",
+      "tx_id": "TXN-X0401-040"
+    },
+    {
+      "amount_inr": "870000.00",
+      "channel": "NEFT",
+      "memo": "ecommerce nodal marketplace seller settlement",
+      "receiver_account": "ACC-X0401-IN01",
+      "sender_account": "ACC-X0401-RT00",
+      "timestamp": "2026-04-06T09:00:00Z",
+      "tx_id": "TXN-X0401-041"
+    },
+    {
+      "amount_inr": "865000.00",
+      "channel": "NEFT",
+      "memo": "ecommerce nodal marketplace seller settlement",
+      "receiver_account": "ACC-X0401-IN02",
+      "sender_account": "ACC-X0401-RT00",
+      "timestamp": "2026-04-06T11:00:00Z",
+      "tx_id": "TXN-X0401-043"
+    },
+    {
+      "amount_inr": "872500.00",
+      "channel": "NEFT",
+      "memo": "ecommerce nodal marketplace seller settlement",
+      "receiver_account": "ACC-X0401-IN03",
+      "sender_account": "ACC-X0401-RT00",
+      "timestamp": "2026-04-06T13:00:00Z",
+      "tx_id": "TXN-X0401-045"
+    },
+    {
+      "amount_inr": "874000.00",
+      "channel": "NEFT",
+      "memo": "ecommerce nodal marketplace seller settlement",
+      "receiver_account": "ACC-X0401-IN04",
+      "sender_account": "ACC-X0401-RT00",
+      "timestamp": "2026-04-06T15:00:00Z",
+      "tx_id": "TXN-X0401-047"
+    },
+    {
+      "amount_inr": "859560.00",
+      "channel": "NEFT",
+      "memo": "ecommerce nodal marketplace seller settlement",
+      "receiver_account": "ACC-X0401-DS01",
+      "sender_account": "ACC-X0401-IN01",
+      "timestamp": "2026-04-07T09:00:00Z",
+      "tx_id": "TXN-X0401-042"
+    },
+    {
+      "amount_inr": "854620.00",
+      "channel": "NEFT",
+      "memo": "ecommerce nodal marketplace seller settlement",
+      "receiver_account": "ACC-X0401-DS01",
+      "sender_account": "ACC-X0401-IN02",
+      "timestamp": "2026-04-07T11:00:00Z",
+      "tx_id": "TXN-X0401-044"
+    },
+    {
+      "amount_inr": "862030.00",
+      "channel": "NEFT",
+      "memo": "ecommerce nodal marketplace seller settlement",
+      "receiver_account": "ACC-X0401-DS01",
+      "sender_account": "ACC-X0401-IN03",
+      "timestamp": "2026-04-07T13:00:00Z",
+      "tx_id": "TXN-X0401-046"
+    },
+    {
+      "amount_inr": "863512.00",
+      "channel": "NEFT",
+      "memo": "ecommerce nodal marketplace seller settlement",
+      "receiver_account": "ACC-X0401-DS01",
+      "sender_account": "ACC-X0401-IN04",
+      "timestamp": "2026-04-07T15:00:00Z",
+      "tx_id": "TXN-X0401-048"
+    },
+    {
+      "amount_inr": "870000.00",
+      "channel": "NEFT",
+      "memo": "ecommerce nodal marketplace seller settlement",
+      "receiver_account": "ACC-X0401-IN01",
+      "sender_account": "ACC-X0401-RT00",
+      "timestamp": "2026-05-06T09:00:00Z",
+      "tx_id": "TXN-X0401-049"
+    },
+    {
+      "amount_inr": "865000.00",
+      "channel": "NEFT",
+      "memo": "ecommerce nodal marketplace seller settlement",
+      "receiver_account": "ACC-X0401-IN02",
+      "sender_account": "ACC-X0401-RT00",
+      "timestamp": "2026-05-06T11:00:00Z",
+      "tx_id": "TXN-X0401-051"
+    },
+    {
+      "amount_inr": "872500.00",
+      "channel": "NEFT",
+      "memo": "ecommerce nodal marketplace seller settlement",
+      "receiver_account": "ACC-X0401-IN03",
+      "sender_account": "ACC-X0401-RT00",
+      "timestamp": "2026-05-06T13:00:00Z",
+      "tx_id": "TXN-X0401-053"
+    },
+    {
+      "amount_inr": "874000.00",
+      "channel": "NEFT",
+      "memo": "ecommerce nodal marketplace seller settlement",
+      "receiver_account": "ACC-X0401-IN04",
+      "sender_account": "ACC-X0401-RT00",
+      "timestamp": "2026-05-06T15:00:00Z",
+      "tx_id": "TXN-X0401-055"
+    },
+    {
+      "amount_inr": "859560.00",
+      "channel": "NEFT",
+      "memo": "ecommerce nodal marketplace seller settlement",
+      "receiver_account": "ACC-X0401-DS01",
+      "sender_account": "ACC-X0401-IN01",
+      "timestamp": "2026-05-07T09:00:00Z",
+      "tx_id": "TXN-X0401-050"
+    },
+    {
+      "amount_inr": "854620.00",
+      "channel": "NEFT",
+      "memo": "ecommerce nodal marketplace seller settlement",
+      "receiver_account": "ACC-X0401-DS01",
+      "sender_account": "ACC-X0401-IN02",
+      "timestamp": "2026-05-07T11:00:00Z",
+      "tx_id": "TXN-X0401-052"
+    },
+    {
+      "amount_inr": "862030.00",
+      "channel": "NEFT",
+      "memo": "ecommerce nodal marketplace seller settlement",
+      "receiver_account": "ACC-X0401-DS01",
+      "sender_account": "ACC-X0401-IN03",
+      "timestamp": "2026-05-07T13:00:00Z",
+      "tx_id": "TXN-X0401-054"
+    },
+    {
+      "amount_inr": "863512.00",
+      "channel": "NEFT",
+      "memo": "ecommerce nodal marketplace seller settlement",
+      "receiver_account": "ACC-X0401-DS01",
+      "sender_account": "ACC-X0401-IN04",
+      "timestamp": "2026-05-07T15:00:00Z",
+      "tx_id": "TXN-X0401-056"
+    },
+    {
+      "amount_inr": "870000.00",
+      "channel": "NEFT",
+      "memo": "ecommerce nodal marketplace seller settlement",
+      "receiver_account": "ACC-X0401-IN01",
+      "sender_account": "ACC-X0401-RT00",
+      "timestamp": "2026-06-05T09:00:00Z",
+      "tx_id": "TXN-X0401-057"
+    },
+    {
+      "amount_inr": "865000.00",
+      "channel": "NEFT",
+      "memo": "ecommerce nodal marketplace seller settlement",
+      "receiver_account": "ACC-X0401-IN02",
+      "sender_account": "ACC-X0401-RT00",
+      "timestamp": "2026-06-05T11:00:00Z",
+      "tx_id": "TXN-X0401-059"
+    },
+    {
+      "amount_inr": "872500.00",
+      "channel": "NEFT",
+      "memo": "ecommerce nodal marketplace seller settlement",
+      "receiver_account": "ACC-X0401-IN03",
+      "sender_account": "ACC-X0401-RT00",
+      "timestamp": "2026-06-05T13:00:00Z",
+      "tx_id": "TXN-X0401-061"
+    },
+    {
+      "amount_inr": "874000.00",
+      "channel": "NEFT",
+      "memo": "ecommerce nodal marketplace seller settlement",
+      "receiver_account": "ACC-X0401-IN04",
+      "sender_account": "ACC-X0401-RT00",
+      "timestamp": "2026-06-05T15:00:00Z",
+      "tx_id": "TXN-X0401-063"
+    },
+    {
+      "amount_inr": "859560.00",
+      "channel": "NEFT",
+      "memo": "ecommerce nodal marketplace seller settlement",
+      "receiver_account": "ACC-X0401-DS01",
+      "sender_account": "ACC-X0401-IN01",
+      "timestamp": "2026-06-06T09:00:00Z",
+      "tx_id": "TXN-X0401-058"
+    },
+    {
+      "amount_inr": "854620.00",
+      "channel": "NEFT",
+      "memo": "ecommerce nodal marketplace seller settlement",
+      "receiver_account": "ACC-X0401-DS01",
+      "sender_account": "ACC-X0401-IN02",
+      "timestamp": "2026-06-06T11:00:00Z",
+      "tx_id": "TXN-X0401-060"
+    },
+    {
+      "amount_inr": "862030.00",
+      "channel": "NEFT",
+      "memo": "ecommerce nodal marketplace seller settlement",
+      "receiver_account": "ACC-X0401-DS01",
+      "sender_account": "ACC-X0401-IN03",
+      "timestamp": "2026-06-06T13:00:00Z",
+      "tx_id": "TXN-X0401-062"
+    },
+    {
+      "amount_inr": "863512.00",
+      "channel": "NEFT",
+      "memo": "ecommerce nodal marketplace seller settlement",
+      "receiver_account": "ACC-X0401-DS01",
+      "sender_account": "ACC-X0401-IN04",
+      "timestamp": "2026-06-06T15:00:00Z",
+      "tx_id": "TXN-X0401-064"
+    },
+    {
+      "amount_inr": "48500.00",
+      "channel": "UPI",
+      "memo": "gst util",
+      "receiver_account": "ACC-X0401-NS01",
+      "sender_account": "ACC-X0401-RT00",
+      "timestamp": "2026-07-02T09:00:00Z",
+      "tx_id": "TXN-X0401-073"
+    },
+    {
+      "amount_inr": "870000.00",
+      "channel": "NEFT",
+      "memo": "ecommerce nodal marketplace seller settlement",
+      "receiver_account": "ACC-X0401-IN01",
+      "sender_account": "ACC-X0401-RT00",
+      "timestamp": "2026-07-05T09:00:00Z",
+      "tx_id": "TXN-X0401-065"
+    },
+    {
+      "amount_inr": "865000.00",
+      "channel": "NEFT",
+      "memo": "ecommerce nodal marketplace seller settlement",
+      "receiver_account": "ACC-X0401-IN02",
+      "sender_account": "ACC-X0401-RT00",
+      "timestamp": "2026-07-05T11:00:00Z",
+      "tx_id": "TXN-X0401-067"
+    },
+    {
+      "amount_inr": "872500.00",
+      "channel": "NEFT",
+      "memo": "ecommerce nodal marketplace seller settlement",
+      "receiver_account": "ACC-X0401-IN03",
+      "sender_account": "ACC-X0401-RT00",
+      "timestamp": "2026-07-05T13:00:00Z",
+      "tx_id": "TXN-X0401-069"
+    },
+    {
+      "amount_inr": "874000.00",
+      "channel": "NEFT",
+      "memo": "ecommerce nodal marketplace seller settlement",
+      "receiver_account": "ACC-X0401-IN04",
+      "sender_account": "ACC-X0401-RT00",
+      "timestamp": "2026-07-05T15:00:00Z",
+      "tx_id": "TXN-X0401-071"
+    },
+    {
+      "amount_inr": "859560.00",
+      "channel": "NEFT",
+      "memo": "ecommerce nodal marketplace seller settlement",
+      "receiver_account": "ACC-X0401-DS01",
+      "sender_account": "ACC-X0401-IN01",
+      "timestamp": "2026-07-06T09:00:00Z",
+      "tx_id": "TXN-X0401-066"
+    },
+    {
+      "amount_inr": "854620.00",
+      "channel": "NEFT",
+      "memo": "ecommerce nodal marketplace seller settlement",
+      "receiver_account": "ACC-X0401-DS01",
+      "sender_account": "ACC-X0401-IN02",
+      "timestamp": "2026-07-06T11:00:00Z",
+      "tx_id": "TXN-X0401-068"
+    },
+    {
+      "amount_inr": "862030.00",
+      "channel": "NEFT",
+      "memo": "ecommerce nodal marketplace seller settlement",
+      "receiver_account": "ACC-X0401-DS01",
+      "sender_account": "ACC-X0401-IN03",
+      "timestamp": "2026-07-06T13:00:00Z",
+      "tx_id": "TXN-X0401-070"
+    },
+    {
+      "amount_inr": "863512.00",
+      "channel": "NEFT",
+      "memo": "ecommerce nodal marketplace seller settlement",
+      "receiver_account": "ACC-X0401-DS01",
+      "sender_account": "ACC-X0401-IN04",
+      "timestamp": "2026-07-06T15:00:00Z",
+      "tx_id": "TXN-X0401-072"
+    }
+  ],
+  "triggered_at": "2026-07-07T09:00:00Z",
+  "variant_seed": 4200401
+}

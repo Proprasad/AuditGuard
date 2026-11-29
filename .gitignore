@@ -25,9 +25,20 @@ data/*.db-journal
 data/*.db-wal
 *.log
 runs/
+artifacts/live_validation/
+
+# Dataset exports & raw external source archives (strict leakage boundary)
+exports/
+**/exports/
+*alerts_master*.csv
+*ibm_scatter_gather*.csv
+verification_report.json
+auditguard_dev_inr_dataset*.zip
 
 # OS / IDE files
 .DS_Store
+__MACOSX/
+._*
 Thumbs.db
 .vscode/
 .idea/

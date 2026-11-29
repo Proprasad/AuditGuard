@@ -173,7 +173,3 @@ class SupervisorRoutingPlan(_Contract):
     replan_conditions: list[str] = Field(default_factory=list)
     reserved_critic_budget: int = Field(default=2, ge=1)
     mandatory_coverage_verified: bool = True
-    # Where the plan came from: the supervisor LLM, or the static fallback used when its output was missing or
-    # invalid (audit AG2-12). Never shown to an LLM; surfaced in state, SSE and logs.
-    source: Literal["supervisor_llm", "fallback"] = "supervisor_llm"
-    fallback_reason: str = ""

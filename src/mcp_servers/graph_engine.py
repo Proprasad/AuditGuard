@@ -6,12 +6,11 @@ Tools: find_candidate_fund_flows, compute_flow_conservation, compare_graph_runs
 from __future__ import annotations
 
 import os
-from typing import Any, Literal, Optional
+from typing import Any, Optional
 
 from fastmcp import FastMCP
-from pydantic import AliasChoices, BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field
 
-from src.mcp_servers.annotations import READ_ONLY_TOOL
 from src.config import get_policy
 from src.core import graph_math
 from src.core.adapters import txn_from_record
@@ -31,20 +30,12 @@ class _Strict(BaseModel):
 
 
 class TransactionEdge(_Strict):
-    """One transfer. Accepts bank-records rows as-is (`sender_account`/`receiver_account`, `currency`, `channel`)
-    as well as the compact `sender`/`receiver` shape, so callers need no adapter (audit AG-34). Unknown fields are
-    still rejected."""
-
-    model_config = ConfigDict(extra="forbid", populate_by_name=True)
-
     tx_id: str
-    sender: str = Field(validation_alias=AliasChoices("sender", "sender_account"))
-    receiver: str = Field(validation_alias=AliasChoices("receiver", "receiver_account"))
+    sender: str
+    receiver: str
     amount_inr: Money
     timestamp: str
     memo: Optional[str] = None
-    currency: Optional[Literal["INR"]] = None
-    channel: Optional[str] = None
 
 
 class FindCandidateFlowsInput(_Strict):
@@ -153,7 +144,7 @@ def _metrics_from_model(path: FundFlowPath) -> graph_math.PathMetrics:
     )
 
 
-@mcp.tool(annotations=READ_ONLY_TOOL)
+@mcp.tool(annotations={"readOnlyHint": True, "destructiveHint": False})
 async def find_candidate_fund_flows(params: FindCandidateFlowsInput) -> FindCandidateFlowsOutput:
     """Build a directed transaction multigraph and find candidate layering paths within policy bounds."""
     policy = get_policy()
@@ -183,7 +174,7 @@ async def find_candidate_fund_flows(params: FindCandidateFlowsInput) -> FindCand
     )
 
 
-@mcp.tool(annotations=READ_ONLY_TOOL)
+@mcp.tool(annotations={"readOnlyHint": True, "destructiveHint": False})
 async def compute_flow_conservation(params: FlowConservationInput) -> FlowConservationOutput:
     """Test whether fund amounts are conserved across candidate paths using Decimal math."""
     policy = get_policy()
@@ -217,7 +208,7 @@ def _run_from_output(out: FindCandidateFlowsOutput) -> graph_math.GraphRun:
     )
 
 
-@mcp.tool(annotations=READ_ONLY_TOOL)
+@mcp.tool(annotations={"readOnlyHint": True, "destructiveHint": False})
 async def compare_graph_runs(params: CompareGraphRunsInput) -> CompareGraphRunsOutput:
     """Compare two graph analysis runs to evaluate replanning improvement."""
     diff = graph_math.compare_runs(_run_from_output(params.run_a), _run_from_output(params.run_b))

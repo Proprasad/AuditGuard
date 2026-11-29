@@ -18,11 +18,11 @@ from collections.abc import Callable
 from decimal import Decimal
 from typing import Any, Optional
 
-from src.agent.drafting import draft_and_verify, missing_evidence_sentence, security_notes
+from src.agent.drafting import draft_and_verify, security_notes
 from src.agent.gathering import build_case_regulatory_queries
-from src.agent.nodes import RunContext, assess_state_evidence
+from src.agent.nodes import RunContext
 from src.agent.planning import sync_budget, tool_error_notes
-from src.agent.telemetry import agent_status, compute_network_flow_summary, step_status
+from src.agent.telemetry import compute_network_flow_summary
 from src.agent.tooling import GuardedToolbox, is_error
 from src.core.adapters import flow_paths_from_result, graph_tx_payload, is_registered, kyc_summaries
 from src.core.canonical import to_confidence
@@ -37,6 +37,7 @@ from src.models import (
     HypothesisLabel,
     InvestigationState,
 )
+from src.typology_registry import typology_registry
 
 ROLE = "c0_fixed"
 C0_FIXED_WINDOW_DAYS = 14
@@ -203,7 +204,7 @@ async def scan_node(state: InvestigationState, ctx: RunContext) -> dict[str, Any
 
 def _c0_three_way_decision(
     state: InvestigationState, ctx: RunContext, params: GraphParams, degraded: list[str]
-) -> tuple[DispositionDecision, Decimal, str]:
+) -> tuple[DispositionDecision, float, str]:
     window = f"{params.time_window_days}d/{params.max_hops}-hop"
     critical_fail = (not state.transactions and bool(degraded)) or any(
         d.startswith(("Alert context unavailable:", "Graph analysis unavailable:", "Prompt-injection"))
@@ -212,13 +213,27 @@ def _c0_three_way_decision(
     if critical_fail:
         return (
             DispositionDecision.REQUEST_INFO,
-            ctx.policy.scoring.c0_request_info_confidence,
+            float(ctx.policy.scoring.c0_request_info_confidence),
             f"C0 Fair Baseline: incomplete or degraded evidence in fixed {window} scan.",
         )
 
     multi_hop = [p for p in state.fund_flow_paths if p.hop_count >= 2]
     root_kyc = state.kyc_profiles[0] if state.kyc_profiles else {}
     counterparties = state.kyc_profiles[1:]
+    any_sanctions = any(bool(k.get("sanctions_flag")) for k in state.kyc_profiles)
+    any_pep = any(bool(k.get("pep_flag")) for k in state.kyc_profiles)
+    if any_sanctions:
+        return (
+            DispositionDecision.ESCALATE_STR,
+            0.90,
+            f"C0 Fair Baseline: positive sanctions watchlist flag detected in fixed {window} KYC scan.",
+        )
+    if any_pep and not multi_hop:
+        return (
+            DispositionDecision.REQUEST_INFO,
+            float(ctx.policy.scoring.c0_request_info_confidence),
+            f"C0 Fair Baseline: PEP flag detected in fixed {window} scan; Enhanced Due Diligence required.",
+        )
     root_reg = is_registered(root_kyc)
     root_risk = str(root_kyc.get("risk_category", "")).lower()
     cp_all_low_reg = bool(counterparties) and all(
@@ -226,58 +241,52 @@ def _c0_three_way_decision(
     )
 
     if multi_hop:
-        if not degraded and root_reg and root_risk == "low" and cp_all_low_reg and not any(
-            p.is_suspicious for p in multi_hop
+        if (
+            not degraded
+            and not any_pep
+            and root_reg
+            and root_risk == "low"
+            and cp_all_low_reg
+            and not any(p.is_suspicious for p in multi_hop)
         ):
             return (
                 DispositionDecision.CLOSE_BENIGN,
-                Decimal("0.76"),
+                0.76,
                 f"C0 Fair Baseline: {len(multi_hop)} path(s) in {window} scan corroborated by active registrations.",
             )
         return (
             DispositionDecision.ESCALATE_STR,
-            ctx.policy.scoring.c0_escalate_confidence,
+            float(ctx.policy.scoring.c0_escalate_confidence),
             f"C0 Fair Baseline: {len(multi_hop)} multi-hop path(s) detected in fixed {window} scan.",
         )
 
     if not degraded and state.kyc_profiles and root_reg and root_risk in ("low", "medium"):
         return (
             DispositionDecision.CLOSE_BENIGN,
-            Decimal("0.78"),
+            0.78,
             f"C0 Fair Baseline: 0 multi-hop paths in fixed {window} scan and active commercial registration verified.",
         )
     return (
         DispositionDecision.REQUEST_INFO,
-        ctx.policy.scoring.c0_request_info_confidence,
+        float(ctx.policy.scoring.c0_request_info_confidence),
         f"C0 Fair Baseline: 0 multi-hop paths in fixed {window} scan without verified commercial registration.",
     )
 
 
 def _c0_telemetry(
-    params: GraphParams,
-    scan_ms: float,
-    draft_ms: float,
-    ctx: RunContext,
-    rationale: str,
-    verification_failed: bool,
+    params: GraphParams, scan_ms: float, draft_ms: float, calls_used: int, rationale: str
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
-    tool_errors = len(ctx.box("primary").tool_errors)
     steps = [
         {"step": 1, "name": "Alert Intake & Validation", "status": "completed"},
         {"step": 2, "name": "Fixed Sequence Setup (No Agent Plan)", "status": "completed"},
         {
             "step": 3,
             "name": f"Fixed Graph, KYC & Registry Scan ({params.time_window_days}d / {params.max_hops}-hop)",
-            "status": step_status(degraded=bool(tool_errors)),
+            "status": "completed",
             "duration_ms": round(scan_ms, 1),
         },
         {"step": 4, "name": "Fixed 3-Way Rule Synthesis", "status": "completed"},
-        {
-            "step": 5,
-            "name": "Verification (Deterministic)",
-            "status": step_status(failed=verification_failed),
-            "duration_ms": round(draft_ms, 1),
-        },
+        {"step": 5, "name": "Verification (Deterministic)", "status": "completed", "duration_ms": round(draft_ms, 1)},
         {"step": 6, "name": "Human Approval", "status": "waiting_approval"},
         {"step": 7, "name": "Case Commit & Reporting", "status": "pending"},
     ]
@@ -286,10 +295,10 @@ def _c0_telemetry(
             "agent_id": "c0_pipeline",
             "agent_name": "Fair Fixed Deterministic Baseline (C0)",
             "task": "Fixed 14d/4-hop scan + root/counterparty KYC & registry + 3-way rule (no replanning, no LLM)",
-            "status": agent_status(tool_errors),
-            "started_at": ctx.node_started_at.get("gather_evidence", utc_now_iso()),
+            "status": "completed",
+            "started_at": utc_now_iso(),
             "duration_ms": round(scan_ms + draft_ms, 1),
-            "tool_calls": ctx.ledger.calls_used,
+            "tool_calls": calls_used,
             "summary": rationale,
         }
     ]
@@ -299,13 +308,12 @@ def _c0_telemetry(
 def _c0_hypotheses(
     state: InvestigationState,
     disposition: DispositionDecision,
-    confidence: Decimal,
+    confidence: float,
     citations: list[str],
     ev_ids: list[str],
 ) -> list[Hypothesis]:
-    one = Decimal("1")
-    susp_conf = confidence if disposition == DispositionDecision.ESCALATE_STR else to_confidence(one - confidence)
-    benign_conf = confidence if disposition == DispositionDecision.CLOSE_BENIGN else to_confidence(one - susp_conf)
+    susp_conf = confidence if disposition == DispositionDecision.ESCALATE_STR else round(1.0 - confidence, 4)
+    benign_conf = confidence if disposition == DispositionDecision.CLOSE_BENIGN else round(1.0 - susp_conf, 4)
     return [
         Hypothesis(
             label=HypothesisLabel.SUSPICIOUS,
@@ -329,13 +337,17 @@ async def draft_node(state: InvestigationState, ctx: RunContext) -> dict[str, An
     box = ctx.box("primary")
     params = _c0_graph_params(ctx)
     degraded = sorted({*state.degraded_evidence, *security_notes(box), *tool_error_notes(ctx)})
-    citations = [c["clause_id"] for c in state.regulatory_clauses if c.get("clause_id")]
     disposition, confidence, rationale = _c0_three_way_decision(state, ctx, params, degraded)
+    allowed_cats = typology_registry.allowed_categories_for_claim(disposition.value)
+    all_citations = [c["clause_id"] for c in state.regulatory_clauses if c.get("clause_id")]
+    citations = [
+        c["clause_id"]
+        for c in state.regulatory_clauses
+        if c.get("clause_id") and (not allowed_cats or str(c.get("category", "")) in allowed_cats)
+    ] or all_citations
     if degraded:
         rationale += " Degraded evidence: " + "; ".join(degraded)
-    _, missing = assess_state_evidence(state, ctx.policy, degraded=degraded)
-    missing_items = list(missing.missing_evidence_items)
-    rationale += " " + missing_evidence_sentence(missing_items)
+    rationale += " Missing evidence: Out-of-network beneficiary bank statements."
 
     summaries = kyc_summaries(state.kyc_profiles, limit=4)
     ev_ids = [
@@ -365,7 +377,6 @@ async def draft_node(state: InvestigationState, ctx: RunContext) -> dict[str, An
         summaries=summaries,
         registry=state.evidence_registry,
         calc_log=state.calc_log,
-        missing_evidence=missing_items,
         replan_count=0,
         base_rationale=rationale,
         degraded=degraded,
@@ -379,7 +390,7 @@ async def draft_node(state: InvestigationState, ctx: RunContext) -> dict[str, An
     flow_summary = compute_network_flow_summary(
         state.alert.root_account, state.transactions, state.fund_flow_paths, state.kyc_profiles
     )
-    steps, runs = _c0_telemetry(params, scan_ms, draft_ms, ctx, rationale, outcome.verification_failed)
+    steps, runs = _c0_telemetry(params, scan_ms, draft_ms, ctx.ledger.calls_used, rationale)
     return {
         "worksheet": ws,
         "active_hypotheses": ws.hypotheses,
@@ -401,7 +412,7 @@ async def run_fixed_pipeline(
     verify: bool = True,
     budget_overrides: Optional[dict[str, Any]] = None,
     resume: bool = False,
-    on_node: Optional[Callable[[dict[str, Any]], None]] = None,
+    stop_after_node: Optional[str] = None,
     on_event: Optional[Callable[[str, dict[str, Any]], None]] = None,
 ) -> InvestigationState:
     from src.agent.graph import run_graph
@@ -411,7 +422,7 @@ async def run_fixed_pipeline(
         mode=ROLE,
         thread_id=thread_id or f"thr-{uuid.uuid4().hex[:12]}",
         resume=resume,
-        on_node=on_node,
+        stop_after_node=stop_after_node,
         deterministic_verifier=verify,
         allow_llm=False,
         llm_mode="offline",

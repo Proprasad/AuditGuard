@@ -10,12 +10,12 @@ import uuid
 from collections.abc import Callable
 from typing import Any, Optional
 
-from src.agent.graph import run_graph
+from src.agent.graph import SimulatedCrashInterrupt, run_graph
 from src.agent.nodes import decide_disposition, widened_params
 from src.llm.client import LLMClientProtocol
 from src.models import Alert, InvestigationState
 
-__all__ = ["decide_disposition", "run_investigation", "widened_params"]
+__all__ = ["SimulatedCrashInterrupt", "decide_disposition", "run_investigation", "widened_params"]
 
 
 async def run_investigation(
@@ -23,7 +23,7 @@ async def run_investigation(
     mode: str = "c1_single",
     thread_id: Optional[str] = None,
     resume: bool = False,
-    on_node: Optional[Callable[[dict[str, Any]], None]] = None,
+    stop_after_node: Optional[str] = None,
     configurable_graph: bool = True,
     replanning_enabled: bool = True,
     deterministic_verifier: bool = True,
@@ -47,7 +47,7 @@ async def run_investigation(
         mode="rule_engine" if mode == "rule_engine" else "c1_single",
         thread_id=thread_id or f"thr-{uuid.uuid4().hex[:12]}",
         resume=resume,
-        on_node=on_node,
+        stop_after_node=stop_after_node,
         configurable_graph=configurable_graph,
         replanning_enabled=replanning_enabled,
         deterministic_verifier=deterministic_verifier,

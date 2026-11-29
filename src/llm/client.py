@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import asyncio
 from decimal import Decimal
+import ipaddress
 import json
 import os
 from pathlib import Path
@@ -29,7 +30,6 @@ from src.llm.replay import (
     compute_cassette_key,
 )
 from src.llm.schemas import ChatResponse, TokenUsage, ToolCallRequest
-from src.observability.metrics import LLM_CALL_DURATION, LLM_CALLS_TOTAL, LLM_COST_USD_TOTAL, LLM_TOKENS_TOTAL
 
 RETRYABLE_STATUS_CODES = frozenset({408, 429, 500, 502, 503, 504})
 
@@ -56,15 +56,6 @@ class LLMClientProtocol(Protocol):
         response_format: Optional[dict[str, Any]] = None,
         seed: Optional[int] = None,
     ) -> ChatResponse: ...
-
-
-def _record_llm_metrics(model: str, mode: str, response: ChatResponse, seconds: float) -> None:
-    """Prometheus only (floats are fine here); budget accounting stays in exact Decimal in `BudgetLedger`."""
-    LLM_CALLS_TOTAL.labels(model=model, mode=mode, status="ok").inc()
-    LLM_CALL_DURATION.labels(model=model, mode=mode).observe(seconds)
-    LLM_TOKENS_TOTAL.labels(model=model, kind="prompt").inc(response.usage.prompt_tokens)
-    LLM_TOKENS_TOTAL.labels(model=model, kind="completion").inc(response.usage.completion_tokens)
-    LLM_COST_USD_TOTAL.labels(model=model).inc(float(response.cost_usd))
 
 
 def _norm_temperature(value: Optional[float | Decimal | str]) -> Optional[Decimal]:
@@ -186,7 +177,7 @@ class LLMClient:
         runs_dir: Path | str = Path("runs"),
         base_url: Optional[str] = None,
         api_key: Optional[str] = None,
-        timeout_s: Optional[float] = None,
+        timeout_s: float = 60.0,
         max_retries: int = 3,
         backoff_base_s: float = 0.5,
         transport: Optional[httpx.AsyncBaseTransport] = None,
@@ -196,8 +187,7 @@ class LLMClient:
         self.mode: LLMMode = mode
         self.base_url = (base_url or os.getenv("OPENAI_BASE_URL") or settings.openai_base_url).rstrip("/")
         self._explicit_key = api_key
-        # Default from `timeouts.llm_call_seconds` in config/models.yaml, not a constant (audit AG2-21).
-        self.timeout_s = float(timeout_s if timeout_s is not None else get_policy().timeouts.llm_call_seconds)
+        self.timeout_s = timeout_s
         self.max_retries = max_retries
         self.backoff_base_s = backoff_base_s
         self._transport = transport
@@ -230,7 +220,16 @@ class LLMClient:
         url = f"{self.base_url}/chat/completions"
         last_exc: Optional[Exception] = None
         drop_temp = False
-        async with httpx.AsyncClient(timeout=self.timeout_s, transport=self._transport) as client:
+        effective_transport = (
+            self._transport
+            if self._transport is not None
+            else (
+                httpx.AsyncHTTPTransport(local_address=str(ipaddress.IPv4Address(0)))
+                if os.getenv("LLM_FORCE_IPV4") == "1"
+                else None
+            )
+        )
+        async with httpx.AsyncClient(timeout=self.timeout_s, transport=effective_transport) as client:
             for attempt in range(self.max_retries + 1):
                 req_body = dict(payload)
                 if drop_temp:
@@ -238,7 +237,10 @@ class LLMClient:
                     req_body.pop("reasoning", None)
                 t0 = time.perf_counter()
                 try:
-                    resp = await client.post(url, headers=headers, json=req_body)
+                    resp = await asyncio.wait_for(
+                        client.post(url, headers=headers, json=req_body),
+                        timeout=self.timeout_s + 5.0,
+                    )
                     latency = time.perf_counter() - t0
                     if _should_strip_temp(resp, drop_temp, attempt < self.max_retries):
                         drop_temp = True
@@ -248,7 +250,7 @@ class LLMClient:
                         continue
                     resp.raise_for_status()
                     return _parse_chat_response(resp.json(), model, latency)
-                except (httpx.TransportError, httpx.TimeoutException) as exc:
+                except (httpx.TransportError, httpx.TimeoutException, asyncio.TimeoutError) as exc:
                     last_exc = exc
                     if attempt < self.max_retries:
                         await asyncio.sleep(self.backoff_base_s * (2**attempt))
@@ -286,28 +288,7 @@ class LLMClient:
             seed=seed,
         )
         cassette_key = compute_cassette_key(envelope)
-        started = time.perf_counter()
-        try:
-            response = await self._chat_once(envelope, cassette_key, chosen_model, messages, tools, norm_temp,
-                                             chosen_max_tokens, response_format, seed)
-        except Exception:
-            LLM_CALLS_TOTAL.labels(model=chosen_model, mode=self.mode, status="error").inc()
-            raise
-        _record_llm_metrics(chosen_model, self.mode, response, time.perf_counter() - started)
-        return response
 
-    async def _chat_once(
-        self,
-        envelope: dict[str, Any],
-        cassette_key: str,
-        chosen_model: str,
-        messages: list[dict[str, Any]],
-        tools: Optional[list[dict[str, Any]]],
-        norm_temp: Optional[Decimal],
-        chosen_max_tokens: int,
-        response_format: Optional[dict[str, Any]],
-        seed: Optional[int],
-    ) -> ChatResponse:
         if self.mode == "replay":
             replayed = await self.store.lookup(cassette_key)
             await self.store.write_transcript(cassette_key, envelope, replayed)

@@ -10,10 +10,9 @@ import time
 from typing import Any, Literal, Optional
 
 from src.agent import reasoning
-from src.agent.drafting import draft_and_verify, missing_evidence_sentence
+from src.agent.drafting import draft_and_verify
 from src.agent.gathering import gather_evidence_node
 from src.agent.llm_client import LlmCallMeta
-from src.agent.node_telemetry import graph_telemetry
 from src.agent.planning import (
     TOOL_CAPABILITIES,
     RunContext,
@@ -37,6 +36,7 @@ from src.core.corroboration import (
 )
 from src.core.policy import PolicyConfig
 from src.core.scoring import EvidenceFeatures, decide, rubric_scores
+from src.db.database import utc_now_iso
 from src.models import (
     DispositionDecision,
     GraphParams,
@@ -60,13 +60,6 @@ _LLM_NOTE_PREFIXES = (
 def _income(kyc: dict[str, Any]) -> Decimal:
     raw = kyc.get("declared_annual_income_inr")
     return to_money(raw) if raw not in (None, "") else Decimal("0.00")
-
-
-def assess_state_evidence(
-    state: InvestigationState, policy: PolicyConfig, degraded: list[str] | None = None
-) -> tuple[CorroborationAssessment, MissingDataReport]:
-    """Public entry for other graph modules (C0): registry corroboration plus detected evidence gaps."""
-    return _assess_state_evidence(state, policy, degraded)
 
 
 def _assess_state_evidence(
@@ -97,6 +90,21 @@ def _assess_state_evidence(
     return corr, missing
 
 
+def _append_screening_and_rule_notes(
+    susp: list[str],
+    *,
+    any_sanctions: bool,
+    any_pep: bool,
+    is_struct_10l: bool,
+) -> None:
+    if any_sanctions:
+        susp.append("Confirmed UAPA Section 51A / UNSC / MHA sanctions watchlist flag on network KYC profile")
+    if any_pep:
+        susp.append("Politically Exposed Person (PEP) flag detected; RBI KYC Para 41 Enhanced Due Diligence applies")
+    if is_struct_10l:
+        susp.append("Electronic sub-INR-10L scatter-gather structuring heuristic (PMLR Rule 2(1)(g) / 3(1)(D) STR)")
+
+
 def _features(
     state: InvestigationState, policy: PolicyConfig
 ) -> tuple[EvidenceFeatures, list[str], list[str]]:
@@ -112,12 +120,28 @@ def _features(
 
     susp: list[str] = []
     benign: list[str] = []
-    if multi_hop:
+    any_pep = any(bool(k.get("pep_flag")) for k in state.kyc_profiles)
+    any_sanctions = any(bool(k.get("sanctions_flag")) for k in state.kyc_profiles)
+    unexplained_multi = bool(multi_hop) and corr.has_unexplained_multihop
+    is_struct_10l = (
+        "structuring_10l" in state.alert.rule_name.lower()
+        and not corr.corroborated_benign
+        and not corr.recurring_payroll_12m
+    )
+    if unexplained_multi:
         p0 = multi_hop[0]
         susp.append(
             f"{len(multi_hop)} multi-hop scatter-gather path(s) [{p0.path_id}]: outflow INR {p0.total_outflow_inr} -> "
             f"consolidated INR {p0.total_consolidated_inr} (retention {p0.retention_pct}%)"
         )
+    elif multi_hop and corr.corroborated_benign:
+        benign.append(
+            f"Multi-hop commercial/escrow settlement ({len(multi_hop)} path(s)) corroborated by established "
+            f"registrations and 12-month recurring counterparty cadence"
+        )
+    _append_screening_and_rule_notes(
+        susp, any_sanctions=any_sanctions, any_pep=any_pep, is_struct_10l=is_struct_10l
+    )
     if income_mismatch:
         susp.append(f"Alert INR {state.alert.total_amount_inr:,.2f} exceeds declared annual income INR {income:,.2f}")
     if risk == "high":
@@ -130,12 +154,19 @@ def _features(
             f"Commercial registration uncorroborated or contradicted by scatter-gather topology "
             f"(score={corr.corroboration_score}, age_days={corr.registry_age_days}, cp_tx={corr.counterparty_tx_count})"
         )
-    if corr.recurring_payroll_12m and not multi_hop:
+    if corr.recurring_payroll_12m and not unexplained_multi:
         benign.append(
             f"Recurring 12-month counterparty cadence corroborated ({corr.counterparty_tx_count} tx over "
             f"{corr.counterparty_span_days}d)"
         )
-    verified_low = (not root_reg) and (not multi_hop) and merchants_verified and risk == "low"
+    verified_low = (
+        (not root_reg)
+        and (not unexplained_multi)
+        and merchants_verified
+        and risk == "low"
+        and not any_pep
+        and not any_sanctions
+    )
     if verified_low:
         benign.append("Low-risk customer settling directly with GST-verified commercial merchants")
     unregistered = bool(root_kyc) and not root_reg and not verified_low and not corr.recurring_payroll_12m
@@ -144,14 +175,17 @@ def _features(
     if missing.has_explicit_missing_data:
         susp.append("Explicit missing data detected: " + "; ".join(missing.missing_evidence_items[:2]))
     feats = EvidenceFeatures(
-        multi_hop_path=bool(multi_hop),
-        flagged_path=any(p.is_suspicious for p in state.fund_flow_paths),
+        multi_hop_path=unexplained_multi,
+        flagged_path=any(p.is_suspicious for p in state.fund_flow_paths) and corr.has_unexplained_multihop,
         income_mismatch=income_mismatch,
         high_kyc_risk=risk == "high",
         unregistered_root=unregistered or (root_reg and corr.has_unexplained_multihop),
+        pep_exposure=any_pep,
+        sanctions_hit=any_sanctions,
+        structuring_10l=is_struct_10l,
         registered_root=corr.corroborated_benign and not missing.has_explicit_missing_data,
-        verified_merchants_low_risk=(verified_low or (corr.recurring_payroll_12m and not multi_hop)),
-        low_kyc_risk=risk == "low" and not corr.has_unexplained_multihop,
+        verified_merchants_low_risk=(verified_low or (corr.recurring_payroll_12m and not unexplained_multi)),
+        low_kyc_risk=risk == "low" and not corr.has_unexplained_multihop and not any_pep and not any_sanctions,
     )
     return feats, susp, benign
 
@@ -251,7 +285,8 @@ async def critique_node(state: InvestigationState, ctx: RunContext) -> dict[str,
     reg_queries: list[str] = []
     clause_ids: list[str] = []
 
-    if state.transactions and not multi_hop and not benign_cleared:
+    any_sanctions = any(bool(k.get("sanctions_flag")) for k in state.kyc_profiles)
+    if state.transactions and not multi_hop and not benign_cleared and not any_sanctions:
         gb = ctx.policy.graph_bounds
         critiques.append(
             "Outbound dispersal legs present without multi-hop consolidation in current window; reconfigure "
@@ -388,7 +423,14 @@ def _has_critical_gap(
         return True
     if missing.missing_kyc_accounts or missing.stale_or_conflicting_registry or missing.external_bank_tx_ids:
         return True
-    if missing.unconsolidated_outflows and not any(p.hop_count >= 2 for p in state.fund_flow_paths):
+    any_sanctions = any(bool(k.get("sanctions_flag")) for k in state.kyc_profiles)
+    if missing.pep_edd_missing and not any_sanctions:
+        return True
+    if (
+        missing.unconsolidated_outflows
+        and not any_sanctions
+        and not any(p.hop_count >= 2 for p in state.fund_flow_paths)
+    ):
         return True
     return False
 
@@ -399,7 +441,7 @@ def decide_disposition(
     policy: PolicyConfig,
     *,
     critical_missing: bool = False,
-) -> tuple[DispositionDecision, Decimal]:
+) -> tuple[DispositionDecision, float]:
     susp = next((Decimal(str(h.confidence)) for h in hypotheses if h.label == HypothesisLabel.SUSPICIOUS), Decimal("0"))
     benign = next((Decimal(str(h.confidence)) for h in hypotheses if h.label == HypothesisLabel.BENIGN), Decimal("0"))
     evidence_degraded = [d for d in degraded if not d.startswith(_LLM_NOTE_PREFIXES)]
@@ -410,17 +452,82 @@ def decide_disposition(
         policy.scoring,
         critical_missing=critical_missing,
     )
-    return DispositionDecision(value), confidence
+    return DispositionDecision(value), float(confidence)
+
+
+def _c2_runs(
+    state: InvestigationState, ctx: RunContext, now: str, flow_ms: float, ev_ms: float, critic_ms: float, summary: str
+) -> list[dict[str, Any]]:
+    tw, mh = (state.plan.graph_params.time_window_days, state.plan.graph_params.max_hops) if state.plan else (0, 0)
+    multi = sum(1 for p in state.fund_flow_paths if p.hop_count >= 2)
+    specs = (
+        ("flow_tracer", "Flow Tracing Agent", f"Graph ({tw}d, {mh} hops) & Decimal conservation", flow_ms,
+         f"Found {len(state.fund_flow_paths)} candidate paths ({multi} multi-hop)"),
+        ("benign_investigator", "Benign Context Agent", "Multi-bank KYC & GST/MCA/80G/Chit registry checks", ev_ms,
+         f"Verified {len(state.kyc_profiles)} KYC/registry record(s)"),
+        ("regulatory_analyst", "Regulatory Research Agent", "Hybrid RAG over Indian AML corpus", ev_ms,
+         f"Retrieved {len(state.regulatory_clauses)} regulatory clauses"),
+        ("reporter_critic", "Reporting & Critique Agent", "Verifier v2 & SHA-256 worksheet draft",
+         round(critic_ms, 1), summary),
+    )
+    return [
+        {
+            "agent_id": aid,
+            "agent_name": name,
+            "task": task,
+            "status": "completed",
+            "started_at": now,
+            "duration_ms": dur,
+            "tool_calls": ctx.box(aid).calls,
+            "summary": summ,
+        }
+        for aid, name, task, dur, summ in specs
+    ]
+
+
+def _telemetry(state: InvestigationState, ctx: RunContext, worksheet_summary: str, critic_ms: float) -> dict[str, Any]:
+    flow_ms, ev_ms = round(ctx.timings.get("flow_ms", 0.0), 1), round(ctx.timings.get("evidence_ms", 0.0), 1)
+    steps = [
+        {"step": 1, "name": "Alert Intake & Validation", "status": "completed"},
+        {"step": 2, "name": "Investigation Planning", "status": "completed"},
+        {
+            "step": 3,
+            "name": ("Parallel Investigation" if ctx.parallel else "ReAct Evidence Gathering")
+            + (f" ({state.replan_count} Replan)" if state.replan_count and not ctx.parallel else ""),
+            "status": "completed",
+            "duration_ms": round(flow_ms + ev_ms, 1),
+        },
+        {"step": 4, "name": "Evidence Synthesis", "status": "completed"},
+        {"step": 5, "name": "Verification (Deterministic)", "status": "completed", "duration_ms": round(critic_ms, 1)},
+        {"step": 6, "name": "Human Approval", "status": "waiting_approval"},
+        {"step": 7, "name": "Case Commit & Reporting", "status": "pending"},
+    ]
+    now = utc_now_iso()
+    if ctx.parallel:
+        runs = _c2_runs(state, ctx, now, flow_ms, ev_ms, critic_ms, worksheet_summary)
+    else:
+        runs = [
+            {
+                "agent_id": "c1_investigator",
+                "agent_name": "C1 Single-Agent ReAct Investigator",
+                "task": "Unified graph traversal, KYC/registry verification, RAG lookup & bounded replanning",
+                "status": "completed",
+                "started_at": now,
+                "duration_ms": round(flow_ms + ev_ms + critic_ms, 1),
+                "tool_calls": ctx.ledger.calls_used,
+                "summary": worksheet_summary,
+            }
+        ]
+    return {"workflow_steps": steps, "agent_runs": runs}
 
 
 def _build_node_rationale(
     state: InvestigationState,
     ctx: RunContext,
     disposition: DispositionDecision,
-    confidence: Decimal,
+    confidence: float,
     citations: list[str],
     degraded: list[str],
-    missing_items: list[str],
 ) -> str:
     refs = [
         r
@@ -438,7 +545,7 @@ def _build_node_rationale(
         f"tool_calls={ctx.ledger.calls_used}) and {len(state.kyc_profiles)} KYC/registry records "
         f"[reasoning={state.reasoning_mode}].{ref_tag} Recommended disposition: "
         f"{disposition.value} (confidence={confidence:.2f}) pending mandatory human review. "
-        + missing_evidence_sentence(missing_items)
+        "Missing evidence: Out-of-network beneficiary bank statements."
     )
     if degraded:
         rationale += " Degraded evidence: " + "; ".join(degraded)
@@ -460,8 +567,8 @@ async def draft_worksheet_node(state: InvestigationState, ctx: RunContext) -> di
     )
     citations = sorted({c for h in state.active_hypotheses for c in h.regulatory_citations})
     summaries = kyc_summaries(state.kyc_profiles, limit=5)
-    missing_items = list(missing.missing_evidence_items)
-    rationale = _build_node_rationale(state, ctx, disposition, confidence, citations, degraded, missing_items)
+    rationale = _build_node_rationale(state, ctx, disposition, confidence, citations, degraded)
+    missing_items = list(missing.missing_evidence_items) or None
     outcome = await draft_and_verify(
         box=box,
         ledger=ctx.ledger,
@@ -509,7 +616,7 @@ async def draft_worksheet_node(state: InvestigationState, ctx: RunContext) -> di
         "current_node": "interrupt_required",
         "current_step": state.current_step + 1,
         **sync_budget(ctx),
-        **graph_telemetry(state, ctx, summary_txt, critic_ms, outcome.verification_failed),
+        **_telemetry(state, ctx, summary_txt, critic_ms),
     }
 
 

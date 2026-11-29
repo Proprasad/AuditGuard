@@ -163,9 +163,10 @@ async def test_w3_03_dynamic_account_transactions_days_back_and_counterparty_his
         ):
             conn.execute(
                 "INSERT OR IGNORE INTO customers "
-                "(customer_id, full_name, occupation, declared_annual_income_inr, risk_rating, onboarding_date) "
-                "VALUES (?, ?, 'TRADER', '4800000.00', 'MEDIUM', '2024-01-01')",
-                (cid, name),
+                "(customer_id, full_name, synthetic_pan_hash, kyc_tier, occupation, "
+                "declared_annual_income_inr, risk_rating, onboarding_date) "
+                "VALUES (?, ?, ?, 'FULL', 'TRADER', '4800000.00', 'MEDIUM', '2024-01-01')",
+                (cid, name, f"PANHASH-{cid}"),
             )
             conn.execute(
                 "INSERT OR IGNORE INTO accounts "

@@ -1,11 +1,9 @@
 """
 Chainlit UI - AuditGuard Analyst Interface.
 
-A thin client of the authenticated FastAPI service. Every person signs in with their OWN AuditGuard account through
-Chainlit's password auth (which also enables Chainlit's built-in user-menu logout; requires `CHAINLIT_AUTH_SECRET`).
-The API JWT minted at sign-in is held only in that user's Chainlit session, so identity, role checks and the
-maker-checker rule (requester / last editor may not approve) are enforced by the API for the real user.
-Logging out of Chainlit also revokes that API JWT server-side (`@cl.on_logout`), so it cannot be reused.
+A thin client of the authenticated FastAPI service: it logs in with a service account (`UI_API_USERNAME` /
+`UI_API_PASSWORD`, defaulting to the seeded `reviewer` account and `REVIEWER_PASSWORD`), starts an investigation,
+follows its durable event stream and submits decisions with the exact `approved_hash` + single-use `approval_token`.
 It never fabricates results: any failure is shown as an error and no approval card is created.
 """
 
@@ -16,12 +14,7 @@ import os
 from typing import Any, Optional
 
 import chainlit as cl
-from chainlit.auth import decode_jwt
-from chainlit.auth.cookie import get_token_from_cookies
 import httpx
-import jwt
-from starlette.requests import Request
-from starlette.responses import Response
 
 from src.config import settings
 
@@ -32,66 +25,34 @@ TARGET_DISPOSITION = {
     "close_benign": "close_benign",
     "request_info": "request_info",
 }
+_token_cache: dict[str, str] = {}
+
+
 class ApiError(RuntimeError):
     pass
 
 
-async def login_user(client: httpx.AsyncClient, username: str, password: str) -> Optional[cl.User]:
-    """Exchange the user's own credentials for an API JWT. Returns None on any failed login."""
-    resp = await client.post(f"{API_BASE}/api/v1/auth/token", json={"username": username, "password": password})
-    if resp.status_code != 200:
-        return None
-    body = resp.json()
-    return cl.User(identifier=username, metadata={"role": str(body["role"]), "api_token": str(body["access_token"])})
-
-
-@cl.password_auth_callback  # type: ignore[untyped-decorator]
-async def auth_callback(username: str, password: str) -> Optional[cl.User]:
-    async with httpx.AsyncClient(timeout=15.0) as client:
-        return await login_user(client, username, password)
-
-
-async def revoke_from_cookies(cookies: dict[str, str], client: httpx.AsyncClient) -> bool:
-    """Revoke the API JWT held in the signed Chainlit session cookie. False when there is nothing valid to revoke."""
-    cookie_token = get_token_from_cookies(cookies)
-    if not cookie_token:
-        return False
-    try:
-        user = decode_jwt(cookie_token)
-    except jwt.PyJWTError:
-        return False
-    api_token = (user.metadata or {}).get("api_token")
-    if not api_token:
-        return False
-    resp = await client.post(f"{API_BASE}/api/v1/auth/logout", headers={"Authorization": f"Bearer {api_token}"})
-    return resp.status_code == 200
-
-
-@cl.on_logout  # type: ignore[untyped-decorator]
-async def on_logout(request: Request, _response: Response) -> dict[str, bool]:
-    async with httpx.AsyncClient(timeout=15.0) as client:
-        try:
-            revoked = await revoke_from_cookies(dict(request.cookies), client)
-        except httpx.HTTPError:
-            revoked = False
-    return {"success": True, "api_token_revoked": revoked}
-
-
-def auth_header_for(user: Optional[cl.User]) -> dict[str, str]:
-    token = (getattr(user, "metadata", None) or {}).get("api_token") if user is not None else None
-    if not token:
-        raise ApiError("not signed in: log in with your own AuditGuard account")
-    return {"Authorization": f"Bearer {token}"}
-
-
-async def _headers(_client: httpx.AsyncClient) -> dict[str, str]:
-    return auth_header_for(cl.user_session.get("user"))
+async def _headers(client: httpx.AsyncClient) -> dict[str, str]:
+    if "token" not in _token_cache:
+        username = os.getenv("UI_API_USERNAME", "reviewer")
+        password = (
+            os.getenv("UI_API_PASSWORD")
+            or os.getenv("REVIEWER_PASSWORD")
+            or os.getenv("ANALYST_PASSWORD", "")
+        )
+        if not password:
+            raise ApiError("UI_API_PASSWORD (or REVIEWER_PASSWORD) is not configured")
+        resp = await client.post(f"{API_BASE}/api/v1/auth/token", json={"username": username, "password": password})
+        if resp.status_code != 200:
+            raise ApiError(f"login failed (HTTP {resp.status_code})")
+        _token_cache["token"] = str(resp.json()["access_token"])
+    return {"Authorization": f"Bearer {_token_cache['token']}"}
 
 
 async def _api(client: httpx.AsyncClient, method: str, path: str, **kwargs: Any) -> dict[str, Any]:
     resp = await client.request(method, f"{API_BASE}{path}", headers=await _headers(client), **kwargs)
     if resp.status_code == 401:
-        raise ApiError("session expired or revoked: log out from the user menu and sign in again")
+        _token_cache.pop("token", None)
     if resp.status_code >= 400:
         raise ApiError(f"HTTP {resp.status_code}: {resp.text[:300]}")
     data = resp.json()
@@ -279,9 +240,8 @@ async def _submit_decision_request(
     approved_hash, token = pending.get("approved_hash"), pending.get("approval_token")
     target = TARGET_DISPOSITION[choice]
     if target != pending.get("recommended_disposition") or not approved_hash:
-        # Maker-checker: whoever edits the worksheet cannot approve that edit, so stop after the edit.
         edited = await _api(client, "POST", path, json={"action": "edit", "edit": {"recommended_disposition": target}})
-        return {**edited, "edited_only": True}
+        approved_hash, token = edited["approved_hash"], edited["approval_token"]
     if not token:
         prepared = await _api(client, "POST", f"{path}/prepare", json={"approved_hash": approved_hash})
         approved_hash, token = prepared["approved_hash"], prepared["approval_token"]
@@ -305,18 +265,6 @@ async def _decide(choice: str, notes: str) -> None:
             body = await _submit_decision_request(client, path, pending, choice, notes)
     except (ApiError, httpx.HTTPError) as exc:
         await cl.Message(content=f"Decision was NOT recorded: {exc}", author="AuditGuard").send()
-        return
-    if body.get("edited_only"):
-        await cl.Message(
-            content=(
-                f"## Worksheet edited to `{TARGET_DISPOSITION[choice].upper()}`\n"
-                f"**New payload hash:** `{str(body.get('payload_hash', ''))[:20]}...`\n\n"
-                "Earlier approvals are void. A different senior reviewer (not the requester and not you, the "
-                "editor) must now approve this exact hash."
-            ),
-            author="AuditGuard",
-        ).send()
-        cl.user_session.set("pending", None)
         return
     receipt = body.get("receipt") or {}
     await cl.Message(

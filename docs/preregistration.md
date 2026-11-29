@@ -6,8 +6,9 @@
 
 ## 1. Datasets, Splits, and Held-Out Isolation
 
-- **Primary Evaluation Split (`held_out` / `v2_held_out`):** `120` cases in `eval/golden_v2/held_out/` spanning 5 top-level typology families (`layering`, `layering_benign_cover`, `benign_lookalike`, `incomplete_data`, `ambiguous`) including held-out-only structural sub-variants (`three_tier_partial`, `round_trip`, `all_intermediaries_registered_merchants`, `franchise_royalty`, `cooperative_disbursal`, `stale_registry`, `conflicting_kyc_registry`).
-- **Adversarial Challenge Slice (`challenge` / `v2_challenge`):** `30` hard adversarial cases in `eval/golden_v2/challenge/` (`forged_registry`, `decoy_memo`, multi-tier skims, conflicting records).
+- **Primary Evaluation Split (`held_out` / `v2_held_out`):** `120` cases in `eval/golden_v2/held_out/` spanning 5 top-level typology families (`layering`, `layering_benign_cover`, `benign_lookalike`, `incomplete_data`, `ambiguous`) including held-out-only structural sub-variants (`three_tier_partial`, `round_trip`, `all_intermediaries_registered_merchants`, `franchise_royalty`, `cooperative_disbursal`, `stale_registry`, `conflicting_kyc_registry`) and `17` **IBM-inspired graph topologies (timestamps normalized to 2026, amounts rescaled to INR via fixed FX)** (`33` across `11 dev / 17 held_out / 5 challenge`).
+- **Coverage Expansion Slice (`coverage_expansion` / `v2_expansion`):** `10` additional synthetic INR cases (`CASE-V2-0401..0410`) in `eval/golden_v2/coverage_expansion/` (`4` benign multi-hop diamond/cycle look-alikes, `3` PEP EDD/layering cases, and `3` UAPA/UNSC sanctions watchlist & homonym false-positive cases), kept physically separate from `eval/golden_v2/held_out/` so the original `120`-case held-out baseline remains 100% comparable while `--split held_out_expanded` evaluates all `130` cases together.
+- **Adversarial Challenge Slice (`challenge` / `v2_challenge`):** `30` hard adversarial cases in `eval/golden_v2/challenge/` (`forged_registry`, `decoy_memo`, multi-tier skims, conflicting records). Memo prompt-injection evaluation (`90` data-path injection payloads + `320` benign trap memos) is isolated in `eval/red_team_v2/` (Experiment E2).
 - **Development Split (`dev` / `v2_dev`):** `60` cases in `data/golden_v2/dev/` used exclusively for prompt iteration, E3 Reflexion lesson generation, judge few-shot anchors, and the 10-case CI replay smoke gate.
 - **Anti-Shortcut Reference Baselines (`eval/shortcuts.py`):** Reported alongside all E1 modes on `held_out`:
   1. Root KYC decision tree (`depth <= 3`)
@@ -59,12 +60,3 @@ All four modes (`c0_fixed`, `rule_engine`, `c1_single`, `c2_multi`) execute unde
 2. **Continuous & Composite Metrics:** Reported with **10,000-iteration cluster-bootstrap 95% confidence intervals**, clustering on case sub-variant (`family`) so repeated structural templates do not overstate precision.
 3. **Mode Comparisons:** Evaluated via **10,000-iteration paired cluster-bootstrap 95% CIs** on case-matched differences `(mode_A - mode_B)` plus **exact two-sided McNemar's test** for `disposition_accuracy` and standardized paired effect size (`cohens_d`).
 4. **Honest Inference Rule:** **No mode or ablation is claimed to "outperform" another unless the paired 95% confidence interval excludes `0`.** Null, negative, or trade-off findings (e.g., `rule_engine` winning on cost/latency or matching LLM accuracy on clean cases) are reported verbatim without post-hoc hypothesis edits.
-
-## Amendment 2026-11-28 (audit Wave 2)
-
-- **E3 per-lesson ablation (AG-32):** `config/experiments/E3.yaml` sets `lesson_ablation: true`.
-  - It adds one `playbook_on_minus_<ID>` arm per approved lesson.
-  - The E3 summary gains a `lesson_report`: playbook sha256, approved lessons, lessons without a recorded human reviewer, lesson prompt size, per-case cost delta versus `playbook_off_memory_on`, and a per-lesson **harmful** flag. A lesson is harmful when removing it raises accuracy, or keeps accuracy and lowers weighted error cost.
-  - The existing arms are unchanged.
-- **Lesson retrieval (AG-06):** lessons are now offered only when their precondition matches the observed case features (top 2, minimum overlap 3), not top-3 by a constant query. E3 `playbook_on` arms run with the new rule.
-- **C2 replans (AG-12):** C2 can now replan up to `budgets.max_replans`, counted on the supervisor side, not exactly once. C2 E1/E3 results are not comparable with runs before this date.

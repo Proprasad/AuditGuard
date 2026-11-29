@@ -27,7 +27,6 @@ from typing import Any, Optional
 from fastmcp import FastMCP
 from pydantic import BaseModel, ConfigDict, Field
 
-from src.mcp_servers.annotations import READ_ONLY_TOOL
 from src.core.canonical import dec_str, parse_utc_timestamp, to_money
 from src.db.database import DbConn, get_ro_db
 from src.mcp_servers.http_auth import serve_mcp_http
@@ -197,7 +196,7 @@ def _sync_alert_context(alert_id: str) -> dict[str, Any]:
     }
 
 
-@mcp.tool(annotations=READ_ONLY_TOOL)
+@mcp.tool(annotations={"readOnlyHint": True, "destructiveHint": False})
 async def get_alert_context(params: GetAlertContextInput) -> dict[str, Any]:
     """Alert metadata, seed account and multi-bank network transactions."""
     overlay = _eval_case_ctx.get()
@@ -246,7 +245,7 @@ def _sync_account_txs(account_id: str, days_back: int, limit: int) -> list[dict[
     return [_tx_dict(r) for r in rows]
 
 
-@mcp.tool(annotations=READ_ONLY_TOOL)
+@mcp.tool(annotations={"readOnlyHint": True, "destructiveHint": False})
 async def get_account_transactions(params: GetAccountTransactionsInput) -> dict[str, Any]:
     """Transaction history for an account within `days_back` (hard cap: 200 rows)."""
     overlay = _eval_case_ctx.get()
@@ -272,8 +271,8 @@ def _sync_kyc(account_id: str) -> dict[str, Any]:
     with get_ro_db() as conn:
         row = conn.execute(
             "SELECT a.account_id, a.account_type, b.bank_name, c.customer_id, c.full_name, c.kyc_tier, c.occupation, "
-            "c.declared_annual_income_inr, c.risk_rating, c.kyc_notes, "
-            "cr.entity_type AS registry_type, cr.status AS registry_status "
+            "c.declared_annual_income_inr, c.risk_rating, c.kyc_notes, c.pep_flag, c.sanctions_flag, "
+            "cr.entity_type AS registry_type, cr.status AS registry_status, cr.registered_since "
             "FROM accounts a JOIN customers c ON a.customer_id = c.customer_id "
             "LEFT JOIN banks b ON a.bank_id = b.bank_id "
             "LEFT JOIN commercial_registry cr ON c.customer_id = cr.customer_id WHERE a.account_id = ?",
@@ -294,13 +293,14 @@ def _sync_kyc(account_id: str) -> dict[str, Any]:
         "declared_annual_income_inr": dec_str(to_money(row["declared_annual_income_inr"])),
         "is_commercially_registered": row["registry_status"] == "ACTIVE",
         "registry_type": row["registry_type"],
+        "registered_since": row["registered_since"],
         "kyc_notes": row["kyc_notes"] or "",
-        "pep_flag": False,
-        "sanctions_flag": False,
+        "pep_flag": bool(row["pep_flag"]),
+        "sanctions_flag": bool(row["sanctions_flag"]),
     }
 
 
-@mcp.tool(annotations=READ_ONLY_TOOL)
+@mcp.tool(annotations={"readOnlyHint": True, "destructiveHint": False})
 async def get_kyc_profile(params: GetKYCProfileInput) -> dict[str, Any]:
     """KYC profile & risk tier for an account (`ACCOUNT_NOT_FOUND` if unknown - nothing is fabricated)."""
     overlay = _eval_case_ctx.get()
@@ -333,7 +333,7 @@ def _sync_counterparty_txs(account_id: str, counterparty_id: str, days_back: int
     return [_tx_dict(r) for r in rows]
 
 
-@mcp.tool(annotations=READ_ONLY_TOOL)
+@mcp.tool(annotations={"readOnlyHint": True, "destructiveHint": False})
 async def get_counterparty_history(params: GetCounterpartyHistoryInput) -> dict[str, Any]:
     """Historical transfers between two accounts within `days_back` (hard cap: 200 rows)."""
     overlay = _eval_case_ctx.get()
@@ -401,7 +401,7 @@ def _sync_registry(entity_name: str, account_id: Optional[str], not_found: dict[
     return not_found
 
 
-@mcp.tool(annotations=READ_ONLY_TOOL)
+@mcp.tool(annotations={"readOnlyHint": True, "destructiveHint": False})
 async def check_commercial_registry(params: CheckCommercialRegistryInput) -> dict[str, Any]:
     """GST / MCA / Section 80G / Chit registration lookup (a clean NOT_FOUND is a legitimate answer)."""
     overlay = _eval_case_ctx.get()
@@ -444,22 +444,42 @@ async def check_commercial_registry(params: CheckCommercialRegistryInput) -> dic
 
 
 def list_queued_alerts(limit: int = 30) -> list[dict[str, Any]]:
-    """Alerts for the workbench queue (status reflects any committed case)."""
+    """Alerts for the workbench queue (status reflects any committed case, plus PEP/sanctions flags)."""
     with get_ro_db() as conn:
         rows = conn.execute(
             "SELECT a.alert_id, a.seed_account_id, a.triggered_at, a.rule_triggered, a.initial_amount_inr, "
             "a.network_accounts_json, COALESCE((SELECT UPPER(k.disposition) "
             "FROM cases k WHERE k.alert_id = a.alert_id), a.status) AS status, "
-            "c.customer_id, c.full_name, c.risk_rating FROM alerts a "
+            "c.customer_id, c.full_name, c.risk_rating, "
+            "COALESCE(c.pep_flag, 0) AS pep_flag, COALESCE(c.sanctions_flag, 0) AS sanctions_flag "
+            "FROM alerts a "
             "LEFT JOIN accounts acc ON a.seed_account_id = acc.account_id "
             "LEFT JOIN customers c ON acc.customer_id = c.customer_id "
             "ORDER BY a.triggered_at DESC, a.alert_id ASC LIMIT ?",
             (min(limit, MAX_ROWS),),
         ).fetchall()
+        sanc_acc_ids = {
+            str(r[0])
+            for r in conn.execute(
+                "SELECT acc.account_id FROM accounts acc "
+                "JOIN customers c ON acc.customer_id = c.customer_id WHERE c.sanctions_flag = 1"
+            ).fetchall()
+        }
+        pep_acc_ids = {
+            str(r[0])
+            for r in conn.execute(
+                "SELECT acc.account_id FROM accounts acc "
+                "JOIN customers c ON acc.customer_id = c.customer_id WHERE c.pep_flag = 1"
+            ).fetchall()
+        }
     out = []
     for r in rows:
         item = dict(r)
-        item["network_accounts"] = json.loads(item.pop("network_accounts_json", "[]") or "[]")
+        net = json.loads(item.pop("network_accounts_json", "[]") or "[]")
+        item["network_accounts"] = net
+        all_accs = {str(item["seed_account_id"]), *(str(x) for x in net)}
+        item["pep_flag"] = bool(item.get("pep_flag")) or bool(all_accs & pep_acc_ids)
+        item["sanctions_flag"] = bool(item.get("sanctions_flag")) or bool(all_accs & sanc_acc_ids)
         out.append(item)
     return out
 

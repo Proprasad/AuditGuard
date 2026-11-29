@@ -11,9 +11,9 @@ from __future__ import annotations
 import threading
 from collections.abc import Mapping
 from dataclasses import dataclass
-from decimal import Decimal, InvalidOperation
+from decimal import Decimal
 from pathlib import Path
-from typing import Any, Literal
+from typing import Any
 
 import yaml
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator, model_validator
@@ -59,13 +59,9 @@ class Price(_Strict):
         return _lenient_decimal(v)
 
 
-MAX_REPLANS_CEILING = 10
-
-
 class Budgets(_Strict):
     max_tool_calls: int = Field(gt=0)
-    # Bounded so the replan loop and its derived LangGraph recursion limit stay small (audit AG2-20).
-    max_replans: int = Field(ge=0, le=MAX_REPLANS_CEILING)
+    max_replans: int = Field(ge=0)
     max_critique_retries: int = Field(ge=0)
     max_cost_usd_per_case: Decimal
 
@@ -153,81 +149,15 @@ class Structuring(_Strict):
 
 class MemoryPolicy(_Strict):
     short_term_window_messages: int = Field(gt=0)
-    live_context_window_messages: int = Field(gt=0)
-    subject_history_max_episodes: int = Field(gt=0)
-
-
-class LessonRetrieval(_Strict):
-    top_k: int = Field(gt=0)
-    min_overlap: int = Field(gt=0)
-
-
-class DenseBlend(_Strict):
-    svd: Decimal
-    subword: Decimal
-
-
-class RerankWeights(_Strict):
-    rrf: Decimal
-    bm25: Decimal
-    dense: Decimal
-    coverage: Decimal
-    bigram: Decimal
-    title: Decimal
-    id_hit: Decimal
-
-
-class AbstentionThresholds(_Strict):
-    bm25_min: Decimal
-    bm25_soft_min: Decimal
-    bm25_per_token: Decimal
-    dense_min: Decimal
-    coverage_min: Decimal
-    term_hit_min: int = Field(ge=1)
-    short_query_bm25_min: Decimal
-    short_query_dense_min: Decimal
-    low_term_dense_min: Decimal
 
 
 class RetrievalPolicy(_Strict):
-    backend: Literal["builtin", "neural"] = "builtin"
     embedding_model: str
     reranker_model: str
-    embedding_query_prefix: str = ""
-    expansion_table_sha256: str
     rrf_k: int
     top_k_dense: int
     top_k_bm25: int
     top_k_final: int
-    bm25_k1: Decimal
-    bm25_b: Decimal
-    dense_blend: DenseBlend
-    rerank_weights: RerankWeights
-    abstention: AbstentionThresholds
-
-
-class AgentLimits(_Strict):
-    c1_max_turns: int = Field(gt=0)
-    c2_specialist_max_turns: int = Field(gt=0)
-    c2_replan_handoff_budget: int = Field(gt=0)
-    c2_replan_max_turns: int = Field(gt=0)
-
-
-class ApprovalPolicy(_Strict):
-    token_ttl_seconds: int = Field(gt=0)
-
-
-class ReflectorPolicy(_Strict):
-    temperature: Decimal
-    max_tokens: int = Field(gt=0)
-
-
-class QueryTypology(_Strict):
-    """Cut-offs that pick the case-specific regulatory query in `src/agent/gathering.py`."""
-
-    multi_tier_min_hops: int = Field(gt=0)
-    fee_skim_min_retention_pct: Decimal
-    staggered_min_span_days: int = Field(gt=0)
 
 
 class ScoringConfig(_Strict):
@@ -277,11 +207,6 @@ class PolicyConfig(_Strict):
     scoring: ScoringConfig
     memory: MemoryPolicy
     retrieval: RetrievalPolicy
-    agent_limits: AgentLimits
-    approval: ApprovalPolicy
-    reflector: ReflectorPolicy
-    query_typology: QueryTypology
-    lesson_retrieval: LessonRetrieval
 
     @model_validator(mode="after")
     def _models_allowed(self) -> PolicyConfig:
@@ -329,7 +254,7 @@ class PolicyConfig(_Strict):
         if "amount_tolerance" in params and params["amount_tolerance"] is not None:
             try:
                 tol = Decimal(str(params["amount_tolerance"]))
-            except (InvalidOperation, ValueError, TypeError):  # a malformed literal is a violation (AG2-29)
+            except Exception:  # noqa: BLE001 - any malformed literal is a violation
                 tol = None
             rng_t = gb.amount_tolerance
             if tol is None or not rng_t.min <= tol <= rng_t.max:
@@ -417,7 +342,6 @@ class BudgetLedger:
         self._tokens_out = 0
         self._replans = 0
         self._critique_retries = 0
-        self._reserved = Decimal("0")  # estimated cost of LLM calls in flight (audit AG2-10)
 
     # -- tool calls --------------------------------------------------------------------------------
     def try_consume_tool_call(self, *, reserve: int = 0, allow_over_cost: bool = False) -> BudgetVerdict:
@@ -440,32 +364,16 @@ class BudgetLedger:
     # -- LLM calls ---------------------------------------------------------------------------------
     def check_llm_allowed(self, estimated_cost_usd: Decimal = Decimal("0")) -> BudgetVerdict:
         with self._lock:
-            return self._llm_verdict(estimated_cost_usd)
-
-    def _llm_verdict(self, estimated_cost_usd: Decimal) -> BudgetVerdict:
-        committed = self._cost + self._reserved
-        if self._cost >= self._budgets.max_cost_usd_per_case or committed + estimated_cost_usd > (
-            self._budgets.max_cost_usd_per_case
-        ):
-            return BudgetVerdict(
-                False,
-                "BUDGET_EXCEEDED",
-                f"Cost budget exhausted (${self._cost} spent + ${self._reserved} in flight + "
-                f"${estimated_cost_usd} next call > ${self._budgets.max_cost_usd_per_case})",
-            )
-        return BudgetVerdict(True)
-
-    def try_reserve_llm(self, estimated_cost_usd: Decimal) -> BudgetVerdict:
-        """Atomically check and reserve a call's worst-case cost, so concurrent calls cannot overshoot together."""
-        with self._lock:
-            verdict = self._llm_verdict(estimated_cost_usd)
-            if verdict.allowed:
-                self._reserved += estimated_cost_usd
-            return verdict
-
-    def release_llm_reservation(self, estimated_cost_usd: Decimal) -> None:
-        with self._lock:
-            self._reserved = max(Decimal("0"), self._reserved - estimated_cost_usd)
+            if (
+                self._cost >= self._budgets.max_cost_usd_per_case
+                or self._cost + estimated_cost_usd > self._budgets.max_cost_usd_per_case
+            ):
+                return BudgetVerdict(
+                    False,
+                    "BUDGET_EXCEEDED",
+                    f"Cost budget exhausted (${self._cost}/${self._budgets.max_cost_usd_per_case})",
+                )
+            return BudgetVerdict(True)
 
     def record_llm_usage(self, tokens_in: int, tokens_out: int, cost_usd: Decimal) -> None:
         with self._lock:

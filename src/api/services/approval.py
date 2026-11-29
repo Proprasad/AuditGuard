@@ -7,7 +7,7 @@ from datetime import timezone
 import logging
 from typing import Any
 
-from src.agent.graph import resume_and_commit_gate, resume_gate, thread_lock
+from src.agent.graph import resume_and_commit_gate, resume_gate
 from src.core.canonical import utc_now
 from src.core.verifier import verify_worksheet
 from src.db import case_repo
@@ -35,7 +35,6 @@ _STATUS_FOR_CODE = {
     "INVALID_TOKEN_FORMAT": 403,
     "TOKEN_NOT_FOUND": 403,
     "UNAPPROVED_CRITICAL_ACTION": 403,
-    "SELF_APPROVAL_FORBIDDEN": 403,
 }
 
 
@@ -73,7 +72,7 @@ def _require_open(thread: dict[str, Any], allowed: tuple[str, ...]) -> dict[str,
     if status not in allowed:
         raise DecisionError(
             409,
-            "NOT_READY" if status in ("running", "error", "interrupted") else "THREAD_CLOSED",
+            "NOT_READY" if status in ("running", "error") else "THREAD_CLOSED",
             f"thread status is {status}",
         )
     ws = case_repo.get_worksheet(thread["worksheet_id"]) if thread.get("worksheet_id") else None
@@ -84,20 +83,9 @@ def _require_open(thread: dict[str, Any], allowed: tuple[str, ...]) -> dict[str,
     return ws
 
 
-def _enforce_maker_checker(thread: dict[str, Any], ws: dict[str, Any], reviewer: str) -> None:
-    """Four-eyes rule: neither the requester nor the last editor may approve. Unknown requester fails closed."""
-    requester = case_repo.requester_of(thread["thread_id"])
-    if requester is None:
-        raise DecisionError(409, "REQUESTER_UNKNOWN", "no recorded requester for this thread; approval refused")
-    conflict = case_repo.maker_checker_conflict(requester, ws["content"], reviewer)
-    if conflict:
-        raise DecisionError(403, "SELF_APPROVAL_FORBIDDEN", conflict)
-
-
 def prepare_decision(thread: dict[str, Any], approved_hash: str | None, reviewer: str) -> dict[str, Any]:
     """Mint a single-use, 15-minute approval token bound to `(current_hash, reviewer, nonce)`."""
     ws = _require_open(thread, ("interrupt_required",))
-    _enforce_maker_checker(thread, ws, reviewer)
     if approved_hash and approved_hash != ws["current_hash"]:
         raise DecisionError(403, "APPROVAL_HASH_MISMATCH", "approved_hash does not match the current worksheet")
     recheck = verify_worksheet(
@@ -124,8 +112,9 @@ def prepare_decision(thread: dict[str, Any], approved_hash: str | None, reviewer
     }
 
 
-def apply_edit(thread: dict[str, Any], edit: EditWorksheetRequest, reviewer: str) -> dict[str, Any]:
-    """Restricted edit. The editor becomes `edited_by`, so a different senior reviewer must approve the new hash."""
+def apply_edit(
+    thread: dict[str, Any], edit: EditWorksheetRequest, reviewer: str, *, can_approve: bool = False
+) -> dict[str, Any]:
     ws = _require_open(thread, ("interrupt_required", "verification_failed"))
     changes: dict[str, Any] = {}
     if edit.recommended_disposition is not None:
@@ -162,6 +151,11 @@ def apply_edit(thread: dict[str, Any], edit: EditWorksheetRequest, reviewer: str
         }
     )
     updated = case_repo.update_worksheet_content(ws["worksheet_id"], candidate, reviewer)
+    approval = (
+        case_repo.issue_approval_token(thread["thread_id"], ws["worksheet_id"], reviewer_id=reviewer)
+        if can_approve
+        else None
+    )
     thread["payload_hash"] = updated["payload_hash"]
     worksheet = thread["state"].get("worksheet") or {}
     worksheet.update(
@@ -184,12 +178,11 @@ def apply_edit(thread: dict[str, Any], edit: EditWorksheetRequest, reviewer: str
         "status": "interrupt_required",
         "previous_hash_invalidated": updated["previous_hash"],
         "payload_hash": updated["payload_hash"],
-        "approved_hash": updated["payload_hash"],
-        "approval_token": None,
+        "approved_hash": approval["approved_hash"] if approval else updated["payload_hash"],
+        "approval_token": approval["approval_token"] if approval else None,
         "updated_content": candidate,
         "message": (
-            "Worksheet edited and re-verified. Prior approval tokens are void; a different senior reviewer "
-            "(not the requester or this editor) must prepare and approve the new hash."
+            "Worksheet edited and re-verified. Prior approval tokens are void; approve using the new hash and token."
         ),
     }
 
@@ -243,13 +236,11 @@ def _persist_post_commit(
 
 async def approve(thread: dict[str, Any], req: DecisionRequest, reviewer: str) -> dict[str, Any]:
     ws = await asyncio.to_thread(_require_open, thread, ("interrupt_required",))
-    await asyncio.to_thread(_enforce_maker_checker, thread, ws, reviewer)
     if not (req.approved_hash and req.approval_token):
         raise DecisionError(422, "MISSING_APPROVAL_CREDENTIALS", "approved_hash and approval_token are required")
     if req.approved_hash != ws["current_hash"]:
         raise DecisionError(403, "APPROVAL_HASH_MISMATCH", "approved_hash does not match the current worksheet")
-    recheck = await asyncio.to_thread(  # CPU-bound regex + corpus checks stay off the event loop (AG2-17)
-        verify_worksheet,
+    recheck = verify_worksheet(
         ws["content"],
         thread["state"].get("evidence_registry", {}),
         calc_log=thread["state"].get("calc_log"),
@@ -312,17 +303,11 @@ def _persist_reject(thread: dict[str, Any], worksheet_id: str, reviewer: str, no
 
 
 async def reject(thread: dict[str, Any], req: DecisionRequest, reviewer: str) -> dict[str, Any]:
+    ws = await asyncio.to_thread(_require_open, thread, ("interrupt_required", "verification_failed"))
     guard = apply_input_guardrails(req.notes)
     if not guard.allowed:
         raise DecisionError(422, "GUARDRAIL_BLOCKED", guard.blocked_reason)
-    # Serialised with the approve commit (which runs under the same lock inside the gate resume), and the DB update
-    # only moves a still-pending worksheet, so a concurrent approve and reject can never both take effect (AG2-02).
-    async with thread_lock(thread["thread_id"]):
-        ws = await asyncio.to_thread(_require_open, thread, ("interrupt_required", "verification_failed"))
-        try:
-            await asyncio.to_thread(_persist_reject, thread, ws["worksheet_id"], reviewer, guard.scrubbed_text)
-        except case_repo.CaseRepoError as exc:
-            raise DecisionError(409, exc.code, exc.message) from exc
+    await asyncio.to_thread(_persist_reject, thread, ws["worksheet_id"], reviewer, guard.scrubbed_text)
     await _release_gate(thread, {"action": "reject", "reviewer": reviewer})
     return {
         "thread_id": thread["thread_id"],

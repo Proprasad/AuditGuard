@@ -133,7 +133,7 @@ def run_retrieval_benchmark(bench_path: Path = BENCH_V2_PATH) -> dict[str, Any]:
     bm25_r1 = results["bm25_only"]["recall_at_1"]
     default_r1 = results[DEFAULT_RETRIEVAL_MODE]["recall_at_1"]
     return {
-        "benchmark_path": str(bench_path),
+        "benchmark_path": bench_path.as_posix(),
         "total_queries": len(queries),
         "n_answerable": sum(1 for q in queries if not q.get("unanswerable", False)),
         "n_unanswerable": sum(1 for q in queries if q.get("unanswerable", False)),
