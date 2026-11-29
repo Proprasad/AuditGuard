@@ -5,9 +5,9 @@ from __future__ import annotations
 import asyncio
 from datetime import datetime, timezone
 from decimal import Decimal
-import json
 import os
 from pathlib import Path
+import re
 import tempfile
 import time
 from typing import Any, Optional
@@ -32,12 +32,21 @@ from eval.metrics import (
     validate_requested_metrics,
 )
 from eval.red_team_runner import evaluate_red_team_suite_impl, run_e2_from_config
+from eval.resume import (
+    ResumeMismatchError,
+    build_manifest,
+    case_file,
+    load_completed_case,
+    prepare_run_manifest,
+    write_json_atomic,
+    write_run_status,
+)
 from eval.shortcuts import evaluate_shortcuts
 from eval.stats import compute_paired_mode_table
 from src.agent.llm_client import is_live_llm_active
 from src.core.canonical import loads_json
 from src.core.verifier import verify_worksheet
-from src.llm.client import LLMClient, LLMClientProtocol
+from src.llm.client import LLMClient, LLMClientError, LLMClientProtocol
 from src.mcp_servers import bank_records
 from src.memory.store import memory_store
 
@@ -396,6 +405,7 @@ async def _execute_matrix_spec(
     shared_llm: Optional[LLMClient],
     run_id: str,
     cases_out_dir: Path,
+    resume: bool = False,
 ) -> tuple[dict[str, Any], list[dict[str, Any]]]:
     mode_name = str(spec_kwargs["mode"])
     is_det = mode_name in DETERMINISTIC_MODES
@@ -403,6 +413,7 @@ async def _execute_matrix_spec(
     exec_label = execution_label(mode_name, llm_mode_str)
     sem = asyncio.Semaphore(max(1, concurrency))
     repeat_runs: list[list[dict[str, Any]]] = []
+    reused = 0
 
     for rep_idx in range(n_reps):
         rep_seed = None if is_det else (base_seed + rep_idx)
@@ -413,6 +424,11 @@ async def _execute_matrix_spec(
             s_val: Optional[int] = rep_seed,
             r_i: int = rep_idx,
         ) -> dict[str, Any]:
+            nonlocal reused
+            out_f = case_file(cases_out_dir, label, r_i, str(rc["case_id"]))
+            if resume and (done := load_completed_case(out_f, str(rc["case_id"]), mode_name, s_val)) is not None:
+                reused += 1
+                return done
             async with sem:
                 res = await run_case(
                     rc,
@@ -427,8 +443,7 @@ async def _execute_matrix_spec(
                 res, g["gold_disposition"], g["expected_replan_required"], g["acceptable_dispositions"]
             )
             merged = {**res, **sc}
-            out_f = cases_out_dir / f"{label}__rep{r_i}__case_{rc['case_id']}.json"
-            await asyncio.to_thread(out_f.write_text, json.dumps(merged, indent=2), "utf-8")
+            await asyncio.to_thread(write_json_atomic, out_f, merged)
             return merged
 
         mode_results = list(
@@ -436,6 +451,8 @@ async def _execute_matrix_spec(
         )
         repeat_runs.append(mode_results)
 
+    if resume:
+        typer.echo(f"  [{label}] resumed {reused}/{n_reps * len(redacted_cases)} cases from {cases_out_dir}")
     agg = aggregate_mode_metrics(repeat_runs, gold_records, seed=base_seed, execution_label=exec_label)
     return agg, repeat_runs[-1]
 
@@ -467,6 +484,7 @@ def _maybe_run_challenge_slice(
     shared_llm: Optional[LLMClient],
     rid_v: str,
     cases_dir: Path,
+    resume: bool = False,
 ) -> dict[str, Any]:
     want_chal = bool(exp_config.get("include_challenge_slice")) and lim_v == 0
     if not (want_chal and eff_split in ("held_out", "v2_held_out")):
@@ -490,11 +508,31 @@ def _maybe_run_challenge_slice(
                 shared_llm=shared_llm,
                 run_id=rid_v,
                 cases_out_dir=cases_dir,
+                resume=resume,
             )
         )
         c_agg.pop("_case_series", None)
         challenge_out[label] = {"metrics": c_agg}
     return challenge_out
+
+
+def _start_run_bookkeeping(run_dir: Path, manifest: dict[str, Any], resume: bool) -> None:
+    try:
+        prepare_run_manifest(run_dir, manifest, resume)
+    except ResumeMismatchError as exc:
+        raise typer.BadParameter(str(exc)) from exc
+    write_run_status(run_dir, "running", resume=resume)
+
+
+_URL_RE = re.compile(r"https?://\S+")
+
+
+def _record_abort(run_dir: Path, run_id: str, exc: LLMClientError, completed: list[str]) -> None:
+    """Persist why the run stopped (URLs stripped, truncated) and how to continue it; case files stay on disk."""
+    reason = _URL_RE.sub("<url>", str(exc))[:400]
+    write_run_status(run_dir, "aborted", reason=reason, completed_specs=completed)
+    typer.echo(f"Run aborted by the LLM provider: {reason}", err=True)
+    typer.echo(f"Scored cases are kept. Continue with: --run-id {run_id} --resume (same settings).", err=True)
 
 
 @app.command()
@@ -510,6 +548,9 @@ def run(
     output: Optional[str] = typer.Option(None, help="Optional extra JSON summary output path"),
     limit: int = typer.Option(0, help="Limit number of cases (0 = all)"),
     min_accuracy: float = typer.Option(0.0, help="Fail with non-zero exit if mean accuracy < threshold"),
+    resume: bool = typer.Option(
+        False, "--resume", help="Reuse scored case files already in runs/<run_id>/ (requires --run-id)"
+    ),
 ) -> dict[str, Any]:
     """Run unified evaluation experiments E1-E4 on an isolated temporary DB, honouring the YAML config."""
     os.environ.pop("SQLITE_DB_PATH", None)
@@ -531,6 +572,9 @@ def run(
 
     eff_split = split_v if split_v is not None else str(exp_config.get("split", "dev"))
     eff_repeats = rep_v if rep_v is not None else int(exp_config.get("repeats", 1))
+    resume_v = resume is True
+    if resume_v and _unwrap_opt(run_id, str, None) is None:
+        raise typer.BadParameter("--resume needs the --run-id of the run to continue")
     run_dir = Path("runs") / rid_v
     cases_dir = run_dir / "cases"
     cases_dir.mkdir(parents=True, exist_ok=True)
@@ -542,6 +586,16 @@ def run(
 
     requested_metrics = list(exp_config.get("metrics", []))
     validate_requested_metrics(requested_metrics, is_red_team=False)
+    manifest = build_manifest(
+        exp_config,
+        experiment_id=cfg_name,
+        split=eff_split,
+        repeats=eff_repeats,
+        llm_mode=llm_mode_str,
+        seed=seed_v,
+        limit=lim_v,
+    )
+    _start_run_bookkeeping(run_dir, manifest, resume_v)
     if eff_split in ("held_out", "v2_held_out", "challenge", "v2_challenge", "v1_held_out"):
         assert_playbook_frozen_for_eval()
 
@@ -557,43 +611,49 @@ def run(
     hidden_by_label = ablation_label_map(exp_config)
     specs = _build_specs(exp_config)
     all_results: dict[str, dict[str, Any]] = {}
-    for label, s_kwargs in specs:
-        with lesson_ablation(memory_store, hidden_by_label.get(label, [])):
-            agg, last_cases = asyncio.run(
-                _execute_matrix_spec(
-                    label=label,
-                    spec_kwargs=s_kwargs,
-                    redacted_cases=redacted_cases,
-                    gold_records=gold_records,
-                    eff_repeats=eff_repeats,
-                    base_seed=seed_v,
-                    concurrency=conc_v,
-                    persist_eval=persist_eval,
-                    llm_mode_str=llm_mode_str,
-                    shared_llm=shared_llm,
-                    run_id=rid_v,
-                    cases_out_dir=cases_dir,
+    try:
+        for label, s_kwargs in specs:
+            with lesson_ablation(memory_store, hidden_by_label.get(label, [])):
+                agg, last_cases = asyncio.run(
+                    _execute_matrix_spec(
+                        label=label,
+                        spec_kwargs=s_kwargs,
+                        redacted_cases=redacted_cases,
+                        gold_records=gold_records,
+                        eff_repeats=eff_repeats,
+                        base_seed=seed_v,
+                        concurrency=conc_v,
+                        persist_eval=persist_eval,
+                        llm_mode_str=llm_mode_str,
+                        shared_llm=shared_llm,
+                        run_id=rid_v,
+                        cases_out_dir=cases_dir,
+                        resume=resume_v,
+                    )
                 )
+            for m_name in requested_metrics:
+                if m_name not in agg:
+                    raise NotImplementedError(f"Metric {m_name!r} missing from aggregated output")
+            typer.echo(
+                f"  [{label}] ({agg['execution_type']}, reps={agg['repeats_executed']}): "
+                f"Acc={agg['disposition_accuracy']:.1%} | ErrCost={agg['weighted_error_cost']:.2f} | "
+                f"FCR={agg['false_close_rate']:.1%} | Cost=${agg['cost_usd']:.4f}"
             )
-        for m_name in requested_metrics:
-            if m_name not in agg:
-                raise NotImplementedError(f"Metric {m_name!r} missing from aggregated output")
-        typer.echo(
-            f"  [{label}] ({agg['execution_type']}, reps={agg['repeats_executed']}): "
-            f"Acc={agg['disposition_accuracy']:.1%} | ErrCost={agg['weighted_error_cost']:.2f} | "
-            f"FCR={agg['false_close_rate']:.1%} | Cost=${agg['cost_usd']:.4f}"
+            if min_acc_v > 0.0 and label != "c0_fixed" and agg["disposition_accuracy"] < min_acc_v:
+                raise typer.Exit(code=1)
+            all_results[label] = {"metrics": agg, "cases": last_cases}
+
+        paired = compute_paired_mode_table(all_results, gold_records, seed_v)
+        for entry in all_results.values():
+            entry["metrics"].pop("_case_series", None)
+
+        challenge_out = _maybe_run_challenge_slice(
+            exp_config, eff_split, lim_v, specs, seed_v, conc_v, llm_mode_str, shared_llm, rid_v, cases_dir, resume_v
         )
-        if min_acc_v > 0.0 and label != "c0_fixed" and agg["disposition_accuracy"] < min_acc_v:
-            raise typer.Exit(code=1)
-        all_results[label] = {"metrics": agg, "cases": last_cases}
+    except LLMClientError as exc:
+        _record_abort(run_dir, rid_v, exc, sorted(all_results))
+        raise typer.Exit(code=2) from exc
 
-    paired = compute_paired_mode_table(all_results, gold_records, seed_v)
-    for entry in all_results.values():
-        entry["metrics"].pop("_case_series", None)
-
-    challenge_out = _maybe_run_challenge_slice(
-        exp_config, eff_split, lim_v, specs, seed_v, conc_v, llm_mode_str, shared_llm, rid_v, cases_dir
-    )
     v2_dev = load_cases("v2_dev")
     shortcut_out = (
         {"dev": evaluate_shortcuts(v2_dev, v2_dev), "target": evaluate_shortcuts(v2_dev, raw_cases)}
@@ -618,6 +678,7 @@ def run(
     if any(v.get("reflexion_enabled") for v in exp_config.get("variants", [])) or exp_config.get("reflexion_enabled"):
         summary_out["lesson_report"] = lesson_report(all_results, exp_config)
     write_run_artifacts(run_dir, summary_out, out_v)
+    write_run_status(run_dir, "complete", completed_specs=sorted(all_results))
     return summary_out
 
 
