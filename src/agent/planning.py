@@ -16,7 +16,7 @@ from typing import Any, Optional
 from src.agent import reasoning
 from src.agent.drafting import security_notes
 from src.agent.llm_client import LlmCallMeta, get_model_for_role
-from src.agent.tooling import GuardedToolbox
+from src.agent.tooling import GuardedToolbox, is_error
 from src.core.canonical import to_ratio
 from src.core.policy import BudgetLedger, PolicyConfig
 from src.memory.store import memory_store, trim_messages_with_summary
@@ -29,6 +29,10 @@ TOOL_CAPABILITIES = [
     "compliance-kb: hybrid RAG search & exact clause lookup over PMLA / RBI / FIU-IND clauses",
 ]
 _LESSON_PARAM_RE = re.compile(r"\b(time_window_days|max_hops|amount_tolerance)\b", re.IGNORECASE)
+
+
+class UnknownToolboxRole(KeyError):
+    """A node asked for a toolbox role this run context does not provide (audit AG-39)."""
 
 
 @dataclass
@@ -51,6 +55,11 @@ class RunContext:
     reflexion_enabled: bool = False
     memory_enabled: bool = True
     allow_llm: bool = True
+    # Internal: run the deterministic graph (crash-test hooks, resume of a deterministic thread) without implying
+    # "no LLM". An explicit `llm_mode="offline"` is different: it disables every LLM call (audit AG2-03).
+    force_deterministic: bool = False
+    # Runtime LLM switch (DB flag + key), resolved off the event loop before the graph is built (audit AG2-17).
+    live_llm_active: Optional[bool] = None
     llm_client: Optional[Any] = None
     llm_mode: Optional[str] = None
     run_id: Optional[str] = None
@@ -59,11 +68,40 @@ class RunContext:
     strong_model_override: Optional[str] = None
     seed: Optional[int] = None
     emit: Optional[Callable[[str, dict[str, Any]], None]] = None
+    offered_lessons: list[str] = field(default_factory=list)
     timings: dict[str, float] = field(default_factory=dict)
+    node_started_at: dict[str, str] = field(default_factory=dict)  # last start (UTC ISO) of each graph node
     last_graph_output: Optional[dict[str, Any]] = None
 
     def box(self, name: str) -> GuardedToolbox:
-        return self.boxes.get(name) or self.boxes["primary"]
+        """
+        The toolbox for `name`. Single-agent modes (C0, rule_engine, C1) have one toolbox, so every phase runs under
+        that agent's own allow-list. In multi-agent C2, where `primary` is the write-capable `reporter_critic`, an
+        unknown role raises instead of silently borrowing those rights (audit AG-39).
+        """
+        if name in self.boxes:
+            return self.boxes[name]
+        if set(self.boxes) == {"primary"}:
+            return self.boxes["primary"]
+        raise UnknownToolboxRole(f"no toolbox {name!r} in {self.mode} context (have {sorted(self.boxes)})")
+
+
+TOOL_EVENT_NODE = "tool_executed"
+
+
+async def emit_tool_event(ctx: RunContext, role: str, tool: str, result: dict[str, Any], call_index: int) -> None:
+    """Stream one LLM-requested tool call to the run's event sink as it completes (audit AG-29)."""
+    if ctx.emit is None:
+        return
+    failed = is_error(result)
+    payload = {
+        "role": role,
+        "tool": tool,
+        "status": "error" if failed else "ok",
+        "error_code": result.get("error_code") if failed else None,
+        "call_index": call_index,
+    }
+    await asyncio.to_thread(ctx.emit, TOOL_EVENT_NODE, payload)
 
 
 def resolve_model_for_role(ctx: RunContext, role: str, *, strong: bool = False) -> str:
@@ -217,8 +255,10 @@ async def plan_node(state: InvestigationState, ctx: RunContext) -> dict[str, Any
     typology_name = spec.name if spec else "Scatter-Gather"
     lessons: list[str] = []
     if ctx.reflexion_enabled and ctx.memory_enabled:
-        top = await asyncio.to_thread(memory_store.retrieve_top_lessons, f"{state.alert.rule_name} scatter gather", 3)
-        lessons = [f"[{les.lesson_id}] IF {les.trigger_precondition} THEN {les.actionable_rule}" for les in top]
+        from src.reflexion.retrieval import observed_feature_text, select_lessons
+
+        text = observed_feature_text(state.alert, state.fund_flow_paths, state.transactions)
+        lessons = await asyncio.to_thread(select_lessons, memory_store, text, ctx.policy)
     seeded = state.model_copy(update={"retrieved_lessons": lessons})
 
     base_params = GraphParams(**spec.default_graph_params) if spec else GraphParams.policy_default()

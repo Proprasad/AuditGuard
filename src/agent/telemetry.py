@@ -273,3 +273,12 @@ def compute_network_flow_summary(
         "timeline": timeline,
         "deterministic_findings": findings,
     }
+
+
+def step_status(*, failed: bool = False, degraded: bool = False) -> str:
+    """Workflow step status from what actually happened (audit AG2-08), never a fixed "completed"."""
+    return "failed" if failed else ("degraded" if degraded else "completed")
+
+
+def agent_status(tool_error_count: int) -> str:
+    return "completed_with_errors" if tool_error_count else "completed"

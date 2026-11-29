@@ -29,9 +29,10 @@ import httpx
 from pydantic import BaseModel, ConfigDict, ValidationError
 
 from src.config import get_policy, settings
+from src.core.canonical import dec_str
 from src.core.policy import BudgetLedger
 from src.db.database import get_db, init_db
-from src.guardrails.guardrails import apply_output_guardrails
+from src.guardrails.guardrails import apply_output_guardrails, wrap_untrusted_data
 
 SchemaT = TypeVar("SchemaT", bound=BaseModel)
 FLAG_ENABLED, FLAG_MODEL, FLAG_STRONG_MODEL = "llm_enabled", "llm_model", "llm_strong_model"
@@ -303,7 +304,7 @@ def _guard_optional(text: Any) -> Optional[str]:
 def _narrative_evidence_dict(
     alert_id: str,
     disposition: str,
-    confidence: float,
+    confidence: Decimal,
     replan_count: int,
     kyc_summaries: list[str],
     citations: list[str],
@@ -313,7 +314,7 @@ def _narrative_evidence_dict(
     return {
         "alert_id": alert_id,
         "recommended_disposition": disposition,
-        "assessment_confidence": round(confidence, 2),
+        "assessment_confidence": dec_str(confidence.quantize(Decimal("0.01"))),
         "replan_passes": replan_count,
         "kyc_and_commercial_registry": kyc_summaries[:4],
         "verified_citations": citations[:5],
@@ -348,7 +349,7 @@ async def synthesize_investigation_narrative(
     *,
     alert_id: str,
     disposition: str,
-    confidence: float,
+    confidence: Decimal,
     paths_summary: list[dict[str, Any]],
     kyc_summaries: list[str],
     citations: list[str],
@@ -369,7 +370,13 @@ async def synthesize_investigation_narrative(
     )
     messages = [
         {"role": "system", "content": NARRATIVE_SYSTEM_PROMPT},
-        {"role": "user", "content": f"Verified investigation evidence:\n{json.dumps(evidence, indent=2, default=str)}"},
+        {
+            # The evidence is structured and already screened, but it quotes tool output (KYC text, path IDs), so it
+            # travels in the same untrusted envelope as every other tool result (audit AG2-22).
+            "role": "user",
+            "content": "Verified investigation evidence:\n"
+            + wrap_untrusted_data(json.dumps(evidence, indent=2, default=str), "investigation_evidence"),
+        },
     ]
     if not ledger.check_llm_allowed(_estimate_call_ceiling_usd(chosen, role, messages)).allowed:
         return _offline_narrative(fallback_rationale)

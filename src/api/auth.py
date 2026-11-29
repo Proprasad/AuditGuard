@@ -94,8 +94,10 @@ def verify_jwt_token(token: str) -> dict[str, Any]:
         raise ValueError("JWT issuer/audience mismatch")
     if payload.get("role") not in ROLES or not payload.get("sub"):
         raise ValueError("JWT missing subject/role")
-    jti = str(payload.get("jti", ""))
-    if jti and is_token_revoked(jti):
+    jti = str(payload.get("jti") or "")
+    if not jti:  # every token we mint has one; without it logout revocation could never apply (audit AG-39)
+        raise ValueError("JWT missing jti")
+    if is_token_revoked(jti):
         raise ValueError("JWT has been revoked")
     return dict(payload)
 

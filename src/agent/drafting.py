@@ -11,8 +11,9 @@ Shared, FAIL-CLOSED worksheet drafting used by C0 / C1 / C2.
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
+from decimal import Decimal
 from typing import Any, Optional
 
 from src.agent.llm_client import synthesize_investigation_narrative
@@ -42,7 +43,23 @@ class DraftOutcome:
     llm_model: str
 
 
-DEFAULT_MISSING_EVIDENCE = ["Out-of-network beneficiary bank statements and source-of-funds documentation"]
+# Stated when the automated gap checks (`detect_missing_data`) find nothing. It replaces a fixed "out-of-network
+# statements are missing" claim that every worksheet used to carry whether or not it was true (audit AG2-04).
+NO_GAPS_DETECTED = (
+    "No evidence gaps detected by automated checks (KYC coverage, registry status, graph window, "
+    "out-of-bank counterparties)"
+)
+
+
+def missing_evidence_list(items: Optional[Sequence[str]]) -> list[str]:
+    """The worksheet's `missing_evidence`: the detected gaps, or the explicit no-gaps statement."""
+    found = [str(i) for i in (items or []) if str(i).strip()]
+    return found or [NO_GAPS_DETECTED]
+
+
+def missing_evidence_sentence(items: Optional[Sequence[str]]) -> str:
+    """Rationale sentence naming the detected gaps (or saying none were detected)."""
+    return "Missing evidence: " + "; ".join(missing_evidence_list(items)) + "."
 
 
 def _payload(
@@ -51,7 +68,7 @@ def _payload(
     thread_id: str,
     disposition: DispositionDecision,
     rationale: str,
-    confidence: float,
+    confidence: Decimal,
     paths: list[FundFlowPath],
     hypotheses: list[Hypothesis],
     citations: list[str],
@@ -72,7 +89,7 @@ def _payload(
         "kyc_summaries": summaries,
         "hypotheses": [h.model_dump(mode="json") for h in hypotheses],
         "degraded_evidence": degraded,
-        "missing_evidence": list(missing_evidence if missing_evidence is not None else DEFAULT_MISSING_EVIDENCE),
+        "missing_evidence": missing_evidence_list(missing_evidence),
         "alert_amount_inr": dec_str(alert.total_amount_inr),
         "verification_status": status,
         "verification_discrepancies": discrepancies,
@@ -99,7 +116,7 @@ async def _verify_narrative_loop(
     alert: Alert,
     thread_id: str,
     disposition: DispositionDecision,
-    confidence: float,
+    confidence: Decimal,
     paths: list[FundFlowPath],
     hypotheses: list[Hypothesis],
     citations: list[str],
@@ -212,7 +229,7 @@ async def draft_and_verify(
     agent_label: str,
     thread_id: str,
     disposition: DispositionDecision,
-    confidence: float,
+    confidence: Decimal,
     paths: list[FundFlowPath],
     hypotheses: list[Hypothesis],
     citations: list[str],

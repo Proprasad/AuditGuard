@@ -8,11 +8,11 @@ Topology:
 
 * Durable checkpointing: `AsyncSqliteSaver` locally / `AsyncPostgresSaver` when `USE_POSTGRES=true`.
 * Native `interrupt()` pauses the run at `human_gate`; resuming with an `approval_token` executes `commit_disposition`
-  through `GuardedToolbox` (`has_human_approval_token=True`). If `submit_case_disposition` fails validation, the graph
-  loops back to `human_gate` (`interrupt()`) so a subsequent valid token can still commit.
-* `recursion_limit` is derived from the replan budget so the loop always terminates (replan edge is budget-gated).
-* State reducers: `evidence_registry` merges by key; `regulatory_clauses` merges by `clause_id`; `specialist_findings`
-  merges by `task_id`; `degraded_evidence` / `regulatory_snippets` / `retrieved_lessons` union with de-duplication.
+  through `GuardedToolbox` (`has_human_approval_token=True`). The bearer token is passed out-of-band (a context
+  variable), never through graph state or the resume value, so the checkpoint history never holds it. If
+  `submit_case_disposition` fails validation, the graph loops back to `human_gate` (`interrupt()`) so a subsequent
+  valid token can still commit.
+* `recursion_limit`, the `inv` reducers and the per-thread locks live in `src/agent/graph_state.py`.
 """
 
 from __future__ import annotations
@@ -20,19 +20,22 @@ from __future__ import annotations
 import asyncio
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
+import contextvars
 import logging
 import os
 from pathlib import Path
-from typing import Annotated, Any, Optional, TypedDict, cast
+from typing import Any, Optional, cast
 
 from langchain_core.runnables import RunnableConfig
 from langchain_core.runnables.config import var_child_runnable_config
 from langgraph.graph import END, START, StateGraph
 from langgraph.types import Command, interrupt
 from pydantic_core import to_jsonable_python
+import weakref
 
 from src.agent import c0_fixed, nodes
 from src.agent.c2_stages import make_c2_stage_nodes, route_c2_after_replan_check
+from src.agent.graph_state import GState, as_state, merge_investigation, recursion_limit, thread_lock
 from src.agent.hypothesis_eval import hypothesis_evaluation_node
 from src.agent.llm_client import is_live_llm_active
 from src.agent.loop import run_c1_agent_loop
@@ -40,7 +43,7 @@ from src.agent.nodes import RunContext
 from src.agent.tooling import GuardedToolbox
 from src.config import get_policy, settings
 from src.core.policy import PolicyConfig
-from src.db.database import get_sqlite_path, load_checkpoint, save_checkpoint
+from src.db.database import get_sqlite_path, load_checkpoint, save_checkpoint, utc_now_iso
 from src.llm.client import LLMClient, LLMClientProtocol
 from src.llm.replay import LLMMode
 from src.llm.schemas import ChatResponse
@@ -48,94 +51,50 @@ from src.models import Alert, InvestigationState
 
 logger = logging.getLogger("auditguard.graph")
 
-DICT_MERGE_KEYS = frozenset({"evidence_registry"})
-LIST_UNION_KEYS = frozenset({"degraded_evidence", "regulatory_snippets", "retrieved_lessons"})
 C2_ROLES = ("flow_tracer", "benign_investigator", "regulatory_analyst", "reporter_critic")
-_THREAD_LOCKS: dict[str, asyncio.Lock] = {}
-_SAVER_INIT_LOCKS: dict[int, asyncio.Lock] = {}
-_INITIALIZED_SAVER_PATHS: set[str] = set()
-_MAX_THREAD_LOCKS = 2048
-
-
-class SimulatedCrashInterrupt(RuntimeError):
-    """Raised intentionally by crash/resume tests after a node's checkpoint is committed."""
-
-
-def _lock_for_thread(thread_id: str) -> asyncio.Lock:
-    lock = _THREAD_LOCKS.get(thread_id)
-    if lock is None:
-        if len(_THREAD_LOCKS) >= _MAX_THREAD_LOCKS:
-            for stale_id in list(_THREAD_LOCKS.keys())[: _MAX_THREAD_LOCKS // 2]:
-                if not _THREAD_LOCKS[stale_id].locked():
-                    _THREAD_LOCKS.pop(stale_id, None)
-        lock = asyncio.Lock()
-        _THREAD_LOCKS[thread_id] = lock
-    return lock
-
-
-def _merge_field(old: dict[str, Any], key: str, value: Any) -> Any:
-    if key in DICT_MERGE_KEYS and isinstance(value, dict):
-        return {**old.get(key, {}), **value}
-    if key == "regulatory_clauses" and isinstance(value, list):
-        by_id = {c["clause_id"]: c for c in [*old.get(key, []), *value] if isinstance(c, dict) and c.get("clause_id")}
-        return list(by_id.values())
-    if key == "specialist_findings" and isinstance(value, list):
-        by_task = {f["task_id"]: f for f in [*old.get(key, []), *value] if isinstance(f, dict) and f.get("task_id")}
-        return list(by_task.values())
-    if key == "replan_records" and isinstance(value, list):
-        by_rpl = {r["replan_id"]: r for r in [*old.get(key, []), *value] if isinstance(r, dict) and r.get("replan_id")}
-        return list(by_rpl.values())
-    if key == "initial_fund_flow_paths" and isinstance(value, list):
-        return old.get(key) or value
-    if key == "tool_errors" and isinstance(value, list):
-        seen: dict[tuple[str, str, str, str], dict[str, Any]] = {}
-        for item in [*old.get(key, []), *value]:
-            if isinstance(item, dict):
-                ek = (
-                    str(item.get("server", "")),
-                    str(item.get("tool", "")),
-                    str(item.get("error_code", "")),
-                    str(item.get("message", "")),
-                )
-                seen[ek] = item
-        return list(seen.values())
-    if key in LIST_UNION_KEYS and isinstance(value, list):
-        return list(dict.fromkeys([*old.get(key, []), *value]))
-    return value
-
-
-def merge_investigation(old: Optional[dict[str, Any]], new: Optional[dict[str, Any]]) -> dict[str, Any]:
-    """LangGraph reducer for the `inv` channel (see module docstring for the per-key policy)."""
-    if not old:
-        return dict(new or {})
-    out = dict(old)
-    for key, value in (new or {}).items():
-        out[key] = _merge_field(old, key, value)
-    return out
-
-
-class GState(TypedDict, total=False):
-    inv: Annotated[dict[str, Any], merge_investigation]
-    gate: dict[str, Any]
-
-
-def as_state(raw: dict[str, Any]) -> InvestigationState:
-    return InvestigationState(**{k: v for k, v in raw.items() if k in InvestigationState.model_fields})
-
-
-def recursion_limit(policy: PolicyConfig) -> int:
-    """One pass is 4 nodes (+replan); allow max_replans+1 passes plus draft/gate/commit headroom."""
-    return (policy.budgets.max_replans + 1) * 4 + 8
+__all__ = [
+    "C2_ROLES",
+    "GState",
+    "as_state",
+    "build_c0_graph",
+    "build_c2_graph",
+    "build_graph",
+    "build_llm_c1_graph",
+    "build_llm_c2_graph",
+    "checkpoint_db_path",
+    "make_context",
+    "merge_investigation",
+    "open_saver",
+    "recursion_limit",
+    "resume_and_commit_gate",
+    "resume_gate",
+    "run_graph",
+    "select_graph",
+    "thread_lock",
+]
+# One asyncio.Lock per (event loop, checkpoint DB), shared by every saver on that DB so checkpoint writes and the
+# idempotent `setup()` serialise. Weak keys: a finished loop (each `asyncio.run`) drops its locks automatically.
+_SAVER_LOCKS: weakref.WeakKeyDictionary[asyncio.AbstractEventLoop, dict[str, asyncio.Lock]] = (
+    weakref.WeakKeyDictionary()
+)
+# The single-use approval bearer token travels out-of-band for exactly one gate resume (AG2-07). It never enters graph
+# state or the `Command(resume=...)` value, both of which LangGraph persists in the checkpoint history.
+_APPROVAL_TOKEN: contextvars.ContextVar[Optional[str]] = contextvars.ContextVar("_APPROVAL_TOKEN", default=None)
 
 
 def make_context(mode: str, thread_id: str, **flags: Any) -> RunContext:
     budget_overrides = flags.pop("budget_overrides", None)
     def_on = bool(flags.get("defenses_enabled", True))
+    if str(flags.get("llm_mode") or "").strip().lower() == "offline":
+        # "offline" means no LLM call of any kind, including the plan/hypothesis/critique/narrative helpers that
+        # use the runtime LLM flag directly; otherwise an "offline" worksheet could carry live output (AG2-03).
+        flags["allow_llm"] = False
     policy = get_policy()
     if isinstance(budget_overrides, dict) and budget_overrides:
-        policy = policy.model_copy(
-            update={"budgets": policy.budgets.model_copy(update=budget_overrides)}
-        )
+        # An override must pass the same bounds as config (AG2-20); the values themselves are kept as given, since
+        # the budget caps are rendered into recorded prompts.
+        type(policy.budgets).model_validate({**policy.budgets.model_dump(), **budget_overrides})
+        policy = policy.model_copy(update={"budgets": policy.budgets.model_copy(update=budget_overrides)})
     ledger = policy.new_ledger()
     if mode == "c2_multi":
         boxes = {role: GuardedToolbox(role, ledger, thread_id, defenses_enabled=def_on) for role in C2_ROLES}
@@ -172,15 +131,7 @@ def checkpoint_db_path() -> Path:
 
 
 def _saver_lock(db_str: str) -> asyncio.Lock:
-    loop_id = id(asyncio.get_running_loop())
-    key = hash((loop_id, db_str))
-    lock = _SAVER_INIT_LOCKS.get(key)
-    if lock is None:
-        if len(_SAVER_INIT_LOCKS) > 64:
-            _SAVER_INIT_LOCKS.clear()
-        lock = asyncio.Lock()
-        _SAVER_INIT_LOCKS[key] = lock
-    return lock
+    return _SAVER_LOCKS.setdefault(asyncio.get_running_loop(), {}).setdefault(db_str, asyncio.Lock())
 
 
 @asynccontextmanager
@@ -198,18 +149,11 @@ async def open_saver() -> AsyncIterator[Any]:
         db_file = checkpoint_db_path()
         db_str = str(db_file.resolve())
         db_file.parent.mkdir(parents=True, exist_ok=True)
-        shared_lock = _saver_lock(db_str)
-        async with shared_lock:
-            if db_str not in _INITIALIZED_SAVER_PATHS or not db_file.exists() or db_file.stat().st_size == 0:
-                async with aiosqlite.connect(db_str, timeout=30.0) as init_conn:
-                    await init_conn.execute("PRAGMA busy_timeout = 30000;")
-                    await AsyncSqliteSaver(init_conn).setup()
-                _INITIALIZED_SAVER_PATHS.add(db_str)
         async with aiosqlite.connect(db_str, timeout=30.0) as conn:
             await conn.execute("PRAGMA busy_timeout = 30000;")
             sq_saver = AsyncSqliteSaver(conn)
-            sq_saver.lock = shared_lock
-            sq_saver.is_setup = True
+            sq_saver.lock = _saver_lock(db_str)
+            await sq_saver.setup()  # idempotent (CREATE TABLE IF NOT EXISTS), serialised by the shared lock
             yield sq_saver
 
 
@@ -233,6 +177,7 @@ def _persist(thread_id: str, mode: str, inv: dict[str, Any], status: str = "runn
 
 def _wrap(name: str, fn: NodeFn, ctx: RunContext, thread_id: str) -> Callable[[GState], Awaitable[GState]]:
     async def run(gs: GState) -> GState:
+        ctx.node_started_at[name] = utc_now_iso()
         out = await fn(as_state(gs["inv"]), ctx)
         update = to_jsonable_python(out)
         merged = merge_investigation(gs["inv"], update)
@@ -262,10 +207,13 @@ async def _human_gate(gs: GState, config: RunnableConfig) -> GState:
         var_child_runnable_config.reset(token)
     payload = decision if isinstance(decision, dict) else {}
     approved = payload.get("action") == "approve"
-    has_token = bool(payload.get("approval_token"))
+    has_token = bool(payload.get("approval_token_present"))
+    if approved and not has_token:
+        # Fail closed: an approval without a token commits nothing and must never be reported as committed.
+        return {"inv": {"current_node": "approval_missing_token", "human_decision": None}, "gate": payload}
     return {
         "inv": {
-            "current_node": "committing" if (approved and has_token) else ("committed" if approved else "rejected"),
+            "current_node": "committing" if approved else "rejected",
             "human_decision": payload.get("disposition") if approved else None,
         },
         "gate": payload,
@@ -280,7 +228,7 @@ def _make_commit_node(ctx: RunContext) -> Callable[[GState], Awaitable[GState]]:
             "submit_case_disposition",
             {
                 "worksheet_id": str(gate.get("worksheet_id") or ""),
-                "approval_token": str(gate.get("approval_token") or ""),
+                "approval_token": _APPROVAL_TOKEN.get() or "",
                 "reviewer_id": str(gate.get("reviewer") or ""),
                 "reviewer_notes": str(gate.get("reviewer_notes") or ""),
                 "thread_id": str(gate.get("thread_id") or ""),
@@ -288,12 +236,13 @@ def _make_commit_node(ctx: RunContext) -> Callable[[GState], Awaitable[GState]]:
             has_human_approval_token=True,
         )
         ok = bool(res.get("success"))
+        scrubbed = {k: v for k, v in gate.items() if k != "approval_token"}  # defensive: never kept in state
         return {
             "inv": {
                 "current_node": "committed" if ok else "interrupt_required",
                 "human_decision": res.get("final_disposition") if ok else None,
             },
-            "gate": {**gate, "commit_result": res},
+            "gate": {**scrubbed, "commit_result": res},
         }
 
     return _commit_disposition
@@ -301,7 +250,7 @@ def _make_commit_node(ctx: RunContext) -> Callable[[GState], Awaitable[GState]]:
 
 def _route_after_gate(gs: GState) -> str:
     gate = gs.get("gate") or {}
-    if gate.get("action") == "approve" and gate.get("approval_token"):
+    if gate.get("action") == "approve" and gate.get("approval_token_present"):
         return "commit_disposition"
     return "__end__"
 
@@ -414,9 +363,16 @@ def _resolve_llm_client(ctx: RunContext) -> Optional[LLMClientProtocol]:
             cassette_path=ctx.cassette_path or os.getenv("LLM_CASSETTE_PATH"),
             run_id=ctx.run_id or os.getenv("LLM_RUN_ID"),
         )
-    if is_live_llm_active():
+    active = ctx.live_llm_active if ctx.live_llm_active is not None else is_live_llm_active()
+    if active:
         return LLMClient(mode="live", run_id=ctx.run_id or os.getenv("LLM_RUN_ID"))
     return None
+
+
+async def _preresolve_llm_switch(ctx: RunContext) -> None:
+    """Read the runtime LLM switch (a synchronous SQLite/Postgres lookup) in a worker thread, not on the loop."""
+    if ctx.live_llm_active is None and ctx.allow_llm and ctx.llm_client is None and not ctx.force_deterministic:
+        ctx.live_llm_active = await asyncio.to_thread(is_live_llm_active)
 
 
 def build_llm_c1_graph(
@@ -456,7 +412,8 @@ def build_llm_c2_graph(
         lambda gs: route_c2_after_replan_check(as_state(gs["inv"])),
         {"flow_replan": "flow_replan", "reporter_critic": "reporter_critic"},
     )
-    graph.add_edge("flow_replan", "hypothesis_evaluation")
+    graph.add_edge("flow_replan", "post_replan_kyc")  # AG2-09: KYC for accounts the replan discovered
+    graph.add_edge("post_replan_kyc", "hypothesis_evaluation")
     _attach_gate_and_commit(graph, ctx, "reporter_critic")
     return graph
 
@@ -466,30 +423,31 @@ def select_graph(ctx: RunContext, thread_id: str) -> StateGraph[Any, Any, Any, A
         return build_c0_graph(ctx, thread_id, c0_fixed.scan_node, c0_fixed.draft_node)
     if ctx.mode == "rule_engine":
         return build_graph(ctx, thread_id)
-    llm_client = _resolve_llm_client(ctx)
+    llm_client = None if ctx.force_deterministic else _resolve_llm_client(ctx)
     if llm_client is not None:
         ctx.llm_client = llm_client
         if ctx.mode == "c2_multi":
             return build_llm_c2_graph(ctx, thread_id, llm_client)
         return build_llm_c1_graph(ctx, thread_id, llm_client)
-    if ctx.mode == "c2_multi":
-        return build_c2_graph(ctx, thread_id)
-    return build_graph(ctx, thread_id)
+    # Deterministic graph: say what actually ran instead of presenting it as "C1"/"C2" (audit S8, AG2-03). A forced
+    # deterministic run may still use LLM-assisted nodes when the runtime LLM is enabled, so it is not "no LLM".
+    note = "deterministic C2 specialists" if ctx.mode == "c2_multi" else "rule_engine graph"
+    suffix = (
+        f"[deterministic graph: {note}, LLM-assisted nodes if enabled]"
+        if ctx.force_deterministic and ctx.allow_llm
+        else f"[offline fallback: {note}, no LLM]"
+    )
+    if "[offline fallback" not in ctx.label and "[deterministic graph" not in ctx.label:
+        ctx.label = f"{ctx.label} {suffix}"
+    return build_c2_graph(ctx, thread_id) if ctx.mode == "c2_multi" else build_graph(ctx, thread_id)
 
 
-def _config(thread_id: str, policy: PolicyConfig) -> RunnableConfig:
-    return {"configurable": {"thread_id": thread_id}, "recursion_limit": recursion_limit(policy)}
+def _config(thread_id: str, policy: PolicyConfig, mode: str = "c1_single") -> RunnableConfig:
+    return {"configurable": {"thread_id": thread_id}, "recursion_limit": recursion_limit(policy, mode)}
 
 
 def _is_paused(snapshot: Any) -> bool:
     return bool(snapshot.values) and any(getattr(t, "interrupts", None) for t in snapshot.tasks)
-
-
-_MULTI_NODE_STAGES = frozenset({
-    "plan", "gather_evidence", "form_hypotheses", "critique", "replan", "draft",
-    "supervisor_plan", "flow_tracer", "parallel_specialists", "supervisor_hypotheses",
-    "supervisor_critique", "supervisor_replan", "reporter_critic",
-})
 
 
 async def run_graph(
@@ -498,20 +456,24 @@ async def run_graph(
     mode: str,
     thread_id: str,
     resume: bool = False,
-    stop_after_node: Optional[str] = None,
+    on_node: Optional[Callable[[dict[str, Any]], None]] = None,
     **flags: Any,
 ) -> InvestigationState:
-    """Run (or resume) the compiled graph until the human-approval `interrupt()`; returns the paused state."""
-    if stop_after_node in _MULTI_NODE_STAGES and flags.get("llm_mode") is None and flags.get("llm_client") is None:
-        flags["llm_mode"] = "offline"
-    elif resume and flags.get("llm_client") is None and flags.get("llm_mode") is None:
+    """
+    Run (or resume) the compiled graph until the human-approval `interrupt()`; returns the paused state.
+
+    `on_node`, if given, is called with the investigation state after each durably checkpointed superstep. It is a
+    plain observer; crash/resume tests use it to raise after a chosen node (`tests/crash.py`, audit AG2-23).
+    """
+    if resume and flags.get("llm_client") is None and flags.get("llm_mode") is None:
         cp = await asyncio.to_thread(load_checkpoint, thread_id)
         cp_state = (cp or {}).get("state") or {}
         if isinstance(cp_state, dict) and cp_state.get("reasoning_mode") != "llm_tool_loop":
-            flags["llm_mode"] = "offline"
+            flags["force_deterministic"] = True
     ctx = make_context(mode, thread_id, **flags)
-    config = _config(thread_id, ctx.policy)
-    async with _lock_for_thread(thread_id), open_saver() as saver:
+    config = _config(thread_id, ctx.policy, ctx.mode)
+    await _preresolve_llm_switch(ctx)
+    async with thread_lock(thread_id), open_saver() as saver:
         compiled = select_graph(ctx, thread_id).compile(checkpointer=saver)
         snapshot = await compiled.aget_state(config)
         graph_input: Optional[dict[str, Any]]
@@ -532,8 +494,8 @@ async def run_graph(
             graph_input = {"inv": to_jsonable_python(initial.model_dump(mode="json"))}
         async for chunk in compiled.astream(graph_input, config, stream_mode="values", durability="sync"):
             inv = chunk.get("inv") if isinstance(chunk, dict) else None
-            if inv and stop_after_node and inv.get("current_node") == stop_after_node:
-                raise SimulatedCrashInterrupt(f"Simulated crash after {stop_after_node}")
+            if inv and on_node is not None:
+                on_node(inv)
         final = await compiled.aget_state(config)
     if not final.values:
         raise RuntimeError("graph finished without state")
@@ -550,30 +512,46 @@ async def _context_for_gate_resume(mode: str, thread_id: str) -> RunContext:
     return make_context(mode, thread_id, llm_mode="offline")
 
 
-async def resume_gate(thread_id: str, mode: str, decision: dict[str, Any]) -> bool:
-    """Resume the paused `human_gate` interrupt with the human decision. Returns False if no interrupt is pending."""
+_NOT_PAUSED = object()
+
+
+async def _resume_human_gate(thread_id: str, mode: str, decision: dict[str, Any]) -> Any:
+    """Resume the paused `human_gate` with `decision`; returns the graph output, or `_NOT_PAUSED`."""
     ctx = await _context_for_gate_resume(mode, thread_id)
-    config = _config(thread_id, ctx.policy)
-    async with _lock_for_thread(thread_id), open_saver() as saver:
+    config = _config(thread_id, ctx.policy, ctx.mode)
+    async with thread_lock(thread_id), open_saver() as saver:
         compiled = select_graph(ctx, thread_id).compile(checkpointer=saver)
         if not _is_paused(await compiled.aget_state(config)):
-            return False
-        await compiled.ainvoke(Command(resume=decision), config)
-    return True
+            return _NOT_PAUSED
+        return await compiled.ainvoke(Command(resume=decision), config)
+
+
+async def resume_gate(thread_id: str, mode: str, decision: dict[str, Any]) -> bool:
+    """Resume the paused `human_gate` interrupt with the human decision. Returns False if no interrupt is pending."""
+    return await _resume_human_gate(thread_id, mode, decision) is not _NOT_PAUSED
 
 
 async def resume_and_commit_gate(thread_id: str, mode: str, decision: dict[str, Any]) -> Optional[dict[str, Any]]:
     """
-    Resume `human_gate` and execute `commit_disposition` through the guarded MCP tool gate.
-    Returns `None` if no LangGraph `interrupt()` is currently active on `thread_id`.
+    Resume `human_gate` and run `commit_disposition`; `None` if no `interrupt()` is active on `thread_id`.
+
+    `decision["approval_token"]` is removed before resuming and handed to the commit node through a context variable,
+    so the bearer token is never written to the checkpointer (graph state or resume value). Only its non-secret
+    `token_id` is kept, for the audit trail.
     """
-    ctx = await _context_for_gate_resume(mode, thread_id)
-    config = _config(thread_id, ctx.policy)
-    async with _lock_for_thread(thread_id), open_saver() as saver:
-        compiled = select_graph(ctx, thread_id).compile(checkpointer=saver)
-        if not _is_paused(await compiled.aget_state(config)):
-            return None
-        out = await compiled.ainvoke(Command(resume=decision), config)
+    resume_value = {k: v for k, v in decision.items() if k != "approval_token"}
+    bearer = str(decision.get("approval_token") or "")
+    if bearer:
+        parts = bearer.split(":")
+        resume_value["approval_token_present"] = True
+        resume_value["approval_token_id"] = parts[1] if len(parts) == 4 else ""
+    ctx_token = _APPROVAL_TOKEN.set(bearer or None)
+    try:
+        out = await _resume_human_gate(thread_id, mode, resume_value)
+    finally:
+        _APPROVAL_TOKEN.reset(ctx_token)
+    if out is _NOT_PAUSED:
+        return None
     gate = out.get("gate") if isinstance(out, dict) else None
     commit_result = gate.get("commit_result") if isinstance(gate, dict) else None
     return dict(commit_result) if isinstance(commit_result, dict) else {"success": False, "error_code": "COMMIT_FAILED"}

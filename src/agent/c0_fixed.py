@@ -18,11 +18,11 @@ from collections.abc import Callable
 from decimal import Decimal
 from typing import Any, Optional
 
-from src.agent.drafting import draft_and_verify, security_notes
+from src.agent.drafting import draft_and_verify, missing_evidence_sentence, security_notes
 from src.agent.gathering import build_case_regulatory_queries
-from src.agent.nodes import RunContext
+from src.agent.nodes import RunContext, assess_state_evidence
 from src.agent.planning import sync_budget, tool_error_notes
-from src.agent.telemetry import compute_network_flow_summary
+from src.agent.telemetry import agent_status, compute_network_flow_summary, step_status
 from src.agent.tooling import GuardedToolbox, is_error
 from src.core.adapters import flow_paths_from_result, graph_tx_payload, is_registered, kyc_summaries
 from src.core.canonical import to_confidence
@@ -203,7 +203,7 @@ async def scan_node(state: InvestigationState, ctx: RunContext) -> dict[str, Any
 
 def _c0_three_way_decision(
     state: InvestigationState, ctx: RunContext, params: GraphParams, degraded: list[str]
-) -> tuple[DispositionDecision, float, str]:
+) -> tuple[DispositionDecision, Decimal, str]:
     window = f"{params.time_window_days}d/{params.max_hops}-hop"
     critical_fail = (not state.transactions and bool(degraded)) or any(
         d.startswith(("Alert context unavailable:", "Graph analysis unavailable:", "Prompt-injection"))
@@ -212,7 +212,7 @@ def _c0_three_way_decision(
     if critical_fail:
         return (
             DispositionDecision.REQUEST_INFO,
-            float(ctx.policy.scoring.c0_request_info_confidence),
+            ctx.policy.scoring.c0_request_info_confidence,
             f"C0 Fair Baseline: incomplete or degraded evidence in fixed {window} scan.",
         )
 
@@ -231,42 +231,53 @@ def _c0_three_way_decision(
         ):
             return (
                 DispositionDecision.CLOSE_BENIGN,
-                0.76,
+                Decimal("0.76"),
                 f"C0 Fair Baseline: {len(multi_hop)} path(s) in {window} scan corroborated by active registrations.",
             )
         return (
             DispositionDecision.ESCALATE_STR,
-            float(ctx.policy.scoring.c0_escalate_confidence),
+            ctx.policy.scoring.c0_escalate_confidence,
             f"C0 Fair Baseline: {len(multi_hop)} multi-hop path(s) detected in fixed {window} scan.",
         )
 
     if not degraded and state.kyc_profiles and root_reg and root_risk in ("low", "medium"):
         return (
             DispositionDecision.CLOSE_BENIGN,
-            0.78,
+            Decimal("0.78"),
             f"C0 Fair Baseline: 0 multi-hop paths in fixed {window} scan and active commercial registration verified.",
         )
     return (
         DispositionDecision.REQUEST_INFO,
-        float(ctx.policy.scoring.c0_request_info_confidence),
+        ctx.policy.scoring.c0_request_info_confidence,
         f"C0 Fair Baseline: 0 multi-hop paths in fixed {window} scan without verified commercial registration.",
     )
 
 
 def _c0_telemetry(
-    params: GraphParams, scan_ms: float, draft_ms: float, calls_used: int, rationale: str
+    params: GraphParams,
+    scan_ms: float,
+    draft_ms: float,
+    ctx: RunContext,
+    rationale: str,
+    verification_failed: bool,
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    tool_errors = len(ctx.box("primary").tool_errors)
     steps = [
         {"step": 1, "name": "Alert Intake & Validation", "status": "completed"},
         {"step": 2, "name": "Fixed Sequence Setup (No Agent Plan)", "status": "completed"},
         {
             "step": 3,
             "name": f"Fixed Graph, KYC & Registry Scan ({params.time_window_days}d / {params.max_hops}-hop)",
-            "status": "completed",
+            "status": step_status(degraded=bool(tool_errors)),
             "duration_ms": round(scan_ms, 1),
         },
         {"step": 4, "name": "Fixed 3-Way Rule Synthesis", "status": "completed"},
-        {"step": 5, "name": "Verification (Deterministic)", "status": "completed", "duration_ms": round(draft_ms, 1)},
+        {
+            "step": 5,
+            "name": "Verification (Deterministic)",
+            "status": step_status(failed=verification_failed),
+            "duration_ms": round(draft_ms, 1),
+        },
         {"step": 6, "name": "Human Approval", "status": "waiting_approval"},
         {"step": 7, "name": "Case Commit & Reporting", "status": "pending"},
     ]
@@ -275,10 +286,10 @@ def _c0_telemetry(
             "agent_id": "c0_pipeline",
             "agent_name": "Fair Fixed Deterministic Baseline (C0)",
             "task": "Fixed 14d/4-hop scan + root/counterparty KYC & registry + 3-way rule (no replanning, no LLM)",
-            "status": "completed",
-            "started_at": utc_now_iso(),
+            "status": agent_status(tool_errors),
+            "started_at": ctx.node_started_at.get("gather_evidence", utc_now_iso()),
             "duration_ms": round(scan_ms + draft_ms, 1),
-            "tool_calls": calls_used,
+            "tool_calls": ctx.ledger.calls_used,
             "summary": rationale,
         }
     ]
@@ -288,12 +299,13 @@ def _c0_telemetry(
 def _c0_hypotheses(
     state: InvestigationState,
     disposition: DispositionDecision,
-    confidence: float,
+    confidence: Decimal,
     citations: list[str],
     ev_ids: list[str],
 ) -> list[Hypothesis]:
-    susp_conf = confidence if disposition == DispositionDecision.ESCALATE_STR else round(1.0 - confidence, 4)
-    benign_conf = confidence if disposition == DispositionDecision.CLOSE_BENIGN else round(1.0 - susp_conf, 4)
+    one = Decimal("1")
+    susp_conf = confidence if disposition == DispositionDecision.ESCALATE_STR else to_confidence(one - confidence)
+    benign_conf = confidence if disposition == DispositionDecision.CLOSE_BENIGN else to_confidence(one - susp_conf)
     return [
         Hypothesis(
             label=HypothesisLabel.SUSPICIOUS,
@@ -321,7 +333,9 @@ async def draft_node(state: InvestigationState, ctx: RunContext) -> dict[str, An
     disposition, confidence, rationale = _c0_three_way_decision(state, ctx, params, degraded)
     if degraded:
         rationale += " Degraded evidence: " + "; ".join(degraded)
-    rationale += " Missing evidence: Out-of-network beneficiary bank statements."
+    _, missing = assess_state_evidence(state, ctx.policy, degraded=degraded)
+    missing_items = list(missing.missing_evidence_items)
+    rationale += " " + missing_evidence_sentence(missing_items)
 
     summaries = kyc_summaries(state.kyc_profiles, limit=4)
     ev_ids = [
@@ -351,6 +365,7 @@ async def draft_node(state: InvestigationState, ctx: RunContext) -> dict[str, An
         summaries=summaries,
         registry=state.evidence_registry,
         calc_log=state.calc_log,
+        missing_evidence=missing_items,
         replan_count=0,
         base_rationale=rationale,
         degraded=degraded,
@@ -364,7 +379,7 @@ async def draft_node(state: InvestigationState, ctx: RunContext) -> dict[str, An
     flow_summary = compute_network_flow_summary(
         state.alert.root_account, state.transactions, state.fund_flow_paths, state.kyc_profiles
     )
-    steps, runs = _c0_telemetry(params, scan_ms, draft_ms, ctx.ledger.calls_used, rationale)
+    steps, runs = _c0_telemetry(params, scan_ms, draft_ms, ctx, rationale, outcome.verification_failed)
     return {
         "worksheet": ws,
         "active_hypotheses": ws.hypotheses,
@@ -386,7 +401,7 @@ async def run_fixed_pipeline(
     verify: bool = True,
     budget_overrides: Optional[dict[str, Any]] = None,
     resume: bool = False,
-    stop_after_node: Optional[str] = None,
+    on_node: Optional[Callable[[dict[str, Any]], None]] = None,
     on_event: Optional[Callable[[str, dict[str, Any]], None]] = None,
 ) -> InvestigationState:
     from src.agent.graph import run_graph
@@ -396,7 +411,7 @@ async def run_fixed_pipeline(
         mode=ROLE,
         thread_id=thread_id or f"thr-{uuid.uuid4().hex[:12]}",
         resume=resume,
-        stop_after_node=stop_after_node,
+        on_node=on_node,
         deterministic_verifier=verify,
         allow_llm=False,
         llm_mode="offline",

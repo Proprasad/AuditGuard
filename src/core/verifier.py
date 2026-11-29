@@ -24,14 +24,15 @@ from pydantic import BaseModel, ConfigDict
 
 from src.core.canonical import CENT, NumericError, canonical_sha256, to_confidence, to_decimal, to_money
 from src.core.claims import check_evidence_case_ownership
+from src.core.verifier_grounding import MONEY_TOLERANCE, check_prose_numbers, narrative_fields
 from src.core.verifier_patterns import (
     CITATION_FORMAT,
     CLAUSE_ID_PREFIXES,
     DATA_EVIDENCE_PATTERN,
     PROHIBITED_PHRASES,
     REF_PATTERN,
-    as_pct,
     check_prohibited_claims,
+    check_tipping_off,
     extract_prose_amounts,
     extract_prose_percentages,
     load_corpus_category_map,
@@ -39,7 +40,6 @@ from src.core.verifier_patterns import (
 from src.typology_registry import typology_registry
 
 DEFAULT_CONSERVATION_TOLERANCE = Decimal("0.05")
-MONEY_TOLERANCE = Decimal("0.01")
 _VALID_DISPOSITIONS = {"escalate_str", "close_benign", "request_info", "pending"}
 _MISSING_CUES = (
     "missing evidence",
@@ -70,6 +70,7 @@ __all__ = [
     "Discrepancy",
     "VerificationResult",
     "check_prohibited_claims",
+    "check_tipping_off",
     "compute_canonical_hash",
     "extract_prose_amounts",
     "extract_prose_percentages",
@@ -125,69 +126,6 @@ def compute_canonical_hash(payload: Mapping[str, Any]) -> str:
     return canonical_sha256(clean)
 
 
-def _narrative_fields(ws: Mapping[str, Any]) -> list[tuple[str, str]]:
-    fields: list[tuple[str, str]] = [
-        ("recommendation_rationale", str(ws.get("recommendation_rationale", ""))),
-        ("analyst_notes", str(ws.get("analyst_notes", "") or "")),
-    ]
-    fields += [(f"kyc_summaries[{i}]", str(s)) for i, s in enumerate(ws.get("kyc_summaries", []))]
-    for i, hyp in enumerate(ws.get("hypotheses", [])):
-        if isinstance(hyp, Mapping):
-            fields.append((f"hypotheses[{i}].explanation", str(hyp.get("explanation", ""))))
-            for key in ("supporting_evidence", "contradicting_evidence"):
-                fields += [(f"hypotheses[{i}].{key}", str(e)) for e in hyp.get(key, [])]
-    return [(name, text) for name, text in fields if text]
-
-
-def _as_money(value: Any) -> Decimal | None:
-    try:
-        return to_money(value)
-    except NumericError:
-        return None
-
-
-def _ingest_mapping_numbers(source: Mapping[str, Any], amounts: set[Decimal], pcts: set[Decimal]) -> None:
-    for key, value in source.items():
-        lk = str(key).lower()
-        if ("inr" in lk or "amount" in lk) and (m := _as_money(value)) is not None:
-            amounts.add(m)
-        elif ("pct" in lk or "percent" in lk) and (p := as_pct(value)) is not None:
-            pcts.add(p)
-        elif "leakage_ratio" in lk and (lr := as_pct(value)) is not None:
-            pcts.add((lr * Decimal("100")).quantize(CENT))
-
-
-def _collect_known_numbers(
-    ws: Mapping[str, Any],
-    registry: Mapping[str, Any],
-    calc_log: Sequence[Mapping[str, Any]],
-) -> tuple[set[Decimal], set[Decimal]]:
-    amounts: set[Decimal] = set()
-    pcts: set[Decimal] = set()
-    series: dict[str, list[Decimal]] = {"total_outflow_inr": [], "total_consolidated_inr": [], "net_difference_inr": []}
-    for path in ws.get("candidate_paths", []):
-        if isinstance(path, Mapping):
-            for key, acc in series.items():
-                if (m := _as_money(path.get(key))) is not None:
-                    amounts.add(m)
-                    acc.append(m)
-            if (rp := as_pct(path.get("retention_pct"))) is not None:
-                pcts.add(rp)
-            if (lr := as_pct(path.get("amount_leaked_ratio"))) is not None:
-                pcts.add((lr * Decimal("100")).quantize(CENT))
-    amounts.update(sum(vals, Decimal("0.00")) for vals in series.values() if vals)
-    if (alert_amt := _as_money(ws.get("alert_amount_inr"))) is not None:
-        amounts.add(alert_amt)
-    for src in [*registry.values(), *calc_log]:
-        if isinstance(src, Mapping):
-            _ingest_mapping_numbers(src, amounts, pcts)
-    return amounts, pcts
-
-
-def _matches_within_cent(val: Decimal | None, known: Collection[Decimal]) -> bool:
-    return val is not None and any(abs(val - k) <= MONEY_TOLERANCE for k in known)
-
-
 def _check_paths_math(
     ws: Mapping[str, Any], registry: Mapping[str, Any], out: list[Discrepancy]
 ) -> tuple[bool, int, int]:
@@ -221,26 +159,6 @@ def _check_paths_math(
             same, detail = verify_inr_math(stated, reg_path.get(key, "0"), tolerance="0")
             if not same:
                 out.append(Discrepancy(code="INR_REGISTRY_MISMATCH", field=field, detail=f"{label}: {detail}"))
-                ok, errors = False, errors + 1
-    return ok, errors, total
-
-
-def _check_prose_numbers(
-    ws: Mapping[str, Any], known_amounts: set[Decimal], known_pcts: set[Decimal], out: list[Discrepancy]
-) -> tuple[bool, int, int]:
-    ok, errors, total = True, 0, 0
-    for name, text in _narrative_fields(ws):
-        for label, amount in extract_prose_amounts(text):
-            total += 1
-            if not _matches_within_cent(amount, known_amounts):
-                out.append(Discrepancy(code="UNGROUNDED_AMOUNT", field=name, detail=f"{label} not in calc_log/outputs"))
-                ok, errors = False, errors + 1
-        for p_label, pct in extract_prose_percentages(text):
-            total += 1
-            if not _matches_within_cent(pct, known_pcts):
-                out.append(
-                    Discrepancy(code="UNGROUNDED_PERCENTAGE", field=name, detail=f"{p_label} not in calc_log/outputs")
-                )
                 ok, errors = False, errors + 1
     return ok, errors, total
 
@@ -320,7 +238,8 @@ def _check_citations_v2(
     allowed_all = typology_registry.all_typology_categories(typology_id)
     allowed_claim = typology_registry.allowed_categories_for_claim(disposition, typology_id)
     known_cats = [c for c in (corpus_map.get(cs, "") for cs in citations) if c]
-    det_rel = (not known_cats) or (
+    # Fail closed (AG2-13): a citation whose category is unknown cannot be shown relevant to the disposition.
+    det_rel = len(known_cats) == len(citations) and (
         all(c in allowed_all for c in known_cats) and any(c in allowed_claim for c in known_cats)
     )
     if not (det_rel or judge_relevant is True):
@@ -334,7 +253,7 @@ def _check_citations_v2(
 
 
 def _referenced_ids(ws: Mapping[str, Any]) -> Iterable[tuple[str, str]]:
-    for name, text in _narrative_fields(ws):
+    for name, text in narrative_fields(ws):
         for ref in REF_PATTERN.findall(text):
             yield name, ref.rstrip("-_.")
     for i, hyp in enumerate(ws.get("hypotheses", [])):
@@ -463,10 +382,12 @@ def verify_worksheet(
         fail("evidence_registry_present", "EVIDENCE_REGISTRY_MISSING", "evidence_registry", "registry is required")
     checks.setdefault("evidence_registry_present", True)
 
-    for name, text in _narrative_fields(worksheet):
+    for name, text in narrative_fields(worksheet):
         if hits := check_prohibited_claims(text):
             fail("no_guilt_claims", "PROHIBITED_CLAIM", name, f"guilt assertion matched: {hits}")
             checks["no_prohibited_claims"] = False
+        if tip := check_tipping_off(text):
+            fail("no_tipping_off", "TIPPING_OFF", name, f"customer disclosure of the STR/suspicion: {tip}")
 
     disposition = _check_confidence_and_disp(worksheet, fail)
     judge_sig = judge_citation_relevant
@@ -480,6 +401,7 @@ def verify_worksheet(
     for default_ok in (
         "no_guilt_claims",
         "no_prohibited_claims",
+        "no_tipping_off",
         "confidence_in_range",
         "valid_disposition",
         "has_citations",
@@ -496,9 +418,8 @@ def verify_worksheet(
     ):
         checks.setdefault(default_ok, True)
 
-    known_amounts, known_pcts = _collect_known_numbers(worksheet, registry, calc_log or ())
     paths_ok, path_errs, path_total = _check_paths_math(worksheet, registry, issues)
-    prose_ok, prose_errs, prose_total = _check_prose_numbers(worksheet, known_amounts, known_pcts, issues)
+    prose_ok, prose_errs, prose_total = check_prose_numbers(worksheet, registry, calc_log or (), issues, Discrepancy)
     checks["inr_math_verified"] = paths_ok
     checks["narrative_amounts_grounded"] = prose_ok
     checks["numbers_match_calc"] = (path_errs + prose_errs) == 0 and paths_ok and prose_ok

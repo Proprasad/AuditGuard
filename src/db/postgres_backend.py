@@ -5,8 +5,11 @@ Enables shared relational state across multi-process deployments when `USE_POSTG
   - Lifespan-managed `ConnectionPool` eliminates per-query TCP/auth handshake churn.
   - Positional `?` placeholders outside single-quoted literals translate cleanly to `%s`.
   - `INSERT OR IGNORE` / `INSERT OR REPLACE` translate to deterministic `ON CONFLICT (<pk>)` clauses.
-  - Read-only connections enforce `SET TRANSACTION READ ONLY`, `statement_timeout`, and `SET ROLE auditguard_ro`
-    (when provisioned); scoped writers enforce `SET ROLE auditguard_case_writer` + multi-statement/CTE SQL guards.
+  - Read-only connections run every transaction as `READ ONLY` (psycopg `read_only`, set before the first
+    statement, audit AG2-05) under `SET ROLE auditguard_ro`; scoped writers run under `SET ROLE
+    auditguard_case_writer` plus multi-statement/CTE SQL guards. Outside dev, a missing restricted role is a hard
+    error rather than a silent fall-back to the owner login.
+  - A pooled connection whose session reset fails is closed and discarded, never returned to the pool (AG2-06).
 """
 
 from __future__ import annotations
@@ -19,6 +22,7 @@ import threading
 from typing import Any
 
 import psycopg
+from psycopg import pq
 from psycopg_pool import ConnectionPool
 
 _TABLE_PK: dict[str, str] = {
@@ -197,6 +201,21 @@ class CompatCursor:
         return iter(self.fetchall())
 
 
+class RestrictedRoleMissing(sqlite3.OperationalError):
+    """A read-only or scoped connection was requested but its restricted DB role is not provisioned."""
+
+
+def _require_role(role: str, roles: set[str]) -> bool:
+    """True if `role` exists. Outside dev a missing role fails closed instead of running as the owner login."""
+    if role in roles:
+        return True
+    from src.config import settings
+
+    if settings.is_dev:
+        return False
+    raise RestrictedRoleMissing(f"database role {role!r} is not provisioned (scripts/init_db.sql); refusing to connect")
+
+
 def _available_roles(conn: psycopg.Connection[Any]) -> set[str]:
     global _KNOWN_ROLES
     if _KNOWN_ROLES is not None:
@@ -229,15 +248,25 @@ class PostgresCompatConnection:
         self._allowed = frozenset(t.lower() for t in allowed_write_tables) if allowed_write_tables is not None else None
         self._read_only = read_only
         self._role_applied = False
+        try:
+            self._open_session(timeout_s)
+        except BaseException:
+            self._discard()
+            raise
+
+    def _open_session(self, timeout_s: float) -> None:
+        if self._conn.info.transaction_status != pq.TransactionStatus.IDLE:
+            self._conn.rollback()
+        # Must be set while idle: it applies to every transaction this wrapper opens, including the first one.
+        self._conn.read_only = self._read_only
         roles = _available_roles(self._conn)
         with self._conn.cursor() as cur:
             cur.execute(f"SET statement_timeout = {int(timeout_s * 1000)}")
-            if read_only:
-                cur.execute("SET SESSION CHARACTERISTICS AS TRANSACTION READ ONLY")
-                if "auditguard_ro" in roles:
+            if self._read_only:
+                if _require_role("auditguard_ro", roles):
                     cur.execute("SET ROLE auditguard_ro")
                     self._role_applied = True
-            elif self._allowed is not None and "auditguard_case_writer" in roles:
+            elif self._allowed is not None and _require_role("auditguard_case_writer", roles):
                 cur.execute("SET ROLE auditguard_case_writer")
                 self._role_applied = True
 
@@ -280,20 +309,29 @@ class PostgresCompatConnection:
     def rollback(self) -> None:
         self._conn.rollback()
 
+    def _discard(self) -> None:
+        """Close the connection; a pooled one is handed back closed, so the pool replaces it."""
+        try:
+            self._conn.close()
+        finally:
+            if self._pool is not None:
+                self._pool.putconn(self._conn)
+
     def close(self) -> None:
         if self._pool is None:
             self._conn.close()
             return
         try:
             self._conn.rollback()
+            self._conn.read_only = False
             with self._conn.cursor() as cur:
-                if self._role_applied:
-                    cur.execute("RESET ROLE")
-                if self._read_only:
-                    cur.execute("SET SESSION CHARACTERISTICS AS TRANSACTION READ WRITE")
+                cur.execute("RESET ROLE")
+                cur.execute("RESET statement_timeout")
             self._conn.commit()
         except psycopg.Error:
-            pass
+            # Unknown session state (role, read-only, timeout): never hand it to the next borrower (AG2-06).
+            self._discard()
+            return
         self._pool.putconn(self._conn)
 
 

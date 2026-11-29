@@ -15,6 +15,7 @@ from pydantic import BaseModel, Field, field_validator, model_validator
 from src.core.canonical import (
     CENT,
     Confidence,
+    Money,
     Ratio,
     canonical_sha256,
     dec_str,
@@ -32,8 +33,19 @@ from src.mcp_servers.bank_records import (
     GetKYCProfileInput,
 )
 from src.mcp_servers.compliance_kb import GetClauseInput, SearchRegulationsInput
-from src.mcp_servers.graph_engine import TransactionEdge
 from src.models import DispositionDecision, Hypothesis, HypothesisLabel, StrictModel
+
+
+# The LLM-facing transaction shape stays compact and unchanged (it is part of every recorded request); the
+# graph-engine MCP server additionally accepts bank-records field names (audit AG-34). Keep the class name and the
+# absence of a docstring: both are rendered into the tool JSON schema the model sees.
+class TransactionEdge(StrictModel):
+    tx_id: str
+    sender: str
+    receiver: str
+    amount_inr: Money
+    timestamp: str
+    memo: Optional[str] = None
 
 
 class LLMFindFlowsInput(StrictModel):
@@ -360,9 +372,9 @@ def build_hypotheses_from_finish(sub: FinishInvestigationInput) -> list[Hypothes
     ]
 
 
-def format_rationale_with_missing(sub: FinishInvestigationInput) -> tuple[DispositionDecision, float, str]:
+def format_rationale_with_missing(sub: FinishInvestigationInput) -> tuple[DispositionDecision, Decimal, str]:
     disp = DispositionDecision(sub.recommended_disposition)
-    conf = float(to_confidence(sub.confidence_score))
+    conf = to_confidence(sub.confidence_score)
     rationale = sub.recommendation_rationale.strip()
     missing_joined = "; ".join(m.strip() for m in sub.missing_evidence if m.strip())
     if missing_joined and "missing evidence" not in rationale.lower():

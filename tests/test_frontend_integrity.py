@@ -87,7 +87,10 @@ def test_sse_stream_emits_complete_workbench_telemetry(client, auth):
     assert "interrupt_required" in events
 
     assert interrupt_payload is not None
-    st = interrupt_payload["state"]
+    # AG2-28: the durable, broadcast terminal event carries no state dump; the full state comes from /state.
+    assert "state" not in interrupt_payload and "worksheet" not in interrupt_payload
+    assert interrupt_payload["state_url"] == f"/api/v1/investigations/{tid}/state"
+    st = client.get(interrupt_payload["state_url"], headers=headers).json()["state"]
     assert st["flow_summary"]["total_outflow_inr"] == "900000.00"
     assert st["flow_summary"]["total_consolidated_inr"] == "828000.00"
     assert st["flow_summary"]["total_retained_inr"] == "72000.00"
@@ -128,3 +131,22 @@ def test_case_switch_resets_workspace_and_guards_stale_streams():
     assert "graphView.clear(" in app_js
     assert "clear(message =" in graph_js
     assert "if (ctrl.signal.aborted)" in api_js
+
+
+def test_report_export_sends_bearer_token():
+    """The export route needs `Authorization: Bearer`; a bare navigation to it cannot send that header (401)."""
+    app_js = (STATIC_DIR / "js" / "app.js").read_text(encoding="utf-8")
+    api_js = (STATIC_DIR / "js" / "api.js").read_text(encoding="utf-8")
+
+    assert not re.search(r"window\.open\([^)]*/export", app_js), "export must not navigate to the API URL directly"
+    assert "api.getReportHtml(" in app_js
+    method = api_js[api_js.index("async getReportHtml(") :]
+    method = method[: method.index("\n  }\n")]
+    assert "/export" in method and "this._authHeaders()" in method
+
+
+def test_export_route_rejects_missing_token(client):
+    # What the old `window.open(...)` export produced; tests/test_api.py covers the authenticated 200.
+    resp = client.get("/api/v1/investigations/any-thread/export")
+    assert resp.status_code == 401
+    assert resp.json()["detail"] == "UNAUTHORIZED: Bearer token required"

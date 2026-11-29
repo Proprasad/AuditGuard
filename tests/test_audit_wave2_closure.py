@@ -37,7 +37,8 @@ from typer.testing import CliRunner
 
 from src.agent import planning, reasoning
 from src.agent.c0_fixed import run_fixed_pipeline
-from src.agent.c1_single import SimulatedCrashInterrupt, run_investigation
+from src.agent.c1_single import run_investigation
+from src.agent.graph import run_graph
 from src.agent.c2_multi import run_multi_agent
 from src.agent.llm_client import LlmCallMeta
 from src.api.deps import LlmConfigUpdateRequest, TokenRequest
@@ -46,7 +47,7 @@ from src.cli import app as cli_app
 from src.config import get_hmac_secret, get_policy, settings
 from src.core.verifier import verify_worksheet
 from src.db import case_repo
-from src.db.database import save_checkpoint
+from src.db.database import append_audit_log, save_checkpoint
 from src.db.postgres_backend import CompatRow, enforce_write_scope, translate_sql
 from src.guardrails.guardrails import GuardrailResult
 from src.guardrails.hooks import HookDecision
@@ -54,6 +55,7 @@ from src.mcp_servers.client import call_mcp_tool
 from src.mcp_servers.http_auth import MCP_TOKEN_HEADER, mcp_service_token
 from src.models import Alert, DecisionRequest, DispositionWorksheet, RiskLevel, SpecialistHandOff
 from src.reflexion.loop import generate_candidate_lesson
+from tests.crash import SimulatedCrashInterrupt, crash_after
 
 ROOT = Path(__file__).resolve().parents[1]
 ALERT = Alert(
@@ -161,6 +163,8 @@ async def test_w2_01_case_actions_http_hmac_auth_server_verifier_and_interrupt_g
         thread_id="thr-no-interrupt",
     )
     tok = case_repo.issue_approval_token("thr-no-interrupt", draft["worksheet_id"])
+    # Maker-checker (AG-02) needs a recorded requester distinct from the approver to reach the interrupt check.
+    append_audit_log("thr-no-interrupt", case_repo.REQUESTED_EVENT, "analyst", {"alert_id": "ALT-2026-0412"})
     state_dict = {"evidence_registry": {"FIU-IND-RFI-BA-01": {"clause_id": "FIU-IND-RFI-BA-01"}}}
     save_checkpoint(
         thread_id="thr-no-interrupt",
@@ -288,7 +292,14 @@ async def test_w2_04_crash_resume_preserves_tokens_retries_and_prereserves_cost(
     with respx.mock(assert_all_called=False) as router:
         router.post(url).mock(side_effect=mock_llm)
         with pytest.raises(SimulatedCrashInterrupt):
-            await run_investigation(ALERT, thread_id="thr-crash-tokens", stop_after_node="critique")
+            # The deterministic graph (with LLM-assisted nodes) is the one that has a `critique` node to crash after.
+            await run_graph(
+                alert=ALERT,
+                mode="c1_single",
+                thread_id="thr-crash-tokens",
+                on_node=crash_after("critique"),
+                force_deterministic=True,
+            )
         resumed = await run_investigation(ALERT, thread_id="thr-crash-tokens", resume=True)
 
     # 3 calls before crash (plan+hyp+crit = 1500) + 2 calls after resume (draft + retry = 1000) >= 2500
@@ -461,9 +472,18 @@ async def test_w2_09_chainlit_ui_handlers(monkeypatch: pytest.MonkeyPatch) -> No
     stub_cl.Action = FakeAction
     stub_cl.on_chat_start = lambda fn: fn
     stub_cl.on_message = lambda fn: fn
+    stub_cl.password_auth_callback = lambda fn: fn
+    stub_cl.User = types.SimpleNamespace
     stub_cl.action_callback = lambda _name: (lambda fn: fn)
+    stub_cl.on_logout = lambda fn: fn
+    stub_auth: Any = types.ModuleType("chainlit.auth")
+    stub_auth.decode_jwt = lambda _token: None
+    stub_cookie: Any = types.ModuleType("chainlit.auth.cookie")
+    stub_cookie.get_token_from_cookies = lambda _cookies: None
     monkeypatch.setitem(sys.modules, "chainlit", stub_cl)
-    sys.modules.pop("src.ui.app", None)
+    monkeypatch.setitem(sys.modules, "chainlit.auth", stub_auth)
+    monkeypatch.setitem(sys.modules, "chainlit.auth.cookie", stub_cookie)
+    monkeypatch.delitem(sys.modules, "src.ui.app", raising=False)  # restored at teardown; the stub copy never leaks
     ui_app = importlib.import_module("src.ui.app")
 
     assert ui_app._render_event("plan_updated", {"steps": ["1. Step A"]}) is not None

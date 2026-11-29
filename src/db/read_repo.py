@@ -3,10 +3,18 @@
 from __future__ import annotations
 
 from decimal import Decimal
-from typing import Any
+from typing import Any, Optional
 
 from src.core.canonical import to_money
 from src.db.database import get_ro_db, init_db
+
+
+def committed_case_for_alert(alert_id: str) -> Optional[str]:
+    """`case_id` of the case already committed for `alert_id`, if any (cases are unique per alert)."""
+    init_db()
+    with get_ro_db() as conn:
+        row = conn.execute("SELECT case_id FROM cases WHERE alert_id = ?", (alert_id,)).fetchone()
+    return str(row[0]) if row else None
 
 
 def fetch_cases_and_worksheets(limit: int = 50) -> dict[str, Any]:

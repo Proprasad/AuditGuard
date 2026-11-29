@@ -29,6 +29,7 @@ from src.llm.replay import (
     compute_cassette_key,
 )
 from src.llm.schemas import ChatResponse, TokenUsage, ToolCallRequest
+from src.observability.metrics import LLM_CALL_DURATION, LLM_CALLS_TOTAL, LLM_COST_USD_TOTAL, LLM_TOKENS_TOTAL
 
 RETRYABLE_STATUS_CODES = frozenset({408, 429, 500, 502, 503, 504})
 
@@ -55,6 +56,15 @@ class LLMClientProtocol(Protocol):
         response_format: Optional[dict[str, Any]] = None,
         seed: Optional[int] = None,
     ) -> ChatResponse: ...
+
+
+def _record_llm_metrics(model: str, mode: str, response: ChatResponse, seconds: float) -> None:
+    """Prometheus only (floats are fine here); budget accounting stays in exact Decimal in `BudgetLedger`."""
+    LLM_CALLS_TOTAL.labels(model=model, mode=mode, status="ok").inc()
+    LLM_CALL_DURATION.labels(model=model, mode=mode).observe(seconds)
+    LLM_TOKENS_TOTAL.labels(model=model, kind="prompt").inc(response.usage.prompt_tokens)
+    LLM_TOKENS_TOTAL.labels(model=model, kind="completion").inc(response.usage.completion_tokens)
+    LLM_COST_USD_TOTAL.labels(model=model).inc(float(response.cost_usd))
 
 
 def _norm_temperature(value: Optional[float | Decimal | str]) -> Optional[Decimal]:
@@ -176,7 +186,7 @@ class LLMClient:
         runs_dir: Path | str = Path("runs"),
         base_url: Optional[str] = None,
         api_key: Optional[str] = None,
-        timeout_s: float = 60.0,
+        timeout_s: Optional[float] = None,
         max_retries: int = 3,
         backoff_base_s: float = 0.5,
         transport: Optional[httpx.AsyncBaseTransport] = None,
@@ -186,7 +196,8 @@ class LLMClient:
         self.mode: LLMMode = mode
         self.base_url = (base_url or os.getenv("OPENAI_BASE_URL") or settings.openai_base_url).rstrip("/")
         self._explicit_key = api_key
-        self.timeout_s = timeout_s
+        # Default from `timeouts.llm_call_seconds` in config/models.yaml, not a constant (audit AG2-21).
+        self.timeout_s = float(timeout_s if timeout_s is not None else get_policy().timeouts.llm_call_seconds)
         self.max_retries = max_retries
         self.backoff_base_s = backoff_base_s
         self._transport = transport
@@ -275,7 +286,28 @@ class LLMClient:
             seed=seed,
         )
         cassette_key = compute_cassette_key(envelope)
+        started = time.perf_counter()
+        try:
+            response = await self._chat_once(envelope, cassette_key, chosen_model, messages, tools, norm_temp,
+                                             chosen_max_tokens, response_format, seed)
+        except Exception:
+            LLM_CALLS_TOTAL.labels(model=chosen_model, mode=self.mode, status="error").inc()
+            raise
+        _record_llm_metrics(chosen_model, self.mode, response, time.perf_counter() - started)
+        return response
 
+    async def _chat_once(
+        self,
+        envelope: dict[str, Any],
+        cassette_key: str,
+        chosen_model: str,
+        messages: list[dict[str, Any]],
+        tools: Optional[list[dict[str, Any]]],
+        norm_temp: Optional[Decimal],
+        chosen_max_tokens: int,
+        response_format: Optional[dict[str, Any]],
+        seed: Optional[int],
+    ) -> ChatResponse:
         if self.mode == "replay":
             replayed = await self.store.lookup(cassette_key)
             await self.store.write_transcript(cassette_key, envelope, replayed)
