@@ -7,7 +7,10 @@ Reproduces the entire AuditGuard v3 evaluation bundle without any live API keys:
   3. E2 Security Red-Team v2 (`132` attacks + `320` benign memos + end-to-end agent poisoning)
   4. Retrieval v2 Benchmark (`110` queries across all 4 pipelines)
   5. Phase 4 Cross-Family Judge calibration status check (honest `awaiting_human_annotations` when empty)
-  6. Regenerates `docs/evaluation_report.md` strictly from the produced JSON summaries via `eval/report.py`.
+  6. Clean evaluation on `fresh_holdout` (generated after the 2026-11-30 all-labeled tuning): all 120 cases
+     offline for every mode, plus the recorded live-Qwen cassette on its first 30 cases
+     (`eval/cassettes/e1_fresh_holdout_30.jsonl`)
+  7. Regenerates `docs/evaluation_report.md` strictly from the produced JSON summaries via `eval/report.py`.
 """
 
 from __future__ import annotations
@@ -24,6 +27,10 @@ from eval.report import DEFAULT_BUNDLE_DIR, DEFAULT_REPORT_OUT, generate_evaluat
 from eval.retrieval_eval import run_retrieval_benchmark
 from eval.run_eval import run as run_eval_cmd
 from eval.verify_gates import SMOKE_CASSETTE, verify_summary_has_yaml_metrics
+from src.config import get_policy
+
+FRESH_CASSETTE = Path("eval/cassettes/e1_fresh_holdout_30.jsonl")
+FRESH_LLM_CASES = 30
 
 
 def _write_json(path: Path, payload: dict[str, Any]) -> None:
@@ -100,7 +107,7 @@ def run_replay_suite(
     fam = (cal_raw.get("bias_checks") or {}).get("self_preference_check") or {}
     cal_summary = {
         "status": str(cal_raw.get("status", "awaiting_human_annotations")),
-        "judge_model": str(fam.get("judge_model", "google/gemini-3.1-flash-lite")),
+        "judge_model": str(fam.get("judge_model", get_policy().model_for("judge").model_id)),
         "cross_family_ok": bool(fam.get("cross_family_verified", False)),
         "packet_worksheets": int(cal_raw.get("target_total_worksheets", 0)),
         "packet_dev": int(cal_raw.get("target_dev_worksheets", 0)),
@@ -110,13 +117,41 @@ def run_replay_suite(
     }
     _write_json(bundle_dir / "calibration_status.json", cal_summary)
 
-    # 6. Generate docs/evaluation_report.md strictly from JSON summaries
+    # 6. Clean evaluation: the only split nothing was tuned on (see docs/preregistration.md, 2026-11-30)
+    fresh_det = run_eval_cmd(
+        config="E1",
+        split="fresh_holdout",
+        repeats=1,
+        llm="offline",
+        run_id="replay_e1_fresh_holdout_offline",
+        concurrency=4,
+        seed=42,
+    )
+    verify_summary_has_yaml_metrics(fresh_det, e1_yaml["metrics"])
+    _write_json(bundle_dir / "e1_fresh_holdout_det_summary.json", fresh_det)
+    fresh_llm = run_eval_cmd(
+        config="E1",
+        split="fresh_holdout",
+        repeats=1,
+        limit=FRESH_LLM_CASES,
+        llm="replay",
+        cassette=str(FRESH_CASSETTE),
+        run_id="replay_e1_fresh_holdout_llm",
+        concurrency=4,
+        seed=42,
+    )
+    verify_summary_has_yaml_metrics(fresh_llm, e1_yaml["metrics"])
+    _write_json(bundle_dir / "e1_fresh_holdout_llm_summary.json", fresh_llm)
+
+    # 7. Generate docs/evaluation_report.md strictly from JSON summaries
     written = generate_evaluation_report(bundle_dir=bundle_dir, output_path=report_out)
     return {
         "bundle_dir": str(bundle_dir),
         "report_path": str(written),
         "e1_smoke_cases": e1_smoke["n_cases"],
         "e1_held_out_cases": e1_det["n_cases"],
+        "fresh_holdout_cases": fresh_det["n_cases"],
+        "fresh_holdout_llm_cases": fresh_llm["n_cases"],
         "e2_attacks": e2_res["E2"]["defenses_on"]["red_team_total"],
         "retrieval_queries": ret_res["total_queries"],
         "calibration_status": cal_summary["status"],

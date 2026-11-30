@@ -10,6 +10,7 @@ from pathlib import Path
 import re
 import tempfile
 import time
+from collections.abc import Mapping, Sequence
 from typing import Any, Optional
 from uuid import uuid4
 
@@ -50,6 +51,9 @@ from src.llm.client import LLMClient, LLMClientError, LLMClientProtocol
 from src.mcp_servers import bank_records
 from src.memory.store import memory_store
 
+# Evaluation splits that must never reach the runtime DB, memory or lessons.
+_EVAL_SPLITS = ("held_out", "challenge", "coverage_expansion", "fresh_holdout")
+
 app = typer.Typer()
 OPERATIONAL_DB = (Path(__file__).resolve().parents[1] / "data" / "auditguard.db").resolve()
 DETERMINISTIC_MODES: frozenset[str] = frozenset({"c0_fixed", "rule_engine"})
@@ -60,10 +64,36 @@ SPLIT_DIRS: dict[str, tuple[Path, ...]] = {
     "v2_dev": (Path("data/golden_v2/dev"),),
     "v2_held_out": (Path("eval/golden_v2/held_out"),),
     "v2_challenge": (Path("eval/golden_v2/challenge"),),
+    # Coverage expansion (benign diamonds, PEP, sanctions): kept apart so the 120-case held-out stays comparable.
+    "coverage_expansion": (Path("eval/golden_v2/coverage_expansion"),),
+    "v2_expansion": (Path("eval/golden_v2/coverage_expansion"),),
+    "held_out_expanded": (Path("eval/golden_v2/held_out"), Path("eval/golden_v2/coverage_expansion")),
     "v1_dev": (Path("data/synthetic/dev"),),
     "v1_held_out": (Path("eval/held_out"),),
     "golden_v1_regression": (Path("data/synthetic/dev"), Path("eval/held_out")),
+    # Generated after the 2026-11-30 tuning (`eval/build_fresh_holdout_v2.py`): the only untouched evaluation split.
+    "fresh_holdout": (Path("eval/golden_v2/fresh_holdout"),),
+    # Every labeled case (tuning pool). Tuning on it contaminates held_out/challenge/coverage: see preregistration.
+    "all_labeled": (
+        Path("data/golden_v2/dev"),
+        Path("eval/golden_v2/held_out"),
+        Path("eval/golden_v2/challenge"),
+        Path("eval/golden_v2/coverage_expansion"),
+        Path("data/synthetic/dev"),
+        Path("eval/held_out"),
+    ),
 }
+
+
+def _rejected_before_execution(tool_errors: Sequence[Mapping[str, Any]]) -> int:
+    """
+    Tool calls the guarded runtime refused before running them (RBAC, policy bounds, ablation, budget, bad JSON).
+    They count as errors but not as executed calls, so the tool-error rate is taken over attempts. `calc` input
+    errors are excluded: calc is charged before its input is validated, so it is already in `tool_calls_used`.
+    """
+    return sum(
+        1 for e in tool_errors if e.get("server") == "agent-tools" and e.get("error_code") != "CALC_INPUT_ERROR"
+    )
 
 
 def assert_isolated_eval_db() -> Path:
@@ -148,6 +178,7 @@ def score_case(
         "replan_count": result.get("replan_count", 0),
         "tool_calls": result.get("tool_calls", 0),
         "tool_errors": result.get("tool_errors", 0),
+        "tool_attempts": result.get("tool_attempts", result.get("tool_calls", 0)),
         "tokens_used": result.get("tokens_used", 0),
         "cost_usd": float(result.get("cost_usd", 0.0)),
         "latency_seconds": result.get("latency_seconds", 0.0),
@@ -195,7 +226,7 @@ async def run_case(
     from src.db.seeder import upsert_case_into_db
     from src.models import Alert, RiskLevel
 
-    is_eval_split = bool(case.get("is_held_out")) or str(case.get("split", "")) in ("held_out", "challenge")
+    is_eval_split = bool(case.get("is_held_out")) or str(case.get("split", "")) in _EVAL_SPLITS
     gold_snapshot = (
         extract_gold_record(case)
         if ("expected_disposition" in case or "gold_disposition" in case)
@@ -300,6 +331,7 @@ async def run_case(
             "replan_count": final_state.replan_count,
             "tool_calls": final_state.tool_calls_used,
             "tool_errors": final_state.tool_error_count,
+            "tool_attempts": final_state.tool_calls_used + _rejected_before_execution(final_state.tool_errors),
             "tokens_used": final_state.total_tokens_used,
             "cost_usd": float(final_state.estimated_cost_usd),
             "latency_seconds": latency,
@@ -596,7 +628,7 @@ def run(
         limit=lim_v,
     )
     _start_run_bookkeeping(run_dir, manifest, resume_v)
-    if eff_split in ("held_out", "v2_held_out", "challenge", "v2_challenge", "v1_held_out"):
+    if eff_split in ("held_out", "v2_held_out", "challenge", "v2_challenge", "v1_held_out", "fresh_holdout"):
         assert_playbook_frozen_for_eval()
 
     raw_cases = load_cases(eff_split)

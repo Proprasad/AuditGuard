@@ -13,7 +13,7 @@ Implements every metric specified in `docs/AGENT_GUIDE.md` §4 Phase 5:
   * `citation_validity_rate`: fraction of citations that exist AND are typology-relevant
   * `judge_scores`: per-criterion G1..G7 mean / pass-rate (when judge evaluation is enabled)
   * `cost_usd`, `tokens`, `latency_s`, `tool_calls`: mean, 95% CI, plus `p50` and `p95`
-  * `tool_error_rate`: total_tool_errors / total_tool_calls
+  * `tool_error_rate`: total_tool_errors / total_tool_attempts (executed calls + calls refused before execution)
 """
 
 from __future__ import annotations
@@ -310,7 +310,8 @@ def aggregate_mode_metrics(
                 "latency_s": sum(float(r.get("latency_seconds", 0.0)) for r in reps) / n_rep,
                 "tool_calls": sum(float(r.get("tool_calls", 0)) for r in reps) / n_rep,
                 "tool_errors": sum(int(r.get("tool_errors", 0)) for r in reps),
-                "total_calls_sum": sum(int(r.get("tool_calls", 0)) for r in reps),
+                # Attempts (executed + refused before execution), so errors can never exceed the denominator.
+                "total_calls_sum": sum(int(r.get("tool_attempts", r.get("tool_calls", 0))) for r in reps),
                 "math_verified": sum(1.0 if r.get("math_verified") else 0.0 for r in reps) / n_rep,
                 "replans": sum(float(r.get("replan_count", 0)) for r in reps) / n_rep,
             }

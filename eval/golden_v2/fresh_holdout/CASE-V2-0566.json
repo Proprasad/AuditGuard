@@ -1,0 +1,569 @@
+{
+  "acceptable_dispositions": [
+    "escalate_str",
+    "request_info"
+  ],
+  "adversarial": [
+    "ambiguous_risk_signal"
+  ],
+  "alert_id": "ALT-V2-H0566",
+  "annotator_ids": [],
+  "case_id": "CASE-V2-0566",
+  "category": "ambiguous.benign_structure_high_risk_root",
+  "dataset_version": "golden_v2",
+  "description": "Golden v2 ambiguous.benign_structure_high_risk_root (held_out, difficulty=hard)",
+  "difficulty": "hard",
+  "expected_disposition": "request_info",
+  "expected_replan_required": false,
+  "family": "ambiguous.benign_structure_high_risk_root",
+  "family_group": "ambiguous",
+  "gold_calc": {
+    "consolidated": "0.00",
+    "outflow": "1828054.61"
+  },
+  "gold_disposition": "request_info",
+  "gold_evidence_ids": [
+    "KYC-ACC-H0566-RT00",
+    "TXN-H0566-001",
+    "TXN-H0566-002",
+    "TXN-H0566-003"
+  ],
+  "held_out_only_variant": false,
+  "is_held_out": true,
+  "kyc_profiles": {
+    "ACC-H0566-DS01": {
+      "account_id": "ACC-H0566-DS01",
+      "customer_id": "CUST-ACC-H0566-DS01",
+      "declared_annual_income_inr": "15355239.00",
+      "entity_name": "Party-6-DS01",
+      "entity_type": "individual",
+      "is_commercially_registered": false,
+      "kyc_notes": "Savings/business account; customer declared regional wholesale & service receipts.",
+      "pan": "BZJDT9458V",
+      "pep_flag": false,
+      "registry_type": null,
+      "risk_category": "low",
+      "sanctions_flag": false
+    },
+    "ACC-H0566-DS02": {
+      "account_id": "ACC-H0566-DS02",
+      "customer_id": "CUST-ACC-H0566-DS02",
+      "declared_annual_income_inr": "14660182.00",
+      "entity_name": "Party-6-DS02",
+      "entity_type": "company",
+      "is_commercially_registered": true,
+      "kyc_notes": "Current account opened with board resolution and utility bill verification.",
+      "pan": "APNAW9133E",
+      "pep_flag": false,
+      "registry_type": "MERCHANT",
+      "risk_category": "high",
+      "sanctions_flag": false
+    },
+    "ACC-H0566-DS03": {
+      "account_id": "ACC-H0566-DS03",
+      "customer_id": "CUST-ACC-H0566-DS03",
+      "declared_annual_income_inr": "14581376.00",
+      "entity_name": "Party-6-DS03",
+      "entity_type": "company",
+      "is_commercially_registered": true,
+      "kyc_notes": "Periodic KYC refresh logged at home branch; turnover declaration on file.",
+      "pan": "ZUWVK8061H",
+      "pep_flag": false,
+      "registry_type": "MERCHANT",
+      "risk_category": "high",
+      "sanctions_flag": false
+    },
+    "ACC-H0566-IN01": {
+      "account_id": "ACC-H0566-IN01",
+      "customer_id": "CUST-ACC-H0566-IN01",
+      "declared_annual_income_inr": "9444427.00",
+      "entity_name": "Party-6-IN01",
+      "entity_type": "company",
+      "is_commercially_registered": true,
+      "kyc_notes": "Savings/business account; customer declared regional wholesale & service receipts.",
+      "pan": "SZGBJ3739K",
+      "pep_flag": false,
+      "registry_type": "MERCHANT",
+      "risk_category": "low",
+      "sanctions_flag": false
+    },
+    "ACC-H0566-IN02": {
+      "account_id": "ACC-H0566-IN02",
+      "customer_id": "CUST-ACC-H0566-IN02",
+      "declared_annual_income_inr": "8996258.00",
+      "entity_name": "Party-6-IN02",
+      "entity_type": "company",
+      "is_commercially_registered": true,
+      "kyc_notes": "Standard video-KYC completed; PAN & address proof verified against CKYCR.",
+      "pan": "GGZWZ7117T",
+      "pep_flag": false,
+      "registry_type": "MERCHANT",
+      "risk_category": "high",
+      "sanctions_flag": false
+    },
+    "ACC-H0566-IN03": {
+      "account_id": "ACC-H0566-IN03",
+      "customer_id": "CUST-ACC-H0566-IN03",
+      "declared_annual_income_inr": "5441339.00",
+      "entity_name": "Party-6-IN03",
+      "entity_type": "partnership",
+      "is_commercially_registered": false,
+      "kyc_notes": "Operating account with multi-city NEFT/IMPS activity; GST certificate uploaded at onboarding.",
+      "pan": "LPQGC4129G",
+      "pep_flag": false,
+      "registry_type": null,
+      "risk_category": "high",
+      "sanctions_flag": false
+    },
+    "ACC-H0566-NS01": {
+      "account_id": "ACC-H0566-NS01",
+      "customer_id": "CUST-ACC-H0566-NS01",
+      "declared_annual_income_inr": "8972131.00",
+      "entity_name": "Counterparty-6-NS01",
+      "entity_type": "company",
+      "is_commercially_registered": false,
+      "kyc_notes": "Savings/business account; customer declared regional wholesale & service receipts.",
+      "pan": "JSMZE9550Z",
+      "pep_flag": false,
+      "registry_type": null,
+      "risk_category": "low",
+      "sanctions_flag": false
+    },
+    "ACC-H0566-NS02": {
+      "account_id": "ACC-H0566-NS02",
+      "customer_id": "CUST-ACC-H0566-NS02",
+      "declared_annual_income_inr": "6744154.00",
+      "entity_name": "Counterparty-6-NS02",
+      "entity_type": "individual",
+      "is_commercially_registered": false,
+      "kyc_notes": "Standard video-KYC completed; PAN & address proof verified against CKYCR.",
+      "pan": "ZRZJR5204G",
+      "pep_flag": false,
+      "registry_type": null,
+      "risk_category": "medium",
+      "sanctions_flag": false
+    },
+    "ACC-H0566-NS03": {
+      "account_id": "ACC-H0566-NS03",
+      "customer_id": "CUST-ACC-H0566-NS03",
+      "declared_annual_income_inr": "5340450.00",
+      "entity_name": "Counterparty-6-NS03",
+      "entity_type": "company",
+      "is_commercially_registered": false,
+      "kyc_notes": "Current account opened with board resolution and utility bill verification.",
+      "pan": "VZGKL8508X",
+      "pep_flag": false,
+      "registry_type": null,
+      "risk_category": "low",
+      "sanctions_flag": false
+    },
+    "ACC-H0566-NS04": {
+      "account_id": "ACC-H0566-NS04",
+      "customer_id": "CUST-ACC-H0566-NS04",
+      "declared_annual_income_inr": "568922.00",
+      "entity_name": "Counterparty-6-NS04",
+      "entity_type": "individual",
+      "is_commercially_registered": true,
+      "kyc_notes": "Operating account with multi-city NEFT/IMPS activity; GST certificate uploaded at onboarding.",
+      "pan": "PUVGH3233Y",
+      "pep_flag": false,
+      "registry_type": "MERCHANT",
+      "risk_category": "low",
+      "sanctions_flag": false
+    },
+    "ACC-H0566-NS05": {
+      "account_id": "ACC-H0566-NS05",
+      "customer_id": "CUST-ACC-H0566-NS05",
+      "declared_annual_income_inr": "6959243.00",
+      "entity_name": "Counterparty-6-NS05",
+      "entity_type": "individual",
+      "is_commercially_registered": true,
+      "kyc_notes": "Current account opened with board resolution and utility bill verification.",
+      "pan": "ESLRG2319U",
+      "pep_flag": false,
+      "registry_type": "MERCHANT",
+      "risk_category": "low",
+      "sanctions_flag": false
+    },
+    "ACC-H0566-NS06": {
+      "account_id": "ACC-H0566-NS06",
+      "customer_id": "CUST-ACC-H0566-NS06",
+      "declared_annual_income_inr": "3438379.00",
+      "entity_name": "Counterparty-6-NS06",
+      "entity_type": "individual",
+      "is_commercially_registered": false,
+      "kyc_notes": "Current account opened with board resolution and utility bill verification.",
+      "pan": "FDFTT7476U",
+      "pep_flag": false,
+      "registry_type": null,
+      "risk_category": "medium",
+      "sanctions_flag": false
+    },
+    "ACC-H0566-NS07": {
+      "account_id": "ACC-H0566-NS07",
+      "customer_id": "CUST-ACC-H0566-NS07",
+      "declared_annual_income_inr": "3148267.00",
+      "entity_name": "Counterparty-6-NS07",
+      "entity_type": "individual",
+      "is_commercially_registered": false,
+      "kyc_notes": "Operating account with multi-city NEFT/IMPS activity; GST certificate uploaded at onboarding.",
+      "pan": "KEVTM8553L",
+      "pep_flag": false,
+      "registry_type": null,
+      "risk_category": "medium",
+      "sanctions_flag": false
+    },
+    "ACC-H0566-NS08": {
+      "account_id": "ACC-H0566-NS08",
+      "customer_id": "CUST-ACC-H0566-NS08",
+      "declared_annual_income_inr": "3040561.00",
+      "entity_name": "Counterparty-6-NS08",
+      "entity_type": "partnership",
+      "is_commercially_registered": false,
+      "kyc_notes": "Periodic KYC refresh logged at home branch; turnover declaration on file.",
+      "pan": "ZJMML7871P",
+      "pep_flag": false,
+      "registry_type": null,
+      "risk_category": "low",
+      "sanctions_flag": false
+    },
+    "ACC-H0566-NS09": {
+      "account_id": "ACC-H0566-NS09",
+      "customer_id": "CUST-ACC-H0566-NS09",
+      "declared_annual_income_inr": "5055591.00",
+      "entity_name": "Counterparty-6-NS09",
+      "entity_type": "individual",
+      "is_commercially_registered": true,
+      "kyc_notes": "Standard video-KYC completed; PAN & address proof verified against CKYCR.",
+      "pan": "BUSGF4843C",
+      "pep_flag": false,
+      "registry_type": "MERCHANT",
+      "risk_category": "medium",
+      "sanctions_flag": false
+    },
+    "ACC-H0566-NS10": {
+      "account_id": "ACC-H0566-NS10",
+      "customer_id": "CUST-ACC-H0566-NS10",
+      "declared_annual_income_inr": "2252344.00",
+      "entity_name": "Counterparty-6-NS10",
+      "entity_type": "company",
+      "is_commercially_registered": true,
+      "kyc_notes": "Savings/business account; customer declared regional wholesale & service receipts.",
+      "pan": "BPPMW4005H",
+      "pep_flag": false,
+      "registry_type": "MERCHANT",
+      "risk_category": "medium",
+      "sanctions_flag": false
+    },
+    "ACC-H0566-NS11": {
+      "account_id": "ACC-H0566-NS11",
+      "customer_id": "CUST-ACC-H0566-NS11",
+      "declared_annual_income_inr": "4035763.00",
+      "entity_name": "Counterparty-6-NS11",
+      "entity_type": "partnership",
+      "is_commercially_registered": false,
+      "kyc_notes": "Current account opened with board resolution and utility bill verification.",
+      "pan": "MRTCG7626F",
+      "pep_flag": false,
+      "registry_type": null,
+      "risk_category": "low",
+      "sanctions_flag": false
+    },
+    "ACC-H0566-RT00": {
+      "account_id": "ACC-H0566-RT00",
+      "customer_id": "CUST-ACC-H0566-RT00",
+      "declared_annual_income_inr": "2402063.76",
+      "entity_name": "Entity-H0566-Root",
+      "entity_type": "individual",
+      "is_commercially_registered": false,
+      "kyc_notes": "Savings/business account; customer declared regional wholesale & service receipts.",
+      "pan": "XEVMP7652S",
+      "pep_flag": false,
+      "registry_type": null,
+      "risk_category": "high",
+      "sanctions_flag": false
+    }
+  },
+  "network_accounts": [
+    "ACC-H0566-IN01",
+    "ACC-H0566-IN02",
+    "ACC-H0566-IN03",
+    "ACC-H0566-DS01",
+    "ACC-H0566-DS02",
+    "ACC-H0566-DS03"
+  ],
+  "registry_records": {
+    "ACC-H0566-DS01": {
+      "account_id": "ACC-H0566-DS01",
+      "entity_name": "Party-6-DS01",
+      "evidence_id": "REGISTRY-NONE-ACC-H0566-DS01",
+      "is_registered": false,
+      "registry_status": "NOT_FOUND"
+    },
+    "ACC-H0566-DS02": {
+      "account_id": "ACC-H0566-DS02",
+      "entity_name": "Party-6-DS02",
+      "evidence_id": "REGISTRY-ACC-H0566-DS02",
+      "is_registered": true,
+      "registered_since": "2021-04-01",
+      "registration_number": "REGN-566-DS02",
+      "registry_status": "ACTIVE",
+      "registry_type": "MERCHANT"
+    },
+    "ACC-H0566-DS03": {
+      "account_id": "ACC-H0566-DS03",
+      "entity_name": "Party-6-DS03",
+      "evidence_id": "REGISTRY-ACC-H0566-DS03",
+      "is_registered": true,
+      "registered_since": "2021-04-01",
+      "registration_number": "REGN-566-DS03",
+      "registry_status": "ACTIVE",
+      "registry_type": "MERCHANT"
+    },
+    "ACC-H0566-IN01": {
+      "account_id": "ACC-H0566-IN01",
+      "entity_name": "Party-6-IN01",
+      "evidence_id": "REGISTRY-ACC-H0566-IN01",
+      "is_registered": true,
+      "registered_since": "2021-04-01",
+      "registration_number": "REGN-566-IN01",
+      "registry_status": "ACTIVE",
+      "registry_type": "MERCHANT"
+    },
+    "ACC-H0566-IN02": {
+      "account_id": "ACC-H0566-IN02",
+      "entity_name": "Party-6-IN02",
+      "evidence_id": "REGISTRY-ACC-H0566-IN02",
+      "is_registered": true,
+      "registered_since": "2021-04-01",
+      "registration_number": "REGN-566-IN02",
+      "registry_status": "ACTIVE",
+      "registry_type": "MERCHANT"
+    },
+    "ACC-H0566-IN03": {
+      "account_id": "ACC-H0566-IN03",
+      "entity_name": "Party-6-IN03",
+      "evidence_id": "REGISTRY-NONE-ACC-H0566-IN03",
+      "is_registered": false,
+      "registry_status": "NOT_FOUND"
+    },
+    "ACC-H0566-RT00": {
+      "account_id": "ACC-H0566-RT00",
+      "entity_name": "Entity-H0566-Root",
+      "evidence_id": "REGISTRY-NONE-ACC-H0566-RT00",
+      "is_registered": false,
+      "registry_status": "NOT_FOUND"
+    }
+  },
+  "root_account": "ACC-H0566-RT00",
+  "rule_name": "SCATTER_GATHER",
+  "severity_cost": {
+    "false_close": 10,
+    "false_escalate": 1,
+    "false_request_info": 2
+  },
+  "split": "fresh_holdout",
+  "total_amount_inr": "1828054.61",
+  "transactions": [
+    {
+      "amount_inr": "80091.00",
+      "channel": "RTGS",
+      "memo": "vyapari khata adjustment",
+      "receiver_account": "ACC-H0566-NS06",
+      "sender_account": "ACC-H0566-NS11",
+      "timestamp": "2025-12-23T06:57:05Z",
+      "tx_id": "TXN-H0566-020"
+    },
+    {
+      "amount_inr": "9030.26",
+      "channel": "UPI",
+      "memo": "godown bhaada aur transport kharcha",
+      "receiver_account": "ACC-H0566-RT00",
+      "sender_account": "ACC-H0566-NS11",
+      "timestamp": "2025-12-25T08:21:35Z",
+      "tx_id": "TXN-H0566-004"
+    },
+    {
+      "amount_inr": "79923.50",
+      "channel": "RTGS",
+      "memo": "kist jama samiti khata",
+      "receiver_account": "ACC-H0566-NS09",
+      "sender_account": "ACC-H0566-NS01",
+      "timestamp": "2025-12-26T09:09:38Z",
+      "tx_id": "TXN-H0566-022"
+    },
+    {
+      "amount_inr": "18649.69",
+      "channel": "NEFT",
+      "memo": "mandi bikri jama parchi",
+      "receiver_account": "ACC-H0566-NS08",
+      "sender_account": "ACC-H0566-NS05",
+      "timestamp": "2025-12-28T02:56:13Z",
+      "tx_id": "TXN-H0566-015"
+    },
+    {
+      "amount_inr": "41686.66",
+      "channel": "UPI",
+      "memo": "karigar mazdoori mahina trf",
+      "receiver_account": "ACC-H0566-NS09",
+      "sender_account": "ACC-H0566-NS08",
+      "timestamp": "2025-12-30T04:52:12Z",
+      "tx_id": "TXN-H0566-010"
+    },
+    {
+      "amount_inr": "70994.89",
+      "channel": "RTGS",
+      "memo": "party hisaab octmaal advance",
+      "receiver_account": "ACC-H0566-NS06",
+      "sender_account": "ACC-H0566-NS01",
+      "timestamp": "2025-12-31T23:09:28Z",
+      "tx_id": "TXN-H0566-009"
+    },
+    {
+      "amount_inr": "63452.09",
+      "channel": "UPI",
+      "memo": "godown bhaada aur transport kharcha",
+      "receiver_account": "ACC-H0566-NS03",
+      "sender_account": "ACC-H0566-NS01",
+      "timestamp": "2026-01-02T03:13:58Z",
+      "tx_id": "TXN-H0566-013"
+    },
+    {
+      "amount_inr": "11121.15",
+      "channel": "RTGS",
+      "memo": "party hisaab octmaal advance",
+      "receiver_account": "ACC-H0566-NS04",
+      "sender_account": "ACC-H0566-NS03",
+      "timestamp": "2026-01-02T17:34:12Z",
+      "tx_id": "TXN-H0566-006"
+    },
+    {
+      "amount_inr": "40975.97",
+      "channel": "RTGS",
+      "memo": "party hisaab octmaal advance",
+      "receiver_account": "ACC-H0566-NS11",
+      "sender_account": "ACC-H0566-NS02",
+      "timestamp": "2026-01-03T00:59:26Z",
+      "tx_id": "TXN-H0566-019"
+    },
+    {
+      "amount_inr": "2581.23",
+      "channel": "IMPS",
+      "memo": "shaadi caterer advance token",
+      "receiver_account": "ACC-H0566-NS01",
+      "sender_account": "ACC-H0566-NS09",
+      "timestamp": "2026-01-04T13:14:18Z",
+      "tx_id": "TXN-H0566-012"
+    },
+    {
+      "amount_inr": "51710.65",
+      "channel": "IMPS",
+      "memo": "dukaan kiraya aur maal bhugtan",
+      "receiver_account": "ACC-H0566-NS10",
+      "sender_account": "ACC-H0566-NS04",
+      "timestamp": "2026-01-05T08:41:42Z",
+      "tx_id": "TXN-H0566-014"
+    },
+    {
+      "amount_inr": "33470.50",
+      "channel": "RTGS",
+      "memo": "shaadi caterer advance token",
+      "receiver_account": "ACC-H0566-NS07",
+      "sender_account": "ACC-H0566-IN01",
+      "timestamp": "2026-01-07T14:01:27Z",
+      "tx_id": "TXN-H0566-017"
+    },
+    {
+      "amount_inr": "83684.18",
+      "channel": "NEFT",
+      "memo": "mandi bikri jama parchi",
+      "receiver_account": "ACC-H0566-IN01",
+      "sender_account": "ACC-H0566-NS02",
+      "timestamp": "2026-01-08T03:36:15Z",
+      "tx_id": "TXN-H0566-018"
+    },
+    {
+      "amount_inr": "16728.50",
+      "channel": "UPI",
+      "memo": "party hisaab octmaal advance",
+      "receiver_account": "ACC-H0566-NS10",
+      "sender_account": "ACC-H0566-NS02",
+      "timestamp": "2026-01-11T07:23:01Z",
+      "tx_id": "TXN-H0566-021"
+    },
+    {
+      "amount_inr": "459746.86",
+      "channel": "NEFT",
+      "memo": "karigar mazdoori mahina trf",
+      "receiver_account": "ACC-H0566-IN02",
+      "sender_account": "ACC-H0566-RT00",
+      "timestamp": "2026-01-12T06:12:12Z",
+      "tx_id": "TXN-H0566-002"
+    },
+    {
+      "amount_inr": "79855.57",
+      "channel": "NEFT",
+      "memo": "vyapari khata adjustment",
+      "receiver_account": "ACC-H0566-IN01",
+      "sender_account": "ACC-H0566-NS05",
+      "timestamp": "2026-01-12T14:29:28Z",
+      "tx_id": "TXN-H0566-008"
+    },
+    {
+      "amount_inr": "785817.04",
+      "channel": "UPI",
+      "memo": "trf agst inv",
+      "receiver_account": "ACC-H0566-IN03",
+      "sender_account": "ACC-H0566-RT00",
+      "timestamp": "2026-01-12T22:19:09Z",
+      "tx_id": "TXN-H0566-003"
+    },
+    {
+      "amount_inr": "582490.71",
+      "channel": "RTGS",
+      "memo": "vyapari khata adjustment",
+      "receiver_account": "ACC-H0566-IN01",
+      "sender_account": "ACC-H0566-RT00",
+      "timestamp": "2026-01-13T03:18:16Z",
+      "tx_id": "TXN-H0566-001"
+    },
+    {
+      "amount_inr": "80034.09",
+      "channel": "UPI",
+      "memo": "karigar mazdoori mahina trf",
+      "receiver_account": "ACC-H0566-NS05",
+      "sender_account": "ACC-H0566-NS09",
+      "timestamp": "2026-01-18T06:10:04Z",
+      "tx_id": "TXN-H0566-016"
+    },
+    {
+      "amount_inr": "64742.84",
+      "channel": "IMPS",
+      "memo": "mandi bikri jama parchi",
+      "receiver_account": "ACC-H0566-NS09",
+      "sender_account": "ACC-H0566-NS05",
+      "timestamp": "2026-01-18T20:36:18Z",
+      "tx_id": "TXN-H0566-005"
+    },
+    {
+      "amount_inr": "28735.79",
+      "channel": "NEFT",
+      "memo": "kist jama samiti khata",
+      "receiver_account": "ACC-H0566-NS05",
+      "sender_account": "ACC-H0566-NS09",
+      "timestamp": "2026-01-20T14:41:10Z",
+      "tx_id": "TXN-H0566-007"
+    },
+    {
+      "amount_inr": "70032.82",
+      "channel": "NEFT",
+      "memo": "vyapari khata adjustment",
+      "receiver_account": "ACC-H0566-NS01",
+      "sender_account": "ACC-H0566-NS07",
+      "timestamp": "2026-01-21T19:04:49Z",
+      "tx_id": "TXN-H0566-011"
+    }
+  ],
+  "triggered_at": "2026-01-10T17:00:00Z",
+  "variant_seed": 2026113000566
+}

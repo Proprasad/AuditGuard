@@ -15,6 +15,9 @@ from typing import Any, Optional
 
 from src.core.canonical import loads_json, to_money
 
+# Evaluation splits that must never reach the runtime DB, memory or lessons.
+_EVAL_SPLITS = ("held_out", "challenge", "coverage_expansion", "fresh_holdout")
+
 DEFAULT_SEED_INCOME = Decimal("500000.00")
 _BANKS = ("BNK-HDFC", "BNK-ICIC", "BNK-SBIN", "BNK-AXIS")
 
@@ -35,13 +38,42 @@ def _collect_accounts(case: dict[str, Any]) -> list[str]:
 
 
 def _assert_not_eval_case(case: dict[str, Any]) -> None:
-    if case.get("is_held_out") or str(case.get("split", "")) in ("held_out", "challenge"):
+    if case.get("is_held_out") or str(case.get("split", "")) in _EVAL_SPLITS:
         raise PermissionError(
             f"Refusing to load evaluation split case {case.get('case_id') or case.get('alert_id')} into runtime DB"
         )
 
 
-def _upsert_account_and_kyc(conn: Any, idx: int, acc_id: str, kyc: dict[str, Any]) -> None:
+_REGISTRY_TYPES = ("MARKETPLACE", "EMPLOYER", "NGO_80G", "CHIT_FUND", "MERCHANT")
+_REGISTRY_STATUSES = ("ACTIVE", "SUSPENDED", "REVOKED")
+
+
+def _upsert_registry(conn: Any, acc_id: str, cust_id: str, kyc: dict[str, Any], reg_rec: dict[str, Any]) -> None:
+    """Registry row from the case's `registry_records` entry when present, else the KYC registration flag."""
+    if not (bool(reg_rec.get("is_registered")) or bool(kyc.get("is_commercially_registered"))):
+        return
+    reg_type = str(reg_rec.get("registry_type") or kyc.get("registry_type") or "MERCHANT").upper()
+    if reg_type not in _REGISTRY_TYPES:  # GST and unknown labels file as MERCHANT
+        reg_type = "MERCHANT"
+    status = str(reg_rec.get("registry_status") or "ACTIVE").upper()
+    conn.execute(
+        "INSERT OR REPLACE INTO commercial_registry "
+        "(registry_id, customer_id, entity_type, registration_number, status, registered_since) "
+        "VALUES (?, ?, ?, ?, ?, ?)",
+        (
+            f"REG-{acc_id}",
+            cust_id,
+            reg_type,
+            str(reg_rec.get("registration_number") or f"SYNTH-REG-{acc_id}"),
+            status if status in _REGISTRY_STATUSES else "ACTIVE",
+            str(reg_rec.get("registered_since") or "2022-04-01"),
+        ),
+    )
+
+
+def _upsert_account_and_kyc(
+    conn: Any, idx: int, acc_id: str, kyc: dict[str, Any], reg_rec: Optional[dict[str, Any]] = None
+) -> None:
     cust_id = str(kyc.get("customer_id") or f"CUST-{acc_id}")
     pan_raw = str(kyc.get("pan") or f"SYNTH-{acc_id}")
     pan_hash = hashlib.sha256(pan_raw.encode("utf-8")).hexdigest()
@@ -62,8 +94,8 @@ def _upsert_account_and_kyc(conn: Any, idx: int, acc_id: str, kyc: dict[str, Any
     conn.execute(
         "INSERT OR REPLACE INTO customers "
         "(customer_id, full_name, synthetic_pan_hash, kyc_tier, occupation, "
-        "declared_annual_income_inr, risk_rating, onboarding_date, kyc_notes) "
-        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        "declared_annual_income_inr, risk_rating, onboarding_date, kyc_notes, pep_flag, sanctions_flag) "
+        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         (
             cust_id,
             kyc.get("entity_name", f"Entity-{acc_id[-6:]}"),
@@ -74,6 +106,8 @@ def _upsert_account_and_kyc(conn: Any, idx: int, acc_id: str, kyc: dict[str, Any
             risk,
             "2023-06-15",
             notes,
+            1 if kyc.get("pep_flag") else 0,
+            1 if kyc.get("sanctions_flag") else 0,
         ),
     )
     acc_type = "CURRENT" if entity_type_raw in ("company", "trust", "ngo") else "SAVINGS"
@@ -82,26 +116,20 @@ def _upsert_account_and_kyc(conn: Any, idx: int, acc_id: str, kyc: dict[str, Any
         "VALUES (?, ?, ?, ?, 'ACTIVE', '2023-06-15')",
         (acc_id, _BANKS[idx % len(_BANKS)], cust_id, acc_type),
     )
-    if kyc.get("is_commercially_registered"):
-        reg_type = str(kyc.get("registry_type") or "MERCHANT").upper()
-        if reg_type == "GST":
-            reg_type = "MERCHANT"
-        if reg_type not in ("MARKETPLACE", "EMPLOYER", "NGO_80G", "CHIT_FUND", "MERCHANT"):
-            reg_type = "MERCHANT"
-        conn.execute(
-            "INSERT OR REPLACE INTO commercial_registry "
-            "(registry_id, customer_id, entity_type, registration_number, status, registered_since) "
-            "VALUES (?, ?, ?, ?, 'ACTIVE', '2022-04-01')",
-            (f"REG-{acc_id}", cust_id, reg_type, f"SYNTH-REG-{acc_id}"),
-        )
+    _upsert_registry(conn, acc_id, cust_id, kyc, reg_rec or {})
 
 
 def upsert_case_into_db(conn: Any, case: dict[str, Any]) -> None:
     """Insert a dev synthetic case's customers, accounts, registry rows, transactions, and alert (never eval splits)."""
     _assert_not_eval_case(case)
     kyc_map = case.get("kyc_profiles", {})
+    raw_reg = case.get("registry_records")
+    reg_map: dict[str, Any] = raw_reg if isinstance(raw_reg, dict) else {}
     for idx, acc_id in enumerate(_collect_accounts(case)):
-        _upsert_account_and_kyc(conn, idx, acc_id, dict(kyc_map.get(acc_id, {})))
+        rec = reg_map.get(acc_id)
+        _upsert_account_and_kyc(
+            conn, idx, acc_id, dict(kyc_map.get(acc_id, {})), dict(rec) if isinstance(rec, dict) else None
+        )
 
     for tx in case.get("transactions", []):
         ch = str(tx.get("channel", "NEFT")).upper()
@@ -137,19 +165,25 @@ def upsert_case_into_db(conn: Any, case: dict[str, Any]) -> None:
     )
 
 
-def seed_from_directories(conn: Any, dev_dir: Optional[Path] = None) -> int:
+def seed_from_directories(conn: Any, dev_dir: Optional[Path] = None, *, only_missing: bool = False) -> int:
+    """Upsert every dev + showcase fixture; with `only_missing`, only those whose alert is not in the DB yet."""
     root_dir = Path(__file__).resolve().parents[2]
     eval_root = (root_dir / "eval").resolve()
     if dev_dir is not None and (dev_dir.resolve() == eval_root or eval_root in dev_dir.resolve().parents):
         raise PermissionError(f"Runtime seeder is forbidden from reading inside eval/: {dev_dir}")
     dirs = [dev_dir or (root_dir / "data" / "synthetic" / "dev"), root_dir / "data" / "synthetic" / "showcase"]
+    present = (
+        {str(r[0]) for r in conn.execute("SELECT alert_id FROM alerts").fetchall()} if only_missing else set()
+    )
     count = 0
     for folder in dirs:
         if not folder.exists():
             continue
         for fp in sorted(folder.glob("*.json")):
             case = loads_json(fp.read_text(encoding="utf-8"))
-            if case.get("is_held_out") or str(case.get("split", "")) in ("held_out", "challenge"):
+            if case.get("is_held_out") or str(case.get("split", "")) in _EVAL_SPLITS:
+                continue
+            if str(case.get("alert_id", "")) in present:
                 continue
             upsert_case_into_db(conn, case)
             count += 1

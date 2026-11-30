@@ -18,7 +18,7 @@ from typing import Any, Optional, Protocol, runtime_checkable
 
 import httpx
 
-from src.agent.llm_client import _resolve_api_key
+from src.agent.llm_client import _resolve_api_key, chat_template_kwargs
 from src.config import get_policy, settings
 from src.core.canonical import to_decimal
 from src.llm.cost import compute_call_cost_usd
@@ -29,6 +29,7 @@ from src.llm.replay import (
     compute_cassette_key,
 )
 from src.llm.schemas import ChatResponse, TokenUsage, ToolCallRequest
+from src.llm.text_tool_calls import extract_text_tool_calls
 from src.observability.metrics import LLM_CALL_DURATION, LLM_CALLS_TOTAL, LLM_COST_USD_TOTAL, LLM_TOKENS_TOTAL
 
 RETRYABLE_STATUS_CODES = frozenset({408, 429, 500, 502, 503, 504})
@@ -124,9 +125,14 @@ def _parse_chat_response(data: dict[str, Any], requested_model: str, latency_s: 
     t_tok = int(usage_raw.get("total_tokens") or (p_tok + c_tok))
     actual_model = str(data.get("model") or requested_model)
     cost = compute_call_cost_usd(requested_model, p_tok, c_tok)
+    text = _extract_message_text(message.get("content"))
+    raw_calls = message.get("tool_calls")
+    if not raw_calls:
+        # Some local servers leave a model's native call syntax in the text (see `text_tool_calls`).
+        raw_calls, text = extract_text_tool_calls(text)
     return ChatResponse(
-        text=_extract_message_text(message.get("content")),
-        tool_calls=_parse_tool_calls(message.get("tool_calls")),
+        text=text,
+        tool_calls=_parse_tool_calls(raw_calls),
         usage=TokenUsage(prompt_tokens=p_tok, completion_tokens=c_tok, total_tokens=t_tok),
         model=actual_model,
         cost_usd=cost,
@@ -164,6 +170,8 @@ def _wire_payload(
         payload["response_format"] = response_format
     if seed is not None:
         payload["seed"] = seed
+    if (extra := chat_template_kwargs()) is not None:
+        payload["chat_template_kwargs"] = extra
     return payload
 
 

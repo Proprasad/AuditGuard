@@ -125,6 +125,24 @@ def reset_dotenv_cache() -> None:
     _DOTENV_CACHE = None
 
 
+def chat_template_kwargs() -> Optional[dict[str, Any]]:
+    """
+    `OPENAI_CHAT_TEMPLATE_KWARGS`: JSON object forwarded as `chat_template_kwargs` to OpenAI-compatible local servers
+    (e.g. `{"enable_thinking": false}` for Qwen on oMLX/vLLM, where thinking breaks JSON mode). Unset means none. It
+    only shapes the wire request; cassette keys are computed from the request envelope and do not include it.
+    """
+    raw = (os.getenv("OPENAI_CHAT_TEMPLATE_KWARGS") or _cached_dotenv().get("OPENAI_CHAT_TEMPLATE_KWARGS", "")).strip()
+    if not raw:
+        return None
+    try:
+        parsed = json.loads(raw)
+    except json.JSONDecodeError as exc:
+        raise ValueError(f"OPENAI_CHAT_TEMPLATE_KWARGS must be a JSON object: {exc}") from exc
+    if not isinstance(parsed, dict):
+        raise ValueError("OPENAI_CHAT_TEMPLATE_KWARGS must be a JSON object")
+    return parsed
+
+
 def _resolve_api_key() -> str:
     dotenv_map = _cached_dotenv()
     for candidate in (
@@ -230,6 +248,8 @@ def _build_payload(chosen_model: str, role: str, messages: list[dict[str, str]])
         payload["reasoning"] = dict(effort=effort_override)
     else:
         payload["temperature"] = float(spec.temperature)
+    if (extra := chat_template_kwargs()) is not None:
+        payload["chat_template_kwargs"] = extra
     return payload
 
 

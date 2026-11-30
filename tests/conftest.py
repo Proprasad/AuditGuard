@@ -9,9 +9,16 @@ fails the run if its modification time changes.
 from __future__ import annotations
 
 from collections.abc import Iterator
+import os
 from pathlib import Path
 
 import pytest
+
+# A developer's `.env` may point the agents at another model (e.g. a local server). Tests assert on the
+# `config/models.yaml` defaults, so blank the model overrides (empty = not applied, and os.environ wins over
+# `.env`) before the application caches its policy. Tests that need a specific model pin it themselves.
+for _model_override in ("OPENAI_MODEL", "OPENAI_STRONG_MODEL", "OPENAI_SPECIALIST_MODEL", "JUDGE_MODEL"):
+    os.environ[_model_override] = ""
 
 OPERATIONAL_DB = (Path(__file__).resolve().parents[1] / "data" / "auditguard.db").resolve()
 # Recorded when conftest is imported - i.e. BEFORE test-module collection imports the application.

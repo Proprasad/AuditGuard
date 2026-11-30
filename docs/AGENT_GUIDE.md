@@ -182,7 +182,7 @@ Acceptance: unit tests with seeded wrong numbers (each caught), fake citation `P
 - G6 Tone/compliance: no guilt assertion, no tipping-off language (pass/fail)
 - G7 Actionability: next step for the human reviewer is clear (1–5)
 
-**4.2 Judge** (`eval/judge.py`): cross-family model from `models.yaml` (Gemini), temperature 0, JSON-only output validated by Pydantic, rubric and 2 fixed few-shot examples in the system prompt (examples from **dev** only), blind to which agent produced the worksheet, randomised order for pairwise comparisons. Record raw responses in the run directory.
+**4.2 Judge** (`eval/judge.py`): cross-family model from `models.yaml` (since 2026-11-30 local Gemma, judging the local Qwen agents), temperature 0, JSON-only output validated by Pydantic, rubric and 2 fixed few-shot examples in the system prompt (examples from **dev** only), blind to which agent produced the worksheet, randomised order for pairwise comparisons. Record raw responses in the run directory.
 
 **4.3 Human labels [HUMAN].** Two annotators independently score the same 60 blinded worksheets (`eval/human_labels/worksheets_packet_blinded.jsonl`, anonymized `WS-CAL-001`..`WS-CAL-060`, stratified across `c0_fixed`, `rule_engine`, `c1_single`, `c2_multi` × 5 families = 20 dev for tuning + 40 held-out for final kappa) in separate randomized-order templates (`eval/human_labels/worksheets_to_score_annotator_1.csv` and `eval/human_labels/worksheets_to_score_annotator_2.csv`: `worksheet_id,annotator,G1,G2,G3,G4,G5,G6,G7,comments`) using `eval/human_labels/worksheet_scoring_guidelines.md`; coordinator mapping is isolated in `eval/calibration_manifest/packet_manifest.json`. Do a 10-item pilot first and revise wording on dev only.
 

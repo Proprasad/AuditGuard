@@ -211,6 +211,8 @@ class AgentLimits(_Strict):
     c2_specialist_max_turns: int = Field(gt=0)
     c2_replan_handoff_budget: int = Field(gt=0)
     c2_replan_max_turns: int = Field(gt=0)
+    # Per-investigation cap on how often one agent may call a tool (refused calls cost no budget).
+    tool_quotas: dict[str, int] = Field(default_factory=dict)
 
 
 class ApprovalPolicy(_Strict):
@@ -239,6 +241,7 @@ class ScoringConfig(_Strict):
     no_multi_hop_margin: Decimal = Decimal("0.0500")
     c0_escalate_confidence: Decimal = Decimal("0.6800")
     c0_request_info_confidence: Decimal = Decimal("0.4000")
+    c0_sanctions_confidence: Decimal = Decimal("0.9000")
     suspicious_weights: dict[str, Decimal]
     benign_weights: dict[str, Decimal]
 
@@ -251,6 +254,7 @@ class ScoringConfig(_Strict):
         "no_multi_hop_margin",
         "c0_escalate_confidence",
         "c0_request_info_confidence",
+        "c0_sanctions_confidence",
         mode="before",
     )
     @classmethod
@@ -261,6 +265,14 @@ class ScoringConfig(_Strict):
     @classmethod
     def _weights(cls, v: Any) -> dict[str, Decimal]:
         return {k: to_ratio(_lenient_decimal(x)) for k, x in dict(v).items()}
+
+
+class C0FixedConfig(_Strict):
+    """The fair fixed baseline's scan: one fixed window/hop depth (clamped to `graph_bounds`), no replanning."""
+
+    window_days: int = Field(default=30, ge=1)
+    max_hops: int = Field(default=4, ge=1)
+    max_counterparties: int = Field(default=3, ge=0)
 
 
 class PolicyConfig(_Strict):
@@ -282,6 +294,7 @@ class PolicyConfig(_Strict):
     reflector: ReflectorPolicy
     query_typology: QueryTypology
     lesson_retrieval: LessonRetrieval
+    c0_fixed: C0FixedConfig = Field(default_factory=C0FixedConfig)
 
     @model_validator(mode="after")
     def _models_allowed(self) -> PolicyConfig:
@@ -324,7 +337,9 @@ class PolicyConfig(_Strict):
         ):
             if key in params and params[key] is not None:
                 value = params[key]
-                if isinstance(value, bool) or not isinstance(value, int) or not rng.min <= value <= rng.max:
+                if isinstance(value, bool) or not isinstance(value, int):
+                    errors.append(f"{key}={value!r} must be an integer in [{rng.min}, {rng.max}]")
+                elif not rng.min <= value <= rng.max:
                     errors.append(f"{key}={value} outside allowed [{rng.min}, {rng.max}]")
         if "amount_tolerance" in params and params["amount_tolerance"] is not None:
             try:

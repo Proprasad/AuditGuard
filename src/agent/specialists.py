@@ -80,7 +80,8 @@ async def parallel_specialists_node(state: InvestigationState, ctx: RunContext) 
     t1 = time.perf_counter()
     profiles, (clauses, snippets) = await asyncio.gather(
         gather_identity(ctx, state, root, network, state.fund_flow_paths, registry, degraded),
-        gather_regulatory(ctx, state, registry, degraded),
+        # KYC is gathered concurrently: the analyst must not read the not-yet-filled profile list as missing KYC.
+        gather_regulatory(ctx, state, registry, degraded, profiles_pending=not state.kyc_profiles),
     )
     ctx.timings["evidence_ms"] = ctx.timings.get("evidence_ms", 0.0) + (time.perf_counter() - t1) * 1000
 

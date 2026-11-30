@@ -45,14 +45,14 @@ make start-local / make stop-local   # API + workbench only, from the local venv
 
 | Mode | Type | Description |
 |---|---|---|
-| `c0_fixed` | Deterministic | Fixed 14d / 4-hop scan, root + 3 counterparty KYC/registry, `compute_flow_conservation`, 3-way decision rule, 0 replans, 0 LLM calls. |
+| `c0_fixed` | Deterministic | Fixed 30d / 4-hop scan (`config/models.yaml` `c0_fixed`), root + 3 counterparty KYC/registry, `compute_flow_conservation`, 3-way decision rule, 0 replans, 0 LLM calls. |
 | `rule_engine` | Deterministic | Bounded replanning + proactive 365d counterparty history corroboration (`src/core/corroboration.py`) + explicit missing-data detection + evidence-weighted rubric (`allow_llm=False`). |
 | `c1_single` | Live / Replay LLM | Versioned 6-slot prompt (`config/prompts/c1_investigator.yaml` v2.1.0), async OpenRouter tool-calling loop (`calc`, `replan_graph`, `finish`, MCP tools), Verifier v2 repair retries, transcript logging (`runs/<run_id>/transcripts.jsonl`). |
 | `c2_multi` | Live / Replay LLM | Supervisor planning/replan + 4 RBAC-scoped specialists (`flow_tracer`, `benign_investigator`, `regulatory_analyst`, `reporter_critic`) with per-handoff sub-budgets. |
 
 - **Benchmark Datasets:** Parametric `golden_v2` (`60` dev under `data/golden_v2/dev/`, `120` held-out under `eval/golden_v2/held_out/`, `30` adversarial challenge under `eval/golden_v2/challenge/`, disjoint IDs, shortcut baselines `<= 0.80`), `red_team_v2` (`132` attacks + `320` benign memos), and Retrieval Benchmark v2 (`110` queries with `20%` unanswerable).
 - **LLM Execution Modes:** `--llm live | record | replay | offline` via `src/llm/client.py` and `src/llm/replay.py`.
-- **Cross-Family Quality Judge:** `eval/judge.py` (`google/gemini-3.1-flash-lite`, `temperature=0`, blinded worksheets, G1–G7 rubric, position-swap bias test, calibration CLI in `eval/calibration.py`).
+- **Quality Judge:** `eval/judge.py` (cross-family: local `gemma-4-e2b-it-OptiQ-4bit` judging the Qwen agents, `temperature=0`, blinded worksheets, G1–G7 rubric, position-swap bias test, calibration CLI in `eval/calibration.py`).
 
 ---
 

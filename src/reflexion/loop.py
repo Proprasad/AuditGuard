@@ -27,6 +27,9 @@ from src.llm.client import LLMClientProtocol
 from src.memory.store import LongTermMemoryStore, ReflexionLesson, memory_store
 from src.models import StrictModel
 
+# Evaluation splits that must never reach the runtime DB, memory or lessons.
+_EVAL_SPLITS = ("held_out", "challenge", "coverage_expansion", "fresh_holdout")
+
 FORBIDDEN_TRACE_LABEL_KEYS: frozenset[str] = frozenset(
     {
         "gold_disposition",
@@ -87,7 +90,7 @@ class CandidateLessonDraft(StrictModel):
 
 
 def _assert_dev_split_allowed(record: Mapping[str, Any]) -> None:
-    if record.get("is_held_out") or str(record.get("split", "")) in ("held_out", "challenge"):
+    if record.get("is_held_out") or str(record.get("split", "")) in _EVAL_SPLITS:
         raise PermissionError("Reflexion lesson generation is forbidden on held-out or challenge splits")
 
 
@@ -303,7 +306,7 @@ async def run_dev_reflexion_llm(
             continue
         cid = str(res.get("case_id", ""))
         trace = traces_by_id.get(cid)
-        if not trace or trace.get("is_held_out", False) or str(trace.get("split", "dev")) in ("held_out", "challenge"):
+        if not trace or trace.get("is_held_out", False) or str(trace.get("split", "dev")) in _EVAL_SPLITS:
             continue
         lesson = await reflect_on_failure_trace(
             trace, llm_client, actual_disposition=str(res.get("actual", "unknown"))
@@ -326,7 +329,7 @@ def run_dev_reflexion(
         if res.get("correct"):
             continue
         case = cases_by_id.get(res.get("case_id", ""))
-        if not case or case.get("is_held_out", True) or str(case.get("split", "")) in ("held_out", "challenge"):
+        if not case or case.get("is_held_out", True) or str(case.get("split", "")) in _EVAL_SPLITS:
             continue
         lesson = generate_candidate_lesson(case, str(res.get("actual", "unknown")))
         if lesson.lesson_id not in seen_ids and store.add_lesson(lesson):

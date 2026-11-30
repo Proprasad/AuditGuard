@@ -36,7 +36,7 @@ Analyst → Workbench UI → FastAPI (auth, rate limit, input guardrails)
 
 ## What changes in the other modes
 
-- **C0 (`c0_fixed`):** `gather_evidence → draft → human_gate`. A fixed 14-day / 4-hop scan, no LLM, no replans. It is the baseline for E1.
+- **C0 (`c0_fixed`):** `gather_evidence → draft → human_gate`. A fixed 30-day / 4-hop scan (`config/models.yaml` `c0_fixed`; 14 days before the 2026-11-30 tuning), no LLM, no replans. It is the baseline for E1.
 - **`rule_engine`:** deterministic bounded replanning and corroboration with no LLM. It is the strong code-only reference.
 - **C1 (`c1_single`):** one ReAct agent (`agent_loop`) holds all the read tools, then `hypothesis_evaluation → human_gate`. Same tools and budget as C2.
 

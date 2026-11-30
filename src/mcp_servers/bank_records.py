@@ -272,7 +272,7 @@ def _sync_kyc(account_id: str) -> dict[str, Any]:
     with get_ro_db() as conn:
         row = conn.execute(
             "SELECT a.account_id, a.account_type, b.bank_name, c.customer_id, c.full_name, c.kyc_tier, c.occupation, "
-            "c.declared_annual_income_inr, c.risk_rating, c.kyc_notes, "
+            "c.declared_annual_income_inr, c.risk_rating, c.kyc_notes, c.pep_flag, c.sanctions_flag, "
             "cr.entity_type AS registry_type, cr.status AS registry_status "
             "FROM accounts a JOIN customers c ON a.customer_id = c.customer_id "
             "LEFT JOIN banks b ON a.bank_id = b.bank_id "
@@ -295,8 +295,8 @@ def _sync_kyc(account_id: str) -> dict[str, Any]:
         "is_commercially_registered": row["registry_status"] == "ACTIVE",
         "registry_type": row["registry_type"],
         "kyc_notes": row["kyc_notes"] or "",
-        "pep_flag": False,
-        "sanctions_flag": False,
+        "pep_flag": bool(row["pep_flag"]),
+        "sanctions_flag": bool(row["sanctions_flag"]),
     }
 
 

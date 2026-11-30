@@ -26,6 +26,8 @@ HELD_OUT_DIRS = (
     ROOT / "eval" / "held_out",
     ROOT / "eval" / "golden_v2" / "held_out",
     ROOT / "eval" / "golden_v2" / "challenge",
+    ROOT / "eval" / "golden_v2" / "coverage_expansion",
+    ROOT / "eval" / "golden_v2" / "fresh_holdout",
 )
 DEV_DIRS = (
     ROOT / "data" / "synthetic" / "dev",

@@ -8,6 +8,7 @@ from __future__ import annotations
 import copy
 from decimal import Decimal
 import json
+import re
 from typing import Any, Literal, Optional
 
 from pydantic import BaseModel, Field, field_validator, model_validator
@@ -271,6 +272,34 @@ def _inline_defs(node: Any, defs: dict[str, Any]) -> Any:
     if isinstance(node, list):
         return [_inline_defs(item, defs) for item in node]
     return node
+
+
+_INT_LITERAL = re.compile(r"^[+-]?\d{1,9}$")
+
+
+def _declares_integer(prop: Any) -> bool:
+    if not isinstance(prop, dict):
+        return False
+    if prop.get("type") == "integer":
+        return True
+    return any(isinstance(alt, dict) and alt.get("type") == "integer" for alt in prop.get("anyOf") or ())
+
+
+def coerce_llm_arguments(tool_name: str, arguments: dict[str, Any]) -> dict[str, Any]:
+    """
+    Turn integer literals sent as JSON strings (`"time_window_days": "30"`) into ints for parameters the tool's
+    schema declares `integer`. Models without strict function calling (local Qwen/gpt-oss) do this routinely, and
+    the strict policy bounds check then rejects in-range values. Anything else is left untouched for validation.
+    """
+    spec = TOOL_SPECS.get(tool_name)
+    if spec is None:
+        return arguments
+    props = spec[1].model_json_schema().get("properties") or {}
+    out = dict(arguments)
+    for key, value in arguments.items():
+        if isinstance(value, str) and _declares_integer(props.get(key)) and _INT_LITERAL.match(value.strip()):
+            out[key] = int(value.strip())
+    return out
 
 
 def build_openai_tools(

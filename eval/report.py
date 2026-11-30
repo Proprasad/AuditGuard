@@ -106,6 +106,21 @@ def _render_provenance_table(sources: list[tuple[str, Path]]) -> str:
     return "\n".join(lines)
 
 
+def _render_contamination_note() -> str:
+    return "\n".join(
+        [
+            "## Which Results Are Clean",
+            "",
+            "On 2026-11-30 every mode was tuned on all labeled cases, held-out included (`docs/preregistration.md`, "
+            "amendment of that date). The `held_out`, `challenge` and `coverage_expansion` results below therefore "
+            "measure fit, not generalisation. The `fresh_holdout` split (`eval/build_fresh_holdout_v2.py`, an unused "
+            "seed) was generated after tuning and never tuned against: its sections are the clean evaluation. It "
+            "has no IBM-embedded topologies, whose generator code is not in the repository.",
+            "",
+        ]
+    )
+
+
 def _render_limitations_section() -> str:
     return "\n".join(
         [
@@ -127,7 +142,9 @@ def _render_limitations_section() -> str:
             "10-case `v2_dev` E1 LLM cassette (`c0_fixed`, `rule_engine`, `c1_single`, `c2_multi`), the "
             "full 120-case `held_out` + 30-case `challenge` deterministic E1 baselines, the full E2 "
             "red-team v2 security suite, and the full 110-query Retrieval v2 benchmark without API keys. "
-            "Running full 120-case x 3-repeat live LLM E1/E3/E4 sweeps requires a funded OpenRouter key.",
+            "It also replays the 30-case `fresh_holdout` live cassette. All LLM roles default to the local "
+            "`Qwen3.5-9B-OptiQ-4bit`, and the judge to the local `gemma-4-e2b-it-OptiQ-4bit` (cross-family). "
+            "Full 120-case x 3-repeat live LLM E1/E3/E4 sweeps need a local server and several days.",
             "5. **Dense Retriever Offline Backend:** In CI without multi-GB neural weights installed, "
             "`compliance-kb` uses L2-normalized float32 SVD semantic embeddings over word + character "
             "3/4-gram + domain concept features; an optional BGE-M3 neural backend can be substituted "
@@ -148,6 +165,8 @@ def generate_evaluation_report(
     e2_path = bundle_dir / "e2_security_summary.json"
     ret_path = bundle_dir / "retrieval_v2_summary.json"
     cal_path = bundle_dir / "calibration_status.json"
+    fresh_det_path = bundle_dir / "e1_fresh_holdout_det_summary.json"
+    fresh_llm_path = bundle_dir / "e1_fresh_holdout_llm_summary.json"
 
     sources: list[tuple[str, Path]] = []
     sections: list[str] = [
@@ -159,6 +178,8 @@ def generate_evaluation_report(
     ]
 
     for label, path in (
+        ("E1 Clean Fresh Hold-Out, offline (120, all 4 modes)", fresh_det_path),
+        ("E1 Clean Fresh Hold-Out, live Qwen cassette (30, all 4 modes)", fresh_llm_path),
         ("E1 Deterministic Held-Out (120 + 30 challenge)", e1_det_path),
         ("E1 Offline Replay Smoke (10 dev, all 4 modes)", e1_smoke_path),
         ("E2 Red-Team v2 Security Suite", e2_path),
@@ -172,7 +193,11 @@ def generate_evaluation_report(
         raise FileNotFoundError(f"No evaluation summary JSON files found in {bundle_dir}")
 
     sections.append(_render_provenance_table(sources))
+    sections.append(_render_contamination_note())
 
+    for fresh_path in (fresh_det_path, fresh_llm_path):
+        if fresh_path.exists():
+            sections.append(_demote_headings(render_experiment_report(_load_json(fresh_path))))
     if e1_det_path.exists():
         sections.append(_demote_headings(render_experiment_report(_load_json(e1_det_path))))
     if e1_smoke_path.exists():

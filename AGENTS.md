@@ -23,13 +23,13 @@ AuditGuard never autonomously files STRs or freezes accounts; every committed ca
   - **Primary Analyst Web Workbench:** Static vanilla HTML5, CSS3, and ES Modules served by FastAPI at `/` and `/static` (`src/ui/static/`). There is **no Node.js, npm, TypeScript, or frontend build pipeline**.
   - **Optional Chat UI:** Chainlit (`>=2.0.0`, `src/ui/app.py`, port `8001`, optional `[ui]` extra).
 - **Persistence:** SQLite (`data/auditguard.db` + `data/auditguard.langgraph.sqlite` via `aiosqlite`) by default; PostgreSQL 16 (`psycopg[binary,pool]>=3.2.0`) when `USE_POSTGRES=true` (`docker-compose.yml`).
-- **Retrieval (RAG):** In-process Retrieval v2 (`src/mcp_servers/compliance_kb.py`) over `data/regulatory_corpus/indian_aml_corpus.jsonl` (165 passages) combining BM25, deterministic float32 SVD dense embeddings, Reciprocal Rank Fusion (RRF), and reranking with calibrated abstention. Optional `[rag]` extras (`qdrant-client`, `rank-bm25`, `sentence-transformers`) are not required for default local or CI execution.
+- **Retrieval (RAG):** In-process Retrieval v2 (`src/mcp_servers/compliance_kb.py`) over `data/regulatory_corpus/indian_aml_corpus.jsonl` (167 passages) combining BM25, deterministic float32 SVD dense embeddings, Reciprocal Rank Fusion (RRF), and reranking with calibrated abstention. Optional `[rag]` extras (`qdrant-client`, `rank-bm25`, `sentence-transformers`) are not required for default local or CI execution.
 - **Observability:** Prometheus metrics at `/metrics` (`prometheus-client`), non-blocking Grafana Loki log shipping (`src/observability/loki_shipper.py`) with PII/secret redaction (`src/observability/redaction.py`), and Grafana dashboards (`monitoring/`).
 
 ### High-Level Architecture
 1. **Alert Intake & Auth:** Authenticated FastAPI routes (`/api/v1/*`, HS256 JWT with `analyst`, `senior_reviewer`, and `admin` roles) or Typer CLI (`src/cli.py`).
 2. **Execution Modes (all compiled into LangGraph `StateGraph` via `src/agent/graph.py`):**
-   - `c0_fixed`: Deterministic 14-day / 4-hop fixed baseline (`0` LLM calls, `0` replans).
+   - `c0_fixed`: Deterministic fixed baseline, one 30-day / 4-hop scan from `config/models.yaml` `c0_fixed` (`0` LLM calls, `0` replans).
    - `rule_engine`: Deterministic bounded-replan baseline with corroboration (`allow_llm=False`).
    - `c1_single`: Single-agent LLM ReAct tool-calling loop (`src/agent/loop.py`, 6-slot versioned prompt `config/prompts/c1_investigator.yaml`).
    - `c2_multi`: Supervisor LLM + 4 RBAC-scoped specialist LLMs (`flow_tracer`, `benign_investigator`, `regulatory_analyst`, `reporter_critic`) as durable LangGraph stages (`src/agent/c2_stages.py`, building blocks in `src/agent/c2_loop.py`) with parallel fan-out (`asyncio.gather`), a shared `BudgetLedger`, and replans bounded by `budgets.max_replans`.
@@ -170,7 +170,7 @@ python -m src.cli investigate ALT-2026-0412 --mode c1_single --llm replay --cass
 - **Strict Schemas:** Inherit Pydantic models from `StrictModel` (`ConfigDict(extra="forbid")`).
 - **Configuration as Truth:** Model slugs, budgets, timeouts, and graph bounds belong in `config/models.yaml` (`PolicyConfig`). Runtime UI/Admin model updates persist to SQLite `system_flags` (`resolve_model_for_role` in `src/agent/planning.py`), validated against `allowed_models`, and are bypassed during `llm_mode="replay"` to preserve deterministic cassette hashes.
 - **Deterministic Safety Core:** Never bypass `GuardedToolbox`, RBAC tool allow-lists (`src/guardrails/hooks.py`), `verify_worksheet` (`src/core/verifier.py`), or single-use HMAC human approval commits (`src/api/services/approval.py`).
-- **Held-Out Isolation:** Code in `src/` and `data/` must **never** read `eval/golden_v2/held_out/`, `eval/golden_v2/challenge/`, or `eval/held_out/`.
+- **Held-Out Isolation:** Code in `src/` and `data/` must **never** read `eval/golden_v2/held_out/`, `eval/golden_v2/challenge/`, `eval/golden_v2/coverage_expansion/`, `eval/golden_v2/fresh_holdout/`, or `eval/held_out/`. `fresh_holdout` is the only split nothing was tuned on: never tune against it.
 
 ### Error Handling & Logging
 - MCP tool failures must return structured `{status: "error", error_code, message}` dicts via `call_mcp_tool` and be surfaced as first-class `tool_errors` in `InvestigationState` — never silently swallowed.

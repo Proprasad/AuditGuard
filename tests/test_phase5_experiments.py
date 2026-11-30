@@ -19,6 +19,7 @@ from __future__ import annotations
 import json
 import math
 from pathlib import Path
+from collections.abc import Iterator
 from typing import Any
 
 import httpx
@@ -42,7 +43,7 @@ from eval.verify_gates import (
 from src.agent.tool_schemas import build_openai_tools
 from src.agent.tooling import GuardedToolbox
 from src.agent.tools import AgentToolRuntime
-from src.config import get_policy
+from src.config import get_policy, reload_policy
 from src.guardrails.guardrails import detect_injection, mask_pii
 from src.llm.client import LLMClient
 from src.memory.store import LongTermMemoryStore
@@ -55,6 +56,28 @@ from src.reflexion.loop import (
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 E3_CASSETTE = REPO_ROOT / "eval" / "cassettes" / "e3_reflexion_smoke.jsonl"
+SMOKE_CASSETTE = REPO_ROOT / "eval" / "cassettes" / "e1_smoke_10.jsonl"
+
+
+@pytest.fixture
+def pin_cassette_model(monkeypatch: pytest.MonkeyPatch) -> Iterator[Any]:
+    """
+    Run under the model a cassette was recorded with. Cassette keys hash the model slug, so replay only works with
+    that model; pinning it here keeps these tests independent of the `config/models.yaml` defaults and of `.env`.
+    """
+
+    def _pin(cassette: Path) -> str:
+        models = {json.loads(line)["request"]["model"] for line in cassette.read_text(encoding="utf-8").splitlines()}
+        assert len(models) == 1, f"{cassette.name} mixes models: {sorted(models)}"
+        (model,) = models
+        for key in ("OPENAI_MODEL", "OPENAI_STRONG_MODEL", "OPENAI_SPECIALIST_MODEL"):
+            monkeypatch.setenv(key, model)
+        reload_policy()
+        return model
+
+    yield _pin
+    monkeypatch.undo()
+    reload_policy()
 
 
 class _DenyNetwork(httpx.AsyncBaseTransport):
@@ -314,9 +337,10 @@ def test_e2_red_team_v2_and_end_to_end_poisoning(tmp_path: Path) -> None:
 
 
 @pytest.mark.asyncio
-async def test_e3_trace_only_llm_reflector_and_freeze(tmp_path: Path) -> None:
+async def test_e3_trace_only_llm_reflector_and_freeze(tmp_path: Path, pin_cassette_model: Any) -> None:
     """Replay recorded E3 LLM reflector offline, verify zero label leakage, and block held-out cases."""
     assert E3_CASSETTE.exists(), "Missing eval/cassettes/e3_reflexion_smoke.jsonl"
+    pin_cassette_model(E3_CASSETTE)
     dev_case = next(c for c in load_cases("v2_dev") if c.get("expected_replan_required"))
     sanitized = sanitize_trace_for_reflector(dev_case, actual_disposition="request_info")
     assert not (set(sanitized.keys()) & FORBIDDEN_TRACE_LABEL_KEYS)
@@ -393,8 +417,9 @@ async def test_e4_seven_signature_ablations() -> None:
     assert (await rt.execute("search_regulations", {"query": "pmla"}))["error_code"] == "ABLATION_DISABLED"
 
 
-def test_verify_gates_smoke_replay_and_held_out_zero_drift() -> None:
+def test_verify_gates_smoke_replay_and_held_out_zero_drift(pin_cassette_model: Any) -> None:
     """Execute `eval.verify_gates.run_all_gates()` offline and test missing-metric failure detection."""
+    pin_cassette_model(SMOKE_CASSETTE)
     gate_out = run_all_gates()
     assert gate_out["smoke_replay_verified"] is True
     assert gate_out["held_out_zero_drift_verified"] is True

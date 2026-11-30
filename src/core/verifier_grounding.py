@@ -61,9 +61,17 @@ def _as_money(value: Any) -> Decimal | None:
         return None
 
 
-def _ingest_mapping(source: Mapping[str, Any], known: _Known, series: dict[str, list[Decimal]]) -> None:
+def _ingest_mapping(
+    source: Mapping[str, Any], known: _Known, series: dict[str, list[Decimal]], _depth: int = 0
+) -> None:
     for key, value in source.items():
         lk = str(key).lower()
+        if isinstance(value, Mapping):
+            # Figures a tool returned in a nested block (e.g. `graph_stats.aggregate_root_flow`) are tool output too.
+            # They are not added to the cross-record sum series.
+            if _depth < 2:
+                _ingest_mapping(value, known, {}, _depth + 1)
+            continue
         if ("inr" in lk or "amount" in lk) and (m := _as_money(value)) is not None:
             known.amounts.add(m)
             series.setdefault(lk, []).append(m)

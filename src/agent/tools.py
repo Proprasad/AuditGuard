@@ -6,6 +6,7 @@ tool schemas, `calc` (`Decimal`), `replan_graph`, and `finish`.
 from __future__ import annotations
 
 import asyncio
+from collections import Counter
 from collections.abc import Callable
 from typing import Any, Optional
 
@@ -15,6 +16,7 @@ from src.agent.drafting import security_notes
 from src.agent.replanning import build_replan_comparison, build_replan_record, capture_replan_snapshot
 from src.agent.tool_schemas import (
     TOOL_SPECS,
+    coerce_llm_arguments,
     CalcInput,
     FinishInvestigationInput,
     HypothesisDraft,
@@ -28,6 +30,7 @@ from src.agent.tool_schemas import (
     format_rationale_with_missing,
 )
 from src.agent.tooling import GuardedToolbox, error_envelope, is_error
+from src.config import get_policy
 from src.core.adapters import flow_paths_from_result, graph_tx_payload
 from src.core.canonical import NumericError, to_ratio
 from src.db.database import append_audit_log
@@ -96,11 +99,13 @@ def _on_flows(rt: AgentToolRuntime, res: dict[str, Any]) -> None:
     if res.get("calc_id"):
         rt.evidence_registry[str(res["calc_id"])] = res.get("graph_stats", {})
         rt.calc_log.append({"calc_id": res["calc_id"], **dict(res.get("graph_stats") or {})})
-    paths = flow_paths_from_result(res, limit=5)
+    returned = flow_paths_from_result(res, limit=len(res.get("paths") or []))
+    paths = returned[:5]
     if not rt.initial_fund_flow_paths and not rt.graph_runs:
         rt.initial_fund_flow_paths = list(paths)
     rt.fund_flow_paths = paths
-    for p in paths:
+    # Every path the model was shown is citable evidence; the worksheet still carries the top 5.
+    for p in returned:
         rt.evidence_registry[p.path_id] = p.model_dump(mode="json")
     rt.graph_runs.append(res)
 
@@ -137,6 +142,9 @@ _INGEST_HANDLERS: dict[str, Callable[[AgentToolRuntime, dict[str, Any]], None]] 
     "search_regulations": _on_regulations,
     "get_clause_by_id": _on_regulations,
 }
+
+
+_REGULATION_TOOLS = frozenset({"search_regulations", "get_clause_by_id"})
 
 
 class AgentToolRuntime:
@@ -180,6 +188,7 @@ class AgentToolRuntime:
         self.graph_runs: list[dict[str, Any]] = []
         self.replan_records: list[dict[str, Any]] = []
         self.tool_execution_log: list[dict[str, Any]] = []
+        self._quota_used: Counter[str] = Counter()
         self.replan_count = 0
         self.last_replan_reason: Optional[str] = None
         self.current_graph_params = GraphParams.policy_default()
@@ -201,6 +210,33 @@ class AgentToolRuntime:
         self.box.tool_errors.append(entry)
         await asyncio.to_thread(append_audit_log, self.box.thread_id, "tool_error_recorded", self.role, entry)
         return error_envelope(code, message)
+
+    def _regulation_reserve_blocks(self, tool_name: str) -> bool:
+        """
+        Keep the last investigative tool slot for the first regulations search. Without retrieved passages `finish`
+        cannot cite anything and fails verification, so spending that slot elsewhere forces request_info. The hook
+        already holds one slot for the exit draft; this holds one more until any passage has been retrieved.
+        """
+        if tool_name in _REGULATION_TOOLS or tool_name == "finish" or self.regulatory_clauses or not self.allow_rag:
+            return False
+        if "search_regulations" not in AGENT_TOOL_ALLOWLIST.get(self.role, set()):
+            return False
+        ledger = self.box.ledger
+        return ledger.calls_used + 2 >= ledger.budgets.max_tool_calls
+
+    def _refusal(self, tool_name: str) -> Optional[tuple[str, str]]:
+        """RBAC and the regulations reserve, checked before any tool (local or MCP) runs: `(error_code, message)`."""
+        if tool_name not in AGENT_TOOL_ALLOWLIST.get(self.role, set()):
+            return "RBAC_DENIED", f"Agent '{self.role}' is not permitted to invoke '{tool_name}'"
+        if self._regulation_reserve_blocks(tool_name):
+            msg = "Last tool call is reserved for `search_regulations`: retrieve passages before anything else"
+            return "BUDGET_RESERVED_FOR_REGULATIONS", msg
+        quota = get_policy().agent_limits.tool_quotas.get(tool_name)
+        if quota is not None and self._quota_used[tool_name] >= quota:
+            msg = f"`{tool_name}` quota reached ({quota} per investigation): focus on the root and the strongest paths"
+            return "TOOL_QUOTA_EXCEEDED", msg
+        self._quota_used[tool_name] += 1
+        return None
 
     def _sub_budget_exceeded(self) -> bool:
         return self.box.allowed_tool_budget is not None and self.box.calls >= self.box.allowed_tool_budget
@@ -423,13 +459,9 @@ class AgentToolRuntime:
         if "_invalid_json" in arguments:
             msg = f"Tool arguments were not valid JSON: {arguments['_invalid_json']!r}"
             return self._log_tool_call(tool_name, await self._record_local_error(tool_name, "INVALID_TOOL_JSON", msg))
-        if tool_name not in AGENT_TOOL_ALLOWLIST.get(self.role, set()):
-            return self._log_tool_call(
-                tool_name,
-                await self._record_local_error(
-                    tool_name, "RBAC_DENIED", f"Agent '{self.role}' is not permitted to invoke '{tool_name}'"
-                ),
-            )
+        arguments = coerce_llm_arguments(tool_name, arguments)
+        if refusal := self._refusal(tool_name):
+            return self._log_tool_call(tool_name, await self._record_local_error(tool_name, *refusal))
         local_res = await self._dispatch_local_tool(tool_name, arguments)
         if local_res is not None:
             return self._log_tool_call(tool_name, local_res)

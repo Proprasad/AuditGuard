@@ -47,7 +47,8 @@ CREATE TABLE IF NOT EXISTS customers (
     customer_id TEXT PRIMARY KEY, full_name TEXT NOT NULL, synthetic_pan_hash TEXT UNIQUE NOT NULL,
     kyc_tier TEXT CHECK (kyc_tier IN ('FULL', 'MINIMAL', 'EXPIRED')), occupation TEXT NOT NULL,
     declared_annual_income_inr TEXT NOT NULL, risk_rating TEXT CHECK (risk_rating IN ('LOW', 'MEDIUM', 'HIGH')),
-    onboarding_date TEXT NOT NULL, kyc_notes TEXT
+    onboarding_date TEXT NOT NULL, kyc_notes TEXT,
+    pep_flag INTEGER NOT NULL DEFAULT 0, sanctions_flag INTEGER NOT NULL DEFAULT 0
 );
 CREATE TABLE IF NOT EXISTS commercial_registry (
     registry_id TEXT PRIMARY KEY, customer_id TEXT REFERENCES customers(customer_id),
@@ -207,6 +208,19 @@ def _migrate_sqlite(conn: sqlite3.Connection) -> None:
             conn.execute("ALTER TABLE approval_tokens ADD COLUMN expires_at TEXT")
 
 
+_SCREENING_COLUMNS = ("pep_flag", "sanctions_flag")
+
+
+def _ensure_screening_columns(conn: sqlite3.Connection) -> None:
+    """Add the PEP / sanctions screening columns to a `customers` table created before they existed (idempotent)."""
+    if conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='customers'").fetchone() is None:
+        return
+    cols = {r[1] for r in conn.execute("PRAGMA table_info(customers)").fetchall()}
+    for col in _SCREENING_COLUMNS:
+        if col not in cols:
+            conn.execute(f"ALTER TABLE customers ADD COLUMN {col} INTEGER NOT NULL DEFAULT 0")  # noqa: S608
+
+
 def _seed_banks(conn: DbConn) -> None:
     banks = [
         ("BNK-HDFC", "HDFC Bank Synthetic", "HDFC0"),
@@ -239,6 +253,7 @@ def init_db(force: bool = False) -> Path:
         if not isinstance(conn, sqlite3.Connection):
             raise TypeError("expected sqlite3.Connection when USE_POSTGRES is disabled")
         _migrate_sqlite(conn)
+        _ensure_screening_columns(conn)
         conn.executescript(SQLITE_DDL)
         conn.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
         conn.execute("PRAGMA journal_mode = WAL")
@@ -254,12 +269,13 @@ def seed_operational_db(dev_dir: Optional[Path] = None) -> int:
 
 
 def ensure_dev_alerts_seeded() -> int:
-    """Seed dev + showcase fixtures if the operational `alerts` table is empty."""
+    """
+    Seed dev + showcase fixtures whose alert is not in the operational DB yet. Existing alerts are never rewritten,
+    so a DB created before new showcase fixtures were added gains them without disturbing worked alerts.
+    """
     init_db()
-    with get_ro_db() as conn:
-        row = conn.execute("SELECT COUNT(*) FROM alerts").fetchone()
-        existing = int(row[0]) if row else 0
-    return seed_operational_db() if existing == 0 else 0
+    with get_db() as conn:
+        return seed_from_directories(conn, only_missing=True)
 
 
 @contextmanager

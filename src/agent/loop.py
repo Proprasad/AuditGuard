@@ -402,16 +402,20 @@ async def execute_tool_turn_batch(
 def _select_turn_tools(
     turn: int, max_turns: int, tools_schema: list[dict[str, Any]], messages: list[dict[str, Any]]
 ) -> list[dict[str, Any]]:
-    if turn == max_turns - 1 and max_turns >= 4 and tools_schema:
-        messages.append(
-            {
-                "role": "user",
-                "content": (
-                    f"Budget notice: final turn ({turn + 1}/{max_turns}). Do not call further read tools; "
-                    "invoke `finish` now using only the verified evidence and INR figures already gathered."
-                ),
-            }
-        )
+    # The finish-only window opens one turn before the last, so a finish the verifier rejects still has its one repair
+    # turn. Opening it on the last turn alone turned every late, correctable finish into a forced request_info.
+    if turn >= max_turns - 2 and max_turns >= 4 and tools_schema:
+        if turn == max_turns - 2:
+            messages.append(
+                {
+                    "role": "user",
+                    "content": (
+                        f"Budget notice: {max_turns - turn} turns left ({turn + 1}/{max_turns}). Do not call further "
+                        "read tools; invoke `finish` now using only the verified evidence and INR figures already "
+                        "gathered. The last turn is kept for repairing a rejected `finish`."
+                    ),
+                }
+            )
         return [t for t in tools_schema if t.get("function", {}).get("name") == "finish"] or tools_schema
     return tools_schema
 

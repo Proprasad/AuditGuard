@@ -25,7 +25,7 @@ import respx
 
 from eval.run_eval import OPERATIONAL_DB, prepare_isolated_eval_db
 from src.agent.c1_single import run_investigation
-from src.config import settings
+from src.config import reload_policy, settings
 from src.core.canonical import to_money
 from src.db.database import get_db
 from src.guardrails.hooks import decode_llm_tool_content
@@ -190,12 +190,22 @@ def test_16_right_to_erasure_purges_all_tables_and_loki_scrubber(client, auth):
     assert scrubbed_extra["reviewer_notes"] == "[REDACTED]" and scrubbed_extra["customer_id"] == "[REDACTED]"
 
 
+@pytest.fixture
+def hosted_model(monkeypatch):
+    """A hosted, priced model: the defaults are the free local Qwen, and test 17 asserts a non-zero cost."""
+    for key in ("OPENAI_MODEL", "OPENAI_STRONG_MODEL", "OPENAI_SPECIALIST_MODEL"):
+        monkeypatch.setenv(key, "openai/gpt-5-mini")
+    reload_policy()
+    yield
+    monkeypatch.undo()
+    reload_policy()
+
+
 @pytest.mark.asyncio
-async def test_17_respx_mocked_openrouter_http_end_to_end(monkeypatch):
+async def test_17_respx_mocked_openrouter_http_end_to_end(monkeypatch, hosted_model):
     monkeypatch.setenv("LLM_ENABLED", "true")
     monkeypatch.setenv("OPENROUTER_API_KEY", "sk-or-v1-respxtestkey1234567890abcdef")
     monkeypatch.setenv("OPENAI_BASE_URL", "https://openrouter.ai/api/v1")
-
     url = "https://openrouter.ai/api/v1/chat/completions"
     call_idx = 0
 

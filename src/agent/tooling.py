@@ -10,6 +10,7 @@ Every MCP call flows: pre_tool_hook (RBAC + bounds + BudgetLedger) -> MCP client
 from __future__ import annotations
 
 import asyncio
+from collections.abc import Mapping, Sequence
 from typing import Any, Optional
 
 from src.core.policy import BudgetLedger
@@ -26,6 +27,23 @@ def is_error(result: Any) -> bool:
     if not isinstance(result, dict):
         return True
     return result.get("status") == "error" or ("error" in result and "status" not in result)
+
+
+# Refused before running (budget, quota, bounds, permission). Like every `agent-tools` error (raised by the agent
+# runtime itself: bad arguments, a reserved slot, a tool needing a prior scan), they say nothing about the case data.
+_REFUSAL_CODES = frozenset({"BUDGET_EXCEEDED", "SPECIALIST_BUDGET_EXCEEDED", "POLICY_BOUNDS_EXCEEDED", "RBAC_DENIED"})
+
+
+def execution_failures(tool_errors: Sequence[Mapping[str, Any]]) -> list[Mapping[str, Any]]:
+    """Tool errors from calls that ran and failed (timeouts, server errors): the ones that degrade evidence."""
+    return [
+        e for e in tool_errors if e.get("server") != "agent-tools" and e.get("error_code") not in _REFUSAL_CODES
+    ]
+
+
+def is_refusal_note(note: str) -> bool:
+    """A `Tool error [server.tool]: CODE` degraded-evidence note for a refused call."""
+    return note.startswith("Tool error [") and note.rsplit(": ", 1)[-1].strip() in _REFUSAL_CODES
 
 
 class GuardedToolbox:

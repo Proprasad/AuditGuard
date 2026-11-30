@@ -27,29 +27,37 @@ allowed_models:
   - meta-llama/llama-3.1-70b-instruct
   - meta-llama/llama-3.1-8b-instruct
   - amazon/nova-lite-v1
+  # Local OpenAI-compatible server (OPENAI_BASE_URL, e.g. oMLX on 127.0.0.1:8888).
+  - gpt-oss-20b-MXFP4-Q4
+  - Qwen3.5-9B-OptiQ-4bit
+  - gemma-4-e2b-it-OptiQ-4bit
 
 models:
+  # Local models only (2026-11-30), served at OPENAI_BASE_URL (e.g. oMLX on 127.0.0.1:8888): Qwen3.5-9B for the agents,
+  # Gemma for the judge, so the judge is a different family (eval/judge.py cross-family self-preference check).
+  # max_tokens raised 2026-11-30: a full `finish` call (rationale + two hypotheses + evidence lists) was cut off at
+  # 2048/1536 tokens by Qwen3.5-9B, leaving required fields missing.
   c1_investigator:
-    provider: "openrouter"
-    model_id: "openai/gpt-5-mini"
+    provider: "local"
+    model_id: "Qwen3.5-9B-OptiQ-4bit"
     temperature: "0.1"
-    max_tokens: 2048
+    max_tokens: 4096
     reasoning_effort: "low"
   c2_supervisor:
-    provider: "openrouter"
-    model_id: "openai/gpt-5-mini"
+    provider: "local"
+    model_id: "Qwen3.5-9B-OptiQ-4bit"
     temperature: "0.1"
-    max_tokens: 2048
+    max_tokens: 4096
     reasoning_effort: "low"
   c2_specialists:
-    provider: "openrouter"
-    model_id: "openai/gpt-5-mini"
+    provider: "local"
+    model_id: "Qwen3.5-9B-OptiQ-4bit"
     temperature: "0.1"
-    max_tokens: 1536
+    max_tokens: 3072
     reasoning_effort: "low"
   judge:
-    provider: "openrouter"
-    model_id: "google/gemini-3.1-flash-lite"
+    provider: "local"
+    model_id: "gemma-4-e2b-it-OptiQ-4bit"
     temperature: "0.0"
     max_tokens: 1024
 
@@ -59,6 +67,16 @@ pricing:
   default:
     input_per_million_usd: "0.40"
     output_per_million_usd: "1.60"
+  # Local inference: no per-token charge, so cost metrics report USD 0 for these calls.
+  "gpt-oss-20b-MXFP4-Q4":
+    input_per_million_usd: "0.00"
+    output_per_million_usd: "0.00"
+  "Qwen3.5-9B-OptiQ-4bit":
+    input_per_million_usd: "0.00"
+    output_per_million_usd: "0.00"
+  "gemma-4-e2b-it-OptiQ-4bit":
+    input_per_million_usd: "0.00"
+    output_per_million_usd: "0.00"
   "openai/gpt-6-luna":
     input_per_million_usd: "1.25"
     output_per_million_usd: "5.00"
@@ -180,6 +198,14 @@ structuring:
   threshold_inr: "1000000.00"
   floor_inr: "800000.00"
 
+# Fair fixed baseline (C0): one fixed scan, no replanning, no LLM. Clamped to graph_bounds. The window was 14 days
+# until the 2026-11-30 tuning on all labeled cases (docs/preregistration.md): at 14 days most layering cases show no
+# multi-hop path and were closed (40.8% false-close rate); hop depth 4 vs 5 made no difference.
+c0_fixed:
+  window_days: 30
+  max_hops: 4
+  max_counterparties: 3
+
 # Evidence-weighted rubric used when no live LLM scores the competing hypotheses (offline mode). Weights move the
 # suspicious-typology confidence away from `prior`; the benign confidence is its complement. Nothing here is per-case.
 scoring:
@@ -191,16 +217,25 @@ scoring:
   no_multi_hop_margin: "0.05"
   c0_escalate_confidence: "0.68"
   c0_request_info_confidence: "0.40"
+  # A UAPA/UNSC watchlist hit escalates on its own in the fixed baseline.
+  c0_sanctions_confidence: "0.90"
   suspicious_weights:
     multi_hop_path: "0.15"
     flagged_path: "0.10"
     income_mismatch: "0.10"
     high_kyc_risk: "0.10"
     unregistered_root: "0.10"
+    # Screening and rule signals (coverage expansion: PEP, UAPA/UNSC sanctions, electronic sub-10L structuring).
+    pep_exposure: "0.15"
+    sanctions_hit: "0.45"
+    structuring_10l: "0.08"
   benign_weights:
     registered_root: "0.30"
     verified_merchants_low_risk: "0.25"
     low_kyc_risk: "0.10"
+    # No gather leg at the widest permitted scope for a root with some registration corroboration (tuned on all labeled
+    # cases; see docs/preregistration.md, amendment 2026-11-30).
+    no_consolidation_at_max_scope: "0.15"
 
 memory:
   short_term_window_messages: 12
@@ -260,6 +295,13 @@ agent_limits:
   c2_specialist_max_turns: 4
   c2_replan_handoff_budget: 2
   c2_replan_max_turns: 2
+  # Per agent and investigation. Fanning KYC/registry lookups out to every network account exhausted the 15-call
+  # budget before any regulations search (Qwen3.5-9B, 2026-11-30), so finish could not cite and fell back to
+  # request_info. C0 profiles the root plus 3 counterparties; these quotas match that.
+  tool_quotas:
+    get_kyc_profile: 4
+    check_commercial_registry: 3
+    get_counterparty_history: 2
 
 approval:
   token_ttl_seconds: 900

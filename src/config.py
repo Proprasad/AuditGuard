@@ -56,7 +56,7 @@ class Settings(BaseSettings):
     llm_enabled: bool = False
     openrouter_api_key: Optional[SecretStr] = None
     openai_api_key: Optional[SecretStr] = None
-    openai_base_url: str = "https://openrouter.ai/api/v1"
+    openai_base_url: str = "http://127.0.0.1:8888/v1"  # local OpenAI-compatible server (oMLX); OpenRouter via env
 
     # Persistence
     sqlite_db_path: str = "data/auditguard.db"

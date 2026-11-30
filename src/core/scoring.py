@@ -27,6 +27,7 @@ class EvidenceFeatures:
     registered_root: bool = False
     verified_merchants_low_risk: bool = False
     low_kyc_risk: bool = False
+    no_consolidation_at_max_scope: bool = False
 
     def active_suspicious(self) -> list[str]:
         return [
@@ -45,7 +46,8 @@ class EvidenceFeatures:
         ]
 
     def active_benign(self) -> list[str]:
-        return [k for k in ("registered_root", "verified_merchants_low_risk", "low_kyc_risk") if getattr(self, k)]
+        names = ("registered_root", "verified_merchants_low_risk", "low_kyc_risk", "no_consolidation_at_max_scope")
+        return [k for k in names if getattr(self, k)]
 
 
 @dataclass(frozen=True)

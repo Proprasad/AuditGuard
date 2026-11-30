@@ -274,6 +274,22 @@ def _registry_anomalies(profiles: Sequence[Mapping[str, Any]]) -> tuple[list[str
     return stale, notes
 
 
+def root_registry_issue(root: str, missing: MissingDataReport) -> bool:
+    """The root's own registration is expired, revoked, suspended or contradicts its KYC (entries are `acc:STATUS`)."""
+    return any(entry.rsplit(":", 1)[0] == root for entry in missing.stale_or_conflicting_registry)
+
+
+def registry_gap_is_critical(root: str, missing: MissingDataReport, *, unexplained_layering: bool) -> bool:
+    """
+    A registry anomaly defers the case to request_info when it concerns the root (its business rationale cannot be
+    assessed), or when nothing else in the case is suspicious. An anomaly on a counterparty does not neutralise an
+    unexplained multi-hop layering topology: it is reported as missing evidence and the rubric decides.
+    """
+    if not missing.stale_or_conflicting_registry:
+        return False
+    return root_registry_issue(root, missing) or not unexplained_layering
+
+
 def _external_bank_memo_txs(transactions: Sequence[Mapping[str, Any]]) -> list[str]:
     found: list[str] = []
     for t in transactions:

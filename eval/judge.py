@@ -238,7 +238,7 @@ def compute_companions(
 
 
 class LLMJudge:
-    """Cross-family Gemini judge (`temperature=0`) with blind inputs, pairwise randomization & raw audit logs."""
+    """Cross-family judge (`temperature=0`) with blind inputs, pairwise randomization & raw audit logs."""
 
     def __init__(
         self,

@@ -18,6 +18,7 @@ from eval.calibration import (
     assert_dev_only_for_tuning,
     evaluate_held_out_calibration,
     extract_dev_tuning_disagreements,
+    _self_preference_status,
     run_calibration,
 )
 from eval.calibration_stats import (
@@ -39,6 +40,7 @@ from eval.judge import (
     validate_cross_family_judge,
 )
 from eval.judge_prompts import blind_worksheet_for_judge, verify_dev_only_examples
+from src.config import reload_policy
 from src.llm.client import LLMClient
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
@@ -64,7 +66,7 @@ def _load_packet_and_manifest() -> tuple[dict[str, dict[str, Any]], dict[str, An
 
 @pytest.mark.asyncio
 async def test_judge_schema(tmp_path: Path) -> None:
-    """Replay recorded Gemini cassette offline -> validate Pydantic G1..G7 schema, swap probe & PII-scrubbed log."""
+    """Replay the local-Gemma judge cassette offline -> validate G1..G7 schema, swap probe & PII-scrubbed log."""
     assert JUDGE_CASSETTE.exists(), "Missing eval/cassettes/judge_smoke.jsonl"
     packet, manifest = _load_packet_and_manifest()
     items = manifest["worksheets"]
@@ -170,10 +172,12 @@ def test_judge_blindness_and_dev_only_few_shot(tmp_path: Path) -> None:
 
 def test_cross_family_model_validation() -> None:
     """Verify canonical model-lineage check catches same-family models even across different names/providers."""
+    # Default config: local Gemma judge vs local Qwen agents -> cross-family.
     default_check = validate_cross_family_judge()
     assert default_check["cross_family_verified"] is True
     assert default_check["judge_family"] == "google_gemini"
-    assert default_check["investigator_families"]["c1_investigator"] == "openai_gpt"
+    assert default_check["investigator_families"]["c1_investigator"] == "alibaba_qwen"
+    assert _self_preference_status()["cross_family_verified"] is True
 
     # Different model name (gemma vs gemini), same canonical Google lineage -> MUST fail!
     with pytest.raises(CrossFamilyViolationError, match="google_gemini"):
@@ -192,6 +196,21 @@ def test_cross_family_model_validation() -> None:
     # Unknown lineage must raise ValueError rather than silently assuming cross-family
     with pytest.raises(ValueError, match="unrecognized model slug"):
         infer_model_family("acme-corp/mystery-7b")
+
+
+def test_same_family_judge_is_reported_by_calibration(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A judge sharing the agents' family is recorded as `cross_family_verified: False`, never hidden."""
+    monkeypatch.setenv("JUDGE_MODEL", "Qwen3.5-9B-OptiQ-4bit")
+    reload_policy()
+    try:
+        status = _self_preference_status()
+        assert status["cross_family_verified"] is False
+        assert status["judge_family"] == "alibaba_qwen" and "alibaba_qwen" in status["violation"]
+        with pytest.raises(CrossFamilyViolationError):
+            LLMJudge(llm_client=None, run_id="same_family", runs_dir=Path("runs"))
+    finally:
+        monkeypatch.undo()
+        reload_policy()
 
 
 def test_kappa_linear_weighted_and_plain() -> None:

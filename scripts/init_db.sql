@@ -16,8 +16,13 @@ CREATE TABLE IF NOT EXISTS customers (
     declared_annual_income_inr TEXT NOT NULL,
     risk_rating TEXT CHECK (risk_rating IN ('LOW', 'MEDIUM', 'HIGH')),
     onboarding_date TEXT NOT NULL,
-    kyc_notes TEXT
+    kyc_notes TEXT,
+    pep_flag INTEGER NOT NULL DEFAULT 0,
+    sanctions_flag INTEGER NOT NULL DEFAULT 0
 );
+-- Volumes created before the screening columns existed.
+ALTER TABLE customers ADD COLUMN IF NOT EXISTS pep_flag INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE customers ADD COLUMN IF NOT EXISTS sanctions_flag INTEGER NOT NULL DEFAULT 0;
 
 CREATE TABLE IF NOT EXISTS commercial_registry (
     registry_id TEXT PRIMARY KEY,

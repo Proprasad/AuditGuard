@@ -34,6 +34,7 @@ from src.core.corroboration import (
     MissingDataReport,
     assess_registration_corroboration,
     detect_missing_data,
+    registry_gap_is_critical,
 )
 from src.core.policy import PolicyConfig
 from src.core.scoring import EvidenceFeatures, decide, rubric_scores
@@ -78,12 +79,7 @@ def _assess_state_evidence(
     corr = assess_registration_corroboration(
         root, root_kyc, recipients, state.fund_flow_paths, state.transactions, state.evidence_registry
     )
-    params = state.plan.graph_params if state.plan else GraphParams.policy_default()
-    gb = policy.graph_bounds
-    at_max = (
-        (params.time_window_days >= gb.time_window_days.max and params.max_hops >= gb.max_hops.max)
-        or state.replan_count >= policy.budgets.max_replans
-    )
+    at_max = at_max_scope(state, policy)
     missing = detect_missing_data(
         root,
         state.alert.network_accounts,
@@ -95,6 +91,26 @@ def _assess_state_evidence(
         at_max_window=at_max,
     )
     return corr, missing
+
+
+def at_max_scope(state: InvestigationState, policy: PolicyConfig) -> bool:
+    """The search reached the widest permitted window and hop depth, or the replan budget is spent."""
+    params = state.plan.graph_params if state.plan else GraphParams.policy_default()
+    gb = policy.graph_bounds
+    return (
+        params.time_window_days >= gb.time_window_days.max and params.max_hops >= gb.max_hops.max
+    ) or state.replan_count >= policy.budgets.max_replans
+
+
+def _append_screening_and_rule_notes(
+    susp: list[str], *, any_sanctions: bool, any_pep: bool, is_struct_10l: bool
+) -> None:
+    if any_sanctions:
+        susp.append("Confirmed UAPA Section 51A / UNSC / MHA sanctions watchlist flag on network KYC profile")
+    if any_pep:
+        susp.append("Politically Exposed Person (PEP) flag detected; RBI KYC Para 41 Enhanced Due Diligence applies")
+    if is_struct_10l:
+        susp.append("Electronic sub-INR-10L scatter-gather structuring heuristic (PMLR Rule 2(1)(g) / 3(1)(D) STR)")
 
 
 def _features(
@@ -110,14 +126,29 @@ def _features(
     income = _income(root_kyc)
     income_mismatch = income > 0 and state.alert.total_amount_inr > income
 
+    any_pep = any(bool(k.get("pep_flag")) for k in state.kyc_profiles)
+    any_sanctions = any(bool(k.get("sanctions_flag")) for k in state.kyc_profiles)
+    unexplained_multi = bool(multi_hop) and corr.has_unexplained_multihop
+    is_struct_10l = (
+        "structuring_10l" in state.alert.rule_name.lower()
+        and not corr.corroborated_benign
+        and not corr.recurring_payroll_12m
+    )
+
     susp: list[str] = []
     benign: list[str] = []
-    if multi_hop:
+    if unexplained_multi:
         p0 = multi_hop[0]
         susp.append(
             f"{len(multi_hop)} multi-hop scatter-gather path(s) [{p0.path_id}]: outflow INR {p0.total_outflow_inr} -> "
             f"consolidated INR {p0.total_consolidated_inr} (retention {p0.retention_pct}%)"
         )
+    elif multi_hop and corr.corroborated_benign:
+        benign.append(
+            f"Multi-hop commercial/escrow settlement ({len(multi_hop)} path(s)) corroborated by established "
+            "registrations and 12-month recurring counterparty cadence"
+        )
+    _append_screening_and_rule_notes(susp, any_sanctions=any_sanctions, any_pep=any_pep, is_struct_10l=is_struct_10l)
     if income_mismatch:
         susp.append(f"Alert INR {state.alert.total_amount_inr:,.2f} exceeds declared annual income INR {income:,.2f}")
     if risk == "high":
@@ -130,12 +161,27 @@ def _features(
             f"Commercial registration uncorroborated or contradicted by scatter-gather topology "
             f"(score={corr.corroboration_score}, age_days={corr.registry_age_days}, cp_tx={corr.counterparty_tx_count})"
         )
-    if corr.recurring_payroll_12m and not multi_hop:
+    if corr.recurring_payroll_12m and not unexplained_multi:
         benign.append(
             f"Recurring 12-month counterparty cadence corroborated ({corr.counterparty_tx_count} tx over "
             f"{corr.counterparty_span_days}d)"
         )
-    verified_low = (not root_reg) and (not multi_hop) and merchants_verified and risk == "low"
+    screened = any_pep or any_sanctions
+    # The alerted typology needs a gather leg. None at the widest permitted scope, for a root with some registration
+    # corroboration and no screening or registry anomaly, is evidence for the benign hypothesis.
+    no_consolidation = (
+        not multi_hop
+        and at_max_scope(state, policy)
+        and corr.corroboration_score > 0
+        and not screened
+        and not missing.stale_or_conflicting_registry
+    )
+    if no_consolidation:
+        benign.append(
+            f"No multi-hop consolidation (gather leg) found at the widest permitted scan scope; registration "
+            f"corroboration score={corr.corroboration_score}"
+        )
+    verified_low = (not root_reg) and (not unexplained_multi) and merchants_verified and risk == "low" and not screened
     if verified_low:
         benign.append("Low-risk customer settling directly with GST-verified commercial merchants")
     unregistered = bool(root_kyc) and not root_reg and not verified_low and not corr.recurring_payroll_12m
@@ -144,14 +190,18 @@ def _features(
     if missing.has_explicit_missing_data:
         susp.append("Explicit missing data detected: " + "; ".join(missing.missing_evidence_items[:2]))
     feats = EvidenceFeatures(
-        multi_hop_path=bool(multi_hop),
-        flagged_path=any(p.is_suspicious for p in state.fund_flow_paths),
+        multi_hop_path=unexplained_multi,
+        flagged_path=any(p.is_suspicious for p in state.fund_flow_paths) and corr.has_unexplained_multihop,
         income_mismatch=income_mismatch,
         high_kyc_risk=risk == "high",
         unregistered_root=unregistered or (root_reg and corr.has_unexplained_multihop),
+        pep_exposure=any_pep,
+        sanctions_hit=any_sanctions,
+        structuring_10l=is_struct_10l,
         registered_root=corr.corroborated_benign and not missing.has_explicit_missing_data,
-        verified_merchants_low_risk=(verified_low or (corr.recurring_payroll_12m and not multi_hop)),
-        low_kyc_risk=risk == "low" and not corr.has_unexplained_multihop,
+        verified_merchants_low_risk=(verified_low or (corr.recurring_payroll_12m and not unexplained_multi)),
+        low_kyc_risk=risk == "low" and not corr.has_unexplained_multihop and not screened,
+        no_consolidation_at_max_scope=no_consolidation,
     )
     return feats, susp, benign
 
@@ -251,7 +301,8 @@ async def critique_node(state: InvestigationState, ctx: RunContext) -> dict[str,
     reg_queries: list[str] = []
     clause_ids: list[str] = []
 
-    if state.transactions and not multi_hop and not benign_cleared:
+    any_sanctions = any(bool(k.get("sanctions_flag")) for k in state.kyc_profiles)
+    if state.transactions and not multi_hop and not benign_cleared and not any_sanctions:
         gb = ctx.policy.graph_bounds
         critiques.append(
             "Outbound dispersal legs present without multi-hop consolidation in current window; reconfigure "
@@ -377,6 +428,7 @@ def _has_critical_gap(
     degraded: list[str],
     has_security_flag: bool,
     missing: MissingDataReport,
+    corr: CorroborationAssessment,
 ) -> bool:
     if has_security_flag:
         return True
@@ -386,11 +438,19 @@ def _has_critical_gap(
         return True
     if not state.kyc_profiles and any(d.startswith("KYC unavailable for") for d in degraded):
         return True
-    if missing.missing_kyc_accounts or missing.stale_or_conflicting_registry or missing.external_bank_tx_ids:
+    multi_hop = any(p.hop_count >= 2 for p in state.fund_flow_paths)
+    if missing.missing_kyc_accounts or missing.external_bank_tx_ids:
         return True
-    if missing.unconsolidated_outflows and not any(p.hop_count >= 2 for p in state.fund_flow_paths):
+    unexplained = multi_hop and corr.has_unexplained_multihop
+    if registry_gap_is_critical(state.alert.root_account, missing, unexplained_layering=unexplained):
         return True
-    return False
+    # A sanctions hit is decisive: unconsolidated outflows or missing PEP EDD never defer it to request_info.
+    any_sanctions = any(bool(k.get("sanctions_flag")) for k in state.kyc_profiles)
+    if missing.pep_edd_missing and not any_sanctions:
+        return True
+    # Dispersal without a gather leg is what payroll, events and charities look like; it is a gap only when nothing
+    # corroborates the root's stated business.
+    return missing.unconsolidated_outflows and not any_sanctions and not multi_hop and corr.corroboration_score == 0
 
 
 def decide_disposition(
@@ -453,8 +513,8 @@ async def draft_worksheet_node(state: InvestigationState, ctx: RunContext) -> di
 
     degraded = sorted({*state.degraded_evidence, *all_security_notes(ctx), *tool_error_notes(ctx)})
     has_security_flag = any(b.security_events for b in ctx.boxes.values())
-    _, missing = _assess_state_evidence(state, ctx.policy, degraded=degraded)
-    critical_gap = _has_critical_gap(state, degraded, has_security_flag, missing)
+    corr, missing = _assess_state_evidence(state, ctx.policy, degraded=degraded)
+    critical_gap = _has_critical_gap(state, degraded, has_security_flag, missing, corr)
     disposition, confidence = decide_disposition(
         state.active_hypotheses, degraded, ctx.policy, critical_missing=critical_gap
     )
