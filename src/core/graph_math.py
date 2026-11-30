@@ -322,18 +322,26 @@ def flow_conservation(paths: Sequence[PathMetrics], tolerance: Decimal, structur
     leakage = (net / total_in).quantize(RATIO_Q) if total_in > 0 else Decimal("0.0000")
     agg = aggregate_root_flow_metrics(paths, tolerance)
     near_threshold = [p for p in paths if structuring.floor_inr <= p.total_outflow_inr < structuring.threshold_inr]
-    reason = (
-        f"{len(near_threshold)} paths just below INR {structuring.threshold_inr:,.2f} threshold"
-        if near_threshold
-        else "none"
-    )
+    agg_near = structuring.floor_inr <= agg.aggregate_outflow_inr < structuring.threshold_inr
+    if near_threshold:
+        reason = (
+            f"{len(near_threshold)} paths just below INR {structuring.threshold_inr:,.2f} monitoring band "
+            "(STR structuring heuristic)"
+        )
+    elif agg_near:
+        reason = (
+            f"aggregate root outflow INR {agg.aggregate_outflow_inr:,.2f} split below "
+            f"INR {structuring.threshold_inr:,.2f} monitoring band (STR structuring heuristic)"
+        )
+    else:
+        reason = "none"
     return Conservation(
         leakage <= to_decimal(tolerance, RATIO_Q),
         total_in,
         total_out,
         net,
         leakage,
-        bool(near_threshold),
+        bool(near_threshold or agg_near),
         reason,
         aggregate_outflow_inr=agg.aggregate_outflow_inr,
         aggregate_consolidated_inr=agg.aggregate_consolidated_inr,

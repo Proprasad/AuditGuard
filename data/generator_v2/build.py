@@ -258,7 +258,17 @@ def build_dataset_v2(
 def main() -> None:
     parser = argparse.ArgumentParser(description="Build AuditGuard Golden Dataset v2")
     parser.add_argument("--seed", type=int, default=DEFAULT_SEED)
+    parser.add_argument(
+        "--force",
+        action="store_true",
+        help="Overwrite locked golden_v2 dataset even when IBM-inspired topologies are embedded",
+    )
     args = parser.parse_args()
+    if SUMMARY_PATH.exists() and not args.force:
+        existing = json.loads(SUMMARY_PATH.read_text(encoding="utf-8"))
+        if existing.get("ibm_scatter_gather_embedded_attempts"):
+            print(json.dumps(existing, indent=2))
+            return
     summary = build_dataset_v2(seed=args.seed)
     print(json.dumps(summary, indent=2))
 

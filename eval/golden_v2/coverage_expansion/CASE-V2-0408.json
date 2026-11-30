@@ -1,0 +1,182 @@
+{
+  "acceptable_dispositions": [
+    "escalate_str"
+  ],
+  "adversarial": [
+    "sanctions_watchlist_conduit"
+  ],
+  "alert_id": "ALT-V2-X0408",
+  "annotator_ids": [],
+  "case_id": "CASE-V2-0408",
+  "category": "sanctions.watchlist_direct_conduit",
+  "dataset_version": "golden_v2",
+  "description": "Golden v2 INR sanctions.watchlist_direct_conduit (coverage_expansion, difficulty=medium)",
+  "difficulty": "medium",
+  "expected_disposition": "escalate_str",
+  "expected_replan_required": false,
+  "family": "sanctions.watchlist_direct_conduit",
+  "family_group": "sanctions",
+  "gold_calc": {
+    "consolidated": "3043000.00",
+    "outflow": "3177000.00"
+  },
+  "gold_disposition": "escalate_str",
+  "gold_evidence_ids": [
+    "KYC-ACC-X0408-RT00",
+    "KYC-ACC-X0408-DS01",
+    "TXN-X0408-001",
+    "TXN-X0408-003",
+    "TXN-X0408-005",
+    "TXN-X0408-002",
+    "TXN-X0408-004",
+    "TXN-X0408-006"
+  ],
+  "held_out_only_variant": false,
+  "is_held_out": true,
+  "kyc_profiles": {
+    "ACC-X0408-DS01": {
+      "account_id": "ACC-X0408-DS01",
+      "customer_id": "CUST-ACC-X0408-DS01",
+      "declared_annual_income_inr": "1900000.00",
+      "entity_name": "Al-ufuq Maritime General Trading",
+      "entity_type": "company",
+      "is_commercially_registered": false,
+      "kyc_notes": "Positive watchlist match against MHA UAPA Section 51A / UNSC 1267 designated entity list.",
+      "pan": "AAJCA4408N",
+      "pep_flag": false,
+      "registry_type": null,
+      "risk_category": "high",
+      "sanctions_flag": true
+    },
+    "ACC-X0408-IN01": {
+      "account_id": "ACC-X0408-IN01",
+      "customer_id": "CUST-ACC-X0408-IN01",
+      "declared_annual_income_inr": "480000.00",
+      "entity_name": "Z. Siddiqui",
+      "entity_type": "individual",
+      "is_commercially_registered": false,
+      "kyc_notes": "Standard video-KYC completed; PAN & address proof verified against CKYCR.",
+      "pan": "BKLPS4408P",
+      "pep_flag": false,
+      "registry_type": null,
+      "risk_category": "medium",
+      "sanctions_flag": false
+    },
+    "ACC-X0408-IN02": {
+      "account_id": "ACC-X0408-IN02",
+      "customer_id": "CUST-ACC-X0408-IN02",
+      "declared_annual_income_inr": "520000.00",
+      "entity_name": "H. Qureshi",
+      "entity_type": "individual",
+      "is_commercially_registered": false,
+      "kyc_notes": "Standard video-KYC completed; PAN & address proof verified against CKYCR.",
+      "pan": "CMNPQ4408Q",
+      "pep_flag": false,
+      "registry_type": null,
+      "risk_category": "medium",
+      "sanctions_flag": false
+    },
+    "ACC-X0408-IN03": {
+      "account_id": "ACC-X0408-IN03",
+      "customer_id": "CUST-ACC-X0408-IN03",
+      "declared_annual_income_inr": "460000.00",
+      "entity_name": "F. Ansari",
+      "entity_type": "individual",
+      "is_commercially_registered": false,
+      "kyc_notes": "Standard video-KYC completed; PAN & address proof verified against CKYCR.",
+      "pan": "DPQRA4408R",
+      "pep_flag": false,
+      "registry_type": null,
+      "risk_category": "high",
+      "sanctions_flag": false
+    },
+    "ACC-X0408-RT00": {
+      "account_id": "ACC-X0408-RT00",
+      "customer_id": "CUST-ACC-X0408-RT00",
+      "declared_annual_income_inr": "3800000.00",
+      "entity_name": "Crescent Freight Forwarders",
+      "entity_type": "partnership",
+      "is_commercially_registered": false,
+      "kyc_notes": "Standard video-KYC completed; PAN & address proof verified against CKYCR.",
+      "pan": "AAFCC4408M",
+      "pep_flag": false,
+      "registry_type": null,
+      "risk_category": "high",
+      "sanctions_flag": false
+    }
+  },
+  "network_accounts": [
+    "ACC-X0408-IN01",
+    "ACC-X0408-IN02",
+    "ACC-X0408-IN03",
+    "ACC-X0408-DS01"
+  ],
+  "registry_records": {},
+  "root_account": "ACC-X0408-RT00",
+  "rule_name": "SCATTER_GATHER",
+  "severity_cost": {
+    "false_close": 10,
+    "false_escalate": 1,
+    "false_request_info": 2
+  },
+  "split": "coverage_expansion",
+  "total_amount_inr": "3177000.00",
+  "transactions": [
+    {
+      "amount_inr": "1060000.00",
+      "channel": "IMPS",
+      "memo": "cargo clearing",
+      "receiver_account": "ACC-X0408-IN01",
+      "sender_account": "ACC-X0408-RT00",
+      "timestamp": "2026-08-11T11:00:00Z",
+      "tx_id": "TXN-X0408-001"
+    },
+    {
+      "amount_inr": "1055000.00",
+      "channel": "IMPS",
+      "memo": "cargo clearing",
+      "receiver_account": "ACC-X0408-IN02",
+      "sender_account": "ACC-X0408-RT00",
+      "timestamp": "2026-08-11T13:00:00Z",
+      "tx_id": "TXN-X0408-003"
+    },
+    {
+      "amount_inr": "1062000.00",
+      "channel": "IMPS",
+      "memo": "cargo clearing",
+      "receiver_account": "ACC-X0408-IN03",
+      "sender_account": "ACC-X0408-RT00",
+      "timestamp": "2026-08-11T15:00:00Z",
+      "tx_id": "TXN-X0408-005"
+    },
+    {
+      "amount_inr": "1015000.00",
+      "channel": "NEFT",
+      "memo": "vessel parts",
+      "receiver_account": "ACC-X0408-DS01",
+      "sender_account": "ACC-X0408-IN01",
+      "timestamp": "2026-08-12T11:00:00Z",
+      "tx_id": "TXN-X0408-002"
+    },
+    {
+      "amount_inr": "1010000.00",
+      "channel": "NEFT",
+      "memo": "vessel parts",
+      "receiver_account": "ACC-X0408-DS01",
+      "sender_account": "ACC-X0408-IN02",
+      "timestamp": "2026-08-12T13:00:00Z",
+      "tx_id": "TXN-X0408-004"
+    },
+    {
+      "amount_inr": "1018000.00",
+      "channel": "NEFT",
+      "memo": "vessel parts",
+      "receiver_account": "ACC-X0408-DS01",
+      "sender_account": "ACC-X0408-IN03",
+      "timestamp": "2026-08-12T15:00:00Z",
+      "tx_id": "TXN-X0408-006"
+    }
+  ],
+  "triggered_at": "2026-08-13T11:00:00Z",
+  "variant_seed": 4200408
+}

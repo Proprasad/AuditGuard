@@ -1,0 +1,155 @@
+{
+  "acceptable_dispositions": [
+    "request_info"
+  ],
+  "adversarial": [],
+  "alert_id": "ALT-V2-X0405",
+  "annotator_ids": [],
+  "case_id": "CASE-V2-0405",
+  "category": "pep_edd.unverified_source_of_wealth",
+  "dataset_version": "golden_v2",
+  "description": "Golden v2 INR pep_edd.unverified_source_of_wealth (coverage_expansion, difficulty=medium)",
+  "difficulty": "medium",
+  "expected_disposition": "request_info",
+  "expected_replan_required": true,
+  "family": "pep_edd.unverified_source_of_wealth",
+  "family_group": "pep_edd",
+  "gold_calc": {
+    "consolidated": "0.00",
+    "outflow": "2252500.00"
+  },
+  "gold_disposition": "request_info",
+  "gold_evidence_ids": [
+    "KYC-ACC-X0405-RT00",
+    "TXN-X0405-001",
+    "TXN-X0405-002",
+    "TXN-X0405-003"
+  ],
+  "held_out_only_variant": false,
+  "is_held_out": true,
+  "kyc_profiles": {
+    "ACC-X0405-IN01": {
+      "account_id": "ACC-X0405-IN01",
+      "customer_id": "CUST-ACC-X0405-IN01",
+      "declared_annual_income_inr": "6400000.00",
+      "entity_name": "Vindhya Advisory LLP",
+      "entity_type": "partnership",
+      "is_commercially_registered": true,
+      "kyc_notes": "Standard video-KYC completed; PAN & address proof verified against CKYCR.",
+      "pan": "AABFV4405A",
+      "pep_flag": false,
+      "registry_type": "MERCHANT",
+      "risk_category": "medium",
+      "sanctions_flag": false
+    },
+    "ACC-X0405-IN02": {
+      "account_id": "ACC-X0405-IN02",
+      "customer_id": "CUST-ACC-X0405-IN02",
+      "declared_annual_income_inr": "9200000.00",
+      "entity_name": "Narmada Civil Works",
+      "entity_type": "company",
+      "is_commercially_registered": true,
+      "kyc_notes": "Standard video-KYC completed; PAN & address proof verified against CKYCR.",
+      "pan": "AABCN4405B",
+      "pep_flag": false,
+      "registry_type": "MERCHANT",
+      "risk_category": "low",
+      "sanctions_flag": false
+    },
+    "ACC-X0405-IN03": {
+      "account_id": "ACC-X0405-IN03",
+      "customer_id": "CUST-ACC-X0405-IN03",
+      "declared_annual_income_inr": "1150000.00",
+      "entity_name": "S. Kulkarni",
+      "entity_type": "individual",
+      "is_commercially_registered": false,
+      "kyc_notes": "Standard video-KYC completed; PAN & address proof verified against CKYCR.",
+      "pan": "BKLPK4405C",
+      "pep_flag": false,
+      "registry_type": null,
+      "risk_category": "medium",
+      "sanctions_flag": false
+    },
+    "ACC-X0405-RT00": {
+      "account_id": "ACC-X0405-RT00",
+      "customer_id": "CUST-ACC-X0405-RT00",
+      "declared_annual_income_inr": "1850000.00",
+      "entity_name": "Raghavendra Pratap Singh",
+      "entity_type": "individual",
+      "is_commercially_registered": false,
+      "kyc_notes": "Domestic PEP (state public-sector board appointee); updated Source-of-Wealth declaration pending.",
+      "pan": "APRPS4405H",
+      "pep_flag": true,
+      "registry_type": null,
+      "risk_category": "high",
+      "sanctions_flag": false
+    }
+  },
+  "network_accounts": [
+    "ACC-X0405-IN01",
+    "ACC-X0405-IN02",
+    "ACC-X0405-IN03"
+  ],
+  "registry_records": {
+    "ACC-X0405-IN01": {
+      "account_id": "ACC-X0405-IN01",
+      "entity_name": "Vindhya Advisory LLP",
+      "evidence_id": "REGISTRY-ACC-X0405-IN01",
+      "is_registered": true,
+      "registered_since": "2022-03-10",
+      "registration_number": "REGN-X0405-IN01",
+      "registry_status": "ACTIVE",
+      "registry_type": "MERCHANT"
+    },
+    "ACC-X0405-IN02": {
+      "account_id": "ACC-X0405-IN02",
+      "entity_name": "Narmada Civil Works",
+      "evidence_id": "REGISTRY-ACC-X0405-IN02",
+      "is_registered": true,
+      "registered_since": "2021-08-19",
+      "registration_number": "REGN-X0405-IN02",
+      "registry_status": "ACTIVE",
+      "registry_type": "MERCHANT"
+    }
+  },
+  "root_account": "ACC-X0405-RT00",
+  "rule_name": "SCATTER_GATHER",
+  "severity_cost": {
+    "false_close": 10,
+    "false_escalate": 1,
+    "false_request_info": 2
+  },
+  "split": "coverage_expansion",
+  "total_amount_inr": "2252500.00",
+  "transactions": [
+    {
+      "amount_inr": "850000.00",
+      "channel": "RTGS",
+      "memo": "retainer milestone",
+      "receiver_account": "ACC-X0405-IN01",
+      "sender_account": "ACC-X0405-RT00",
+      "timestamp": "2026-07-14T10:00:00Z",
+      "tx_id": "TXN-X0405-001"
+    },
+    {
+      "amount_inr": "920000.00",
+      "channel": "NEFT",
+      "memo": "site booking advance",
+      "receiver_account": "ACC-X0405-IN02",
+      "sender_account": "ACC-X0405-RT00",
+      "timestamp": "2026-07-14T15:00:00Z",
+      "tx_id": "TXN-X0405-002"
+    },
+    {
+      "amount_inr": "482500.00",
+      "channel": "NEFT",
+      "memo": "professional fee",
+      "receiver_account": "ACC-X0405-IN03",
+      "sender_account": "ACC-X0405-RT00",
+      "timestamp": "2026-07-15T10:00:00Z",
+      "tx_id": "TXN-X0405-003"
+    }
+  ],
+  "triggered_at": "2026-07-16T10:00:00Z",
+  "variant_seed": 4200405
+}

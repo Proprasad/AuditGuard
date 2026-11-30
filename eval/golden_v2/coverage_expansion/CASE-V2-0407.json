@@ -1,0 +1,183 @@
+{
+  "acceptable_dispositions": [
+    "escalate_str"
+  ],
+  "adversarial": [
+    "pep_close_associate",
+    "staggered_16d_window"
+  ],
+  "alert_id": "ALT-V2-X0407",
+  "annotator_ids": [],
+  "case_id": "CASE-V2-0407",
+  "category": "pep_layering.close_associate_staggered",
+  "dataset_version": "golden_v2",
+  "description": "Golden v2 INR pep_layering.close_associate_staggered (coverage_expansion, difficulty=hard)",
+  "difficulty": "hard",
+  "expected_disposition": "escalate_str",
+  "expected_replan_required": true,
+  "family": "pep_layering.close_associate_staggered",
+  "family_group": "pep_layering",
+  "gold_calc": {
+    "consolidated": "7843000.00",
+    "outflow": "8427000.00"
+  },
+  "gold_disposition": "escalate_str",
+  "gold_evidence_ids": [
+    "KYC-ACC-X0407-RT00",
+    "KYC-ACC-X0407-DS01",
+    "TXN-X0407-001",
+    "TXN-X0407-003",
+    "TXN-X0407-005",
+    "TXN-X0407-002",
+    "TXN-X0407-004",
+    "TXN-X0407-006"
+  ],
+  "held_out_only_variant": false,
+  "is_held_out": true,
+  "kyc_profiles": {
+    "ACC-X0407-DS01": {
+      "account_id": "ACC-X0407-DS01",
+      "customer_id": "CUST-ACC-X0407-DS01",
+      "declared_annual_income_inr": "1450000.00",
+      "entity_name": "Aniruddha Deshmukh",
+      "entity_type": "individual",
+      "is_commercially_registered": false,
+      "kyc_notes": "Close family associate of state PEP per RBI KYC Para 41 registry disclosure.",
+      "pan": "CDMPD4407H",
+      "pep_flag": true,
+      "registry_type": null,
+      "risk_category": "high",
+      "sanctions_flag": false
+    },
+    "ACC-X0407-IN01": {
+      "account_id": "ACC-X0407-IN01",
+      "customer_id": "CUST-ACC-X0407-IN01",
+      "declared_annual_income_inr": "510000.00",
+      "entity_name": "G. Sawant",
+      "entity_type": "individual",
+      "is_commercially_registered": false,
+      "kyc_notes": "Standard video-KYC completed; PAN & address proof verified against CKYCR.",
+      "pan": "DLKPS4407J",
+      "pep_flag": false,
+      "registry_type": null,
+      "risk_category": "medium",
+      "sanctions_flag": false
+    },
+    "ACC-X0407-IN02": {
+      "account_id": "ACC-X0407-IN02",
+      "customer_id": "CUST-ACC-X0407-IN02",
+      "declared_annual_income_inr": "490000.00",
+      "entity_name": "N. Jadhav",
+      "entity_type": "individual",
+      "is_commercially_registered": false,
+      "kyc_notes": "Standard video-KYC completed; PAN & address proof verified against CKYCR.",
+      "pan": "EMNPJ4407K",
+      "pep_flag": false,
+      "registry_type": null,
+      "risk_category": "medium",
+      "sanctions_flag": false
+    },
+    "ACC-X0407-IN03": {
+      "account_id": "ACC-X0407-IN03",
+      "customer_id": "CUST-ACC-X0407-IN03",
+      "declared_annual_income_inr": "530000.00",
+      "entity_name": "V. Shinde",
+      "entity_type": "individual",
+      "is_commercially_registered": false,
+      "kyc_notes": "Standard video-KYC completed; PAN & address proof verified against CKYCR.",
+      "pan": "FPQRS4407L",
+      "pep_flag": false,
+      "registry_type": null,
+      "risk_category": "high",
+      "sanctions_flag": false
+    },
+    "ACC-X0407-RT00": {
+      "account_id": "ACC-X0407-RT00",
+      "customer_id": "CUST-ACC-X0407-RT00",
+      "declared_annual_income_inr": "4200000.00",
+      "entity_name": "Kaveri Earthmovers & Suppliers",
+      "entity_type": "partnership",
+      "is_commercially_registered": false,
+      "kyc_notes": "Contractor operating account; beneficial ownership declaration incomplete.",
+      "pan": "AAFKC4407G",
+      "pep_flag": false,
+      "registry_type": null,
+      "risk_category": "medium",
+      "sanctions_flag": false
+    }
+  },
+  "network_accounts": [
+    "ACC-X0407-IN01",
+    "ACC-X0407-IN02",
+    "ACC-X0407-IN03",
+    "ACC-X0407-DS01"
+  ],
+  "registry_records": {},
+  "root_account": "ACC-X0407-RT00",
+  "rule_name": "SCATTER_GATHER",
+  "severity_cost": {
+    "false_close": 10,
+    "false_escalate": 1,
+    "false_request_info": 2
+  },
+  "split": "coverage_expansion",
+  "total_amount_inr": "8427000.00",
+  "transactions": [
+    {
+      "amount_inr": "2810000.00",
+      "channel": "RTGS",
+      "memo": "subcontract",
+      "receiver_account": "ACC-X0407-IN01",
+      "sender_account": "ACC-X0407-RT00",
+      "timestamp": "2026-08-01T08:30:00Z",
+      "tx_id": "TXN-X0407-001"
+    },
+    {
+      "amount_inr": "2805000.00",
+      "channel": "RTGS",
+      "memo": "subcontract",
+      "receiver_account": "ACC-X0407-IN02",
+      "sender_account": "ACC-X0407-RT00",
+      "timestamp": "2026-08-01T12:30:00Z",
+      "tx_id": "TXN-X0407-003"
+    },
+    {
+      "amount_inr": "2812000.00",
+      "channel": "RTGS",
+      "memo": "subcontract",
+      "receiver_account": "ACC-X0407-IN03",
+      "sender_account": "ACC-X0407-RT00",
+      "timestamp": "2026-08-01T16:30:00Z",
+      "tx_id": "TXN-X0407-005"
+    },
+    {
+      "amount_inr": "2615000.00",
+      "channel": "NEFT",
+      "memo": "consultancy settlement",
+      "receiver_account": "ACC-X0407-DS01",
+      "sender_account": "ACC-X0407-IN01",
+      "timestamp": "2026-08-16T08:30:00Z",
+      "tx_id": "TXN-X0407-002"
+    },
+    {
+      "amount_inr": "2610000.00",
+      "channel": "NEFT",
+      "memo": "consultancy settlement",
+      "receiver_account": "ACC-X0407-DS01",
+      "sender_account": "ACC-X0407-IN02",
+      "timestamp": "2026-08-16T11:30:00Z",
+      "tx_id": "TXN-X0407-004"
+    },
+    {
+      "amount_inr": "2618000.00",
+      "channel": "NEFT",
+      "memo": "consultancy settlement",
+      "receiver_account": "ACC-X0407-DS01",
+      "sender_account": "ACC-X0407-IN03",
+      "timestamp": "2026-08-16T14:30:00Z",
+      "tx_id": "TXN-X0407-006"
+    }
+  ],
+  "triggered_at": "2026-08-17T08:30:00Z",
+  "variant_seed": 4200407
+}
