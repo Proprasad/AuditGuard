@@ -29,6 +29,16 @@ from src.models import FundFlowPath
 CORROBORATION_THRESHOLD = Decimal("0.60")
 _MIN_MATURE_REGISTRY_DAYS = 180
 _ESTABLISHED_REGISTRY_DAYS = 365
+# Declared annual turnover / root outflow at or above which the flows sit comfortably inside the customer's stated
+# business: the alert is at most a fifth of a year's declared turnover. golden_v3_sg dev: benign roots >= 5.2x,
+# laundering roots <= 4.5x. 3x falsely closed golden_v2 forged-registry layering (registered roots at 3.3x-4.4x).
+TURNOVER_COVER_RATIO = Decimal("5")
+# KYC notes that record evidence still outstanding (a correspondent bank statement, a KYC refresh). Deciding before it
+# arrives would rest on a known-incomplete file, so the case is deferred to request_info.
+_PENDING_DOC_RE = re.compile(
+    r"\b(?:(?:correspondent|bank)\s+(?:bank\s+)?statements?|kyc\s+refresh)\s+(?:is\s+|are\s+)?pending\b",
+    re.IGNORECASE,
+)
 _EXTERNAL_BANK_MEMO_RE = re.compile(
     r"\b(?:external\s+bank|other\s+bank|correspondent\s+bank|correspondent\s+leg|"
     r"inter[\-\s]?bank\s+(?:gap|outflow|external)|off[\-\s]?book|nostro|vostro|"
@@ -49,6 +59,8 @@ class CorroborationAssessment:
     corroboration_score: Decimal
     corroborated_benign: bool
     reasons: tuple[str, ...] = field(default_factory=tuple)
+    turnover_cover_ratio: Decimal | None = None
+    unexplained_root_legs: tuple[str, ...] = field(default_factory=tuple)
 
 
 @dataclass(frozen=True)
@@ -60,6 +72,7 @@ class MissingDataReport:
     pep_edd_missing: bool = False
     external_bank_tx_ids: tuple[str, ...] = field(default_factory=tuple)
     missing_evidence_items: tuple[str, ...] = field(default_factory=tuple)
+    pending_documents: tuple[str, ...] = field(default_factory=tuple)
 
 
 def _parse_date_age_days(raw_since: Any, reference_ts: datetime) -> int | None:
@@ -175,6 +188,73 @@ def _is_explained_multihop(
     return all_recip_low_reg and low_fee
 
 
+def _money(tx: Mapping[str, Any]) -> Decimal:
+    try:
+        return Decimal(str(tx.get("amount_inr") or "0"))
+    except ArithmeticError:
+        return Decimal("0")
+
+
+def root_turnover_cover_ratio(
+    root: str, root_kyc: Mapping[str, Any], transactions: Sequence[Mapping[str, Any]]
+) -> Decimal | None:
+    """Declared annual income/turnover divided by the root's observed outflow (None when either is unknown)."""
+    outflow = sum((_money(t) for t in transactions if t.get("sender_account") == root), Decimal("0"))
+    try:
+        income = Decimal(str(root_kyc.get("declared_annual_income_inr") or "0"))
+    except ArithmeticError:
+        return None
+    if outflow <= 0 or income <= 0:
+        return None
+    return (income / outflow).quantize(Decimal("0.01"))
+
+
+def find_unexplained_root_legs(root: str, transactions: Sequence[Mapping[str, Any]]) -> list[str]:
+    """
+    Root outflows that break a business story: the root's single largest payment goes to an account that does
+    nothing else in the observed network (no other inflow, no onward payment) while the root's other recipients
+    forward funds onward. Scatter legs feed intermediaries that pass funds on; a one-off terminal payment larger than
+    every other root outflow has no visible purpose. In a plain fan-out (payroll, grants) every payee is terminal,
+    so nothing is singled out.
+    """
+    outs = [t for t in transactions if t.get("sender_account") == root and t.get("receiver_account")]
+    forwarders = {str(t.get("sender_account")) for t in transactions if t.get("sender_account") != root}
+    found: list[str] = []
+    for leg in outs:
+        acc = leg["receiver_account"]
+        touches = sum(1 for t in transactions if acc in (t.get("sender_account"), t.get("receiver_account")))
+        others = [t for t in outs if t is not leg]
+        forwarding = {str(t["receiver_account"]) for t in others} & forwarders
+        if touches == 1 and len(forwarding) >= 2 and _money(leg) > max(_money(t) for t in others):
+            found.append(str(leg.get("tx_id") or ""))
+    return [f for f in found if f]
+
+
+def _turnover_consistent(
+    *,
+    entity_type: str,
+    reg_active: bool,
+    age_days: int | None,
+    risk: str,
+    recipients: Sequence[Mapping[str, Any]],
+    ratio: Decimal | None,
+    unexplained_legs: Sequence[str],
+    screened: bool,
+) -> bool:
+    """
+    A business entity with an established, active registration whose declared turnover comfortably covers the
+    alerted flows, with no high-risk party and no unexplained leg: the scatter-gather is consistent with the stated
+    business. An individual holding a commercial/charitable registration is not corroborated this way.
+    """
+    if entity_type == "individual" or not reg_active or screened or unexplained_legs or risk == "high":
+        return False
+    if ratio is None:
+        return False
+    if age_days is None or age_days < _ESTABLISHED_REGISTRY_DAYS or ratio < TURNOVER_COVER_RATIO:
+        return False
+    return not any(str(r.get("risk_category", "")).lower() == "high" for r in recipients)
+
+
 def assess_registration_corroboration(
     root: str,
     root_kyc: Mapping[str, Any],
@@ -197,7 +277,19 @@ def assess_registration_corroboration(
     risk = str(root_kyc.get("risk_category", "")).lower()
     any_sanctions = bool(root_kyc.get("sanctions_flag")) or any(bool(r.get("sanctions_flag")) for r in recipients)
     any_pep = bool(root_kyc.get("pep_flag")) or any(bool(r.get("pep_flag")) for r in recipients)
-    explained_multihop = _is_explained_multihop(
+    ratio = root_turnover_cover_ratio(root, root_kyc, transactions)
+    unexplained_legs = find_unexplained_root_legs(root, transactions)
+    turnover_ok = _turnover_consistent(
+        entity_type=str(root_kyc.get("entity_type", "")).lower(),
+        reg_active=reg_active,
+        age_days=age_days,
+        risk=risk,
+        recipients=recipients,
+        ratio=ratio,
+        unexplained_legs=unexplained_legs,
+        screened=any_pep or any_sanctions,
+    )
+    explained_multihop = turnover_ok or _is_explained_multihop(
         multi_hop,
         recipients,
         reg_active=reg_active,
@@ -207,9 +299,14 @@ def assess_registration_corroboration(
         any_pep=any_pep,
         any_sanctions=any_sanctions,
     )
-    has_unexplained_multihop = bool(multi_hop) and not explained_multihop
+    has_unexplained_multihop = (bool(multi_hop) and not explained_multihop) or bool(unexplained_legs)
 
     score, reasons = _registry_age_score(reg_active, age_days)
+    if turnover_ok:
+        score += Decimal("0.15")
+        reasons.append(f"declared_turnover_covers_flows_{ratio}x(+0.15)")
+    if unexplained_legs:
+        reasons.append(f"unexplained_root_leg_{unexplained_legs[0]}(blocks_auto_close)")
     if recurring_12m:
         score += Decimal("0.65")
         reasons.append(f"recurring_12m_cadence_{cp_count}tx_{cp_span}d(+0.65)")
@@ -221,7 +318,7 @@ def assess_registration_corroboration(
         if reg_recip / len(recipients) >= 0.5:
             score += Decimal("0.15")
             reasons.append(f"verified_recipients_{reg_recip}/{len(recipients)}(+0.15)")
-    if explained_multihop:
+    if explained_multihop and multi_hop:
         reasons.append(f"explained_commercial_multihop_{len(multi_hop)}paths(escrow_or_treasury_cadence)")
     if risk == "high":
         score -= Decimal("0.25")
@@ -253,6 +350,8 @@ def assess_registration_corroboration(
         corroboration_score=clamped,
         corroborated_benign=corroborated,
         reasons=tuple(reasons),
+        turnover_cover_ratio=ratio,
+        unexplained_root_legs=tuple(unexplained_legs),
     )
 
 
@@ -300,6 +399,16 @@ def _external_bank_memo_txs(transactions: Sequence[Mapping[str, Any]]) -> list[s
     return found
 
 
+def _pending_documents(profiles: Sequence[Mapping[str, Any]]) -> list[str]:
+    """`acc: <pending item>` for every KYC profile whose notes record evidence still outstanding."""
+    found: list[str] = []
+    for kyc in profiles:
+        notes = unwrap_untrusted_data(str(kyc.get("kyc_notes") or ""))
+        if m := _PENDING_DOC_RE.search(notes):
+            found.append(f"{kyc.get('account_id', 'unknown')}: {m.group(0)}")
+    return found
+
+
 def detect_missing_data(
     root: str,
     network_accounts: Sequence[str],
@@ -322,10 +431,12 @@ def detect_missing_data(
     )
     stale_or_conflict, reg_notes = _registry_anomalies(profiles)
     ext_tx_ids = _external_bank_memo_txs(transactions)
+    pending = _pending_documents(profiles)
     items: list[str] = []
     if missing_kyc:
         items.append(f"Missing KYC profiles for account(s): {', '.join(missing_kyc)}")
     items.extend(reg_notes)
+    items.extend(f"KYC file records outstanding evidence for {entry}" for entry in pending)
     if ext_tx_ids:
         items.append(
             f"External/correspondent bank memo pattern on transaction(s): {', '.join(ext_tx_ids[:4])} "
@@ -361,7 +472,7 @@ def detect_missing_data(
 
     return MissingDataReport(
         has_explicit_missing_data=bool(
-            missing_kyc or stale_or_conflict or ext_tx_ids or unconsolidated or pep_edd_missing
+            missing_kyc or stale_or_conflict or ext_tx_ids or unconsolidated or pep_edd_missing or pending
         ),
         missing_kyc_accounts=tuple(missing_kyc),
         stale_or_conflicting_registry=tuple(stale_or_conflict),
@@ -369,4 +480,5 @@ def detect_missing_data(
         pep_edd_missing=pep_edd_missing,
         external_bank_tx_ids=tuple(ext_tx_ids),
         missing_evidence_items=tuple(items),
+        pending_documents=tuple(pending),
     )

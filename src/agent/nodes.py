@@ -103,8 +103,13 @@ def at_max_scope(state: InvestigationState, policy: PolicyConfig) -> bool:
 
 
 def _append_screening_and_rule_notes(
-    susp: list[str], *, any_sanctions: bool, any_pep: bool, is_struct_10l: bool
+    susp: list[str], *, any_sanctions: bool, any_pep: bool, is_struct_10l: bool, unexplained_legs: tuple[str, ...] = ()
 ) -> None:
+    if unexplained_legs:
+        susp.append(
+            f"Root's largest outflow ({unexplained_legs[0]}) goes to an account with no other activity in the "
+            "network; it is not explained by the stated business"
+        )
     if any_sanctions:
         susp.append("Confirmed UAPA Section 51A / UNSC / MHA sanctions watchlist flag on network KYC profile")
     if any_pep:
@@ -148,7 +153,13 @@ def _features(
             f"Multi-hop commercial/escrow settlement ({len(multi_hop)} path(s)) corroborated by established "
             "registrations and 12-month recurring counterparty cadence"
         )
-    _append_screening_and_rule_notes(susp, any_sanctions=any_sanctions, any_pep=any_pep, is_struct_10l=is_struct_10l)
+    _append_screening_and_rule_notes(
+        susp,
+        any_sanctions=any_sanctions,
+        any_pep=any_pep,
+        is_struct_10l=is_struct_10l,
+        unexplained_legs=corr.unexplained_root_legs,
+    )
     if income_mismatch:
         susp.append(f"Alert INR {state.alert.total_amount_inr:,.2f} exceeds declared annual income INR {income:,.2f}")
     if risk == "high":
@@ -447,6 +458,9 @@ def _has_critical_gap(
     # A sanctions hit is decisive: unconsolidated outflows or missing PEP EDD never defer it to request_info.
     any_sanctions = any(bool(k.get("sanctions_flag")) for k in state.kyc_profiles)
     if missing.pep_edd_missing and not any_sanctions:
+        return True
+    # The KYC file itself records evidence still outstanding (correspondent statement, KYC refresh).
+    if missing.pending_documents and not any_sanctions:
         return True
     # Dispersal without a gather leg is what payroll, events and charities look like; it is a gap only when nothing
     # corroborates the root's stated business.

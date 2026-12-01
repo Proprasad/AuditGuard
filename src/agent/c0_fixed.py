@@ -233,6 +233,12 @@ def _c0_three_way_decision(
             f"C0 Fair Baseline: PEP flag detected in fixed {window} scan; Enhanced Due Diligence required.",
         )
     corr, missing = assess_state_evidence(state, ctx.policy, degraded=degraded)
+    if missing.pending_documents:
+        return (
+            DispositionDecision.REQUEST_INFO,
+            ctx.policy.scoring.c0_request_info_confidence,
+            f"C0 Fair Baseline: KYC file records outstanding evidence ({missing.pending_documents[0]}).",
+        )
     if root_registry_issue(state.alert.root_account, missing):
         return (
             DispositionDecision.REQUEST_INFO,
@@ -246,9 +252,12 @@ def _c0_three_way_decision(
     )
 
     if multi_hop:
-        if not degraded and not any_pep and root_reg and root_risk == "low" and cp_all_low_reg and not any(
+        low_risk_settlement = root_reg and root_risk == "low" and cp_all_low_reg and not any(
             p.is_suspicious for p in multi_hop
-        ):
+        )
+        # Same registration corroboration as the rule engine (established registry, turnover covering the flows).
+        corroborated = corr.corroborated_benign and not missing.has_explicit_missing_data
+        if not degraded and not any_pep and (low_risk_settlement or corroborated):
             return (
                 DispositionDecision.CLOSE_BENIGN,
                 Decimal("0.76"),

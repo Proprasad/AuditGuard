@@ -34,6 +34,7 @@ from src.mcp_servers.bank_records import (
     GetKYCProfileInput,
 )
 from src.mcp_servers.compliance_kb import GetClauseInput, SearchRegulationsInput
+from src.agent.finish_repair import repair_finish_arguments
 from src.models import DispositionDecision, Hypothesis, HypothesisLabel, StrictModel
 
 
@@ -178,8 +179,8 @@ class FinishInvestigationInput(StrictModel):
         inner_obj = json.loads(inner) if isinstance(inner, str) else inner
         merged = dict(inner_obj) if isinstance(inner_obj, dict) else dict(raw)
         if "hypotheses" in merged:
-            return _populate_legacy_hypotheses(merged)
-        return merged
+            merged = _populate_legacy_hypotheses(merged)
+        return repair_finish_arguments(merged)
 
     @field_validator("recommended_disposition", mode="before")
     @classmethod
