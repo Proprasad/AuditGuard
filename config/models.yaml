@@ -60,6 +60,8 @@ models:
     model_id: "gemma-4-e2b-it-OptiQ-4bit"
     temperature: "0.0"
     max_tokens: 1024
+    # Schema-constrained output: under plain JSON mode Gemma e2b nested `score_b` inside `score_a` (pairwise).
+    response_format: "json_schema"
 
 # Per-million-token USD prices: the ONLY price table (audit AG2-11). Every cost path (LLMClient, narrative,
 # structured calls, pre-call ceilings) reads it via `PolicyConfig.estimate_cost_usd`; `default` covers unlisted slugs.

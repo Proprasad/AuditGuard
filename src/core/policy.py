@@ -42,6 +42,9 @@ class ModelSpec(_Strict):
     temperature: Decimal
     max_tokens: int = Field(gt=0)
     reasoning_effort: str | None = None
+    # How JSON output is requested where a caller asks for it (the judge): `json_schema` sends the output model's
+    # schema so the server constrains decoding (small local models nest fields wrongly under plain JSON mode).
+    response_format: Literal["json_object", "json_schema"] = "json_object"
 
     @field_validator("temperature", mode="before")
     @classmethod
