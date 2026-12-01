@@ -111,7 +111,7 @@ async def test_llm_client_replay_and_backoff(tmp_path: Path) -> None:
 
 def test_six_slot_prompt_and_decimal_calc_tool() -> None:
     spec = load_c1_prompt_spec()
-    assert spec.version == "2.3.0" and spec.agent == "c1_investigator"
+    assert spec.version == "2.4.0" and spec.agent == "c1_investigator"
     rendered = render_c1_system_prompt(get_policy(), lessons=["[L-1] IF delayed THEN widen window"])
     for marker in ("1. ROLE:", "2. CONTEXT:", "3. TASK:", "4. CONSTRAINTS:", "5. FORMAT:", "6. EXAMPLES:", "[L-1]"):
         assert marker in rendered

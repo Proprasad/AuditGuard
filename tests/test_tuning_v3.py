@@ -203,3 +203,37 @@ def test_finish_repair_never_invents_missing_fields() -> None:
     with pytest.raises(ValidationError, match="recommended_disposition"):
         _finish({k: v for k, v in {**_BASE, "suspicious_hypothesis": _HYP, "benign_hypothesis": _HYP,
                                    "missing_evidence": ["x"]}.items() if k != "recommended_disposition"})
+
+
+# --------------------------------------------------------------------------- registry lookup by account ID
+
+
+@pytest.mark.asyncio
+async def test_registry_lookup_resolves_an_account_id_passed_as_entity_name() -> None:
+    from src.mcp_servers import bank_records
+    from src.mcp_servers.bank_records import CheckCommercialRegistryInput, check_commercial_registry
+
+    case = json.loads((DEV / "CASE-SG3-0018.json").read_text(encoding="utf-8"))
+    root = case["root_account"]
+    token = bank_records.set_eval_case_overlay(case)
+    try:
+        by_id_in_name = await check_commercial_registry(CheckCommercialRegistryInput(entity_name=root))
+        by_name = await check_commercial_registry(
+            CheckCommercialRegistryInput(entity_name=case["kyc_profiles"][root]["entity_name"])
+        )
+        unknown = await check_commercial_registry(CheckCommercialRegistryInput(entity_name="Nobody Traders"))
+    finally:
+        bank_records.reset_eval_case_overlay(token)
+    assert by_id_in_name["is_registered"] is True and by_id_in_name["evidence_id"] == f"REGISTRY-{root}"
+    assert by_name["evidence_id"] == f"REGISTRY-{root}"
+    assert unknown["registry_status"] == "NOT_FOUND"
+
+
+def test_finish_repair_reorders_misplaced_closing_brackets() -> None:
+    from src.agent.finish_repair import _balance_brackets
+
+    bad = '{"explanation": "a \\"quoted\\" } word", "evidence_ids": ["PATH-T9"}]'
+    assert json.loads(_balance_brackets(bad)) == {"explanation": 'a "quoted" } word', "evidence_ids": ["PATH-T9"]}
+    benign = '{"confidence": "0.30", "explanation": "Registered importer.", "supporting_evidence": ["KYC-X"}]'
+    sub = _finish({**_BASE, "suspicious_hypothesis": _HYP, "benign_hypothesis": benign, "missing_evidence": ["x"]})
+    assert sub.benign_hypothesis.supporting_evidence == ["KYC-X"]

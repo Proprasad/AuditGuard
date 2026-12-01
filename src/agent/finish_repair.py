@@ -67,6 +67,44 @@ def _split_tags(text: str) -> tuple[str, list[tuple[str, str]]]:
     return head, params
 
 
+_PAIRS = {"}": "{", "]": "["}
+_CLOSERS = {"{": "}", "[": "]"}
+
+
+def _balance_brackets(text: str) -> str:
+    """
+    Repair closing-bracket order outside strings (`..."}]` written for `..."]}`): a closer that does not match the
+    innermost open bracket closes the brackets above its match first; unmatched closers are dropped and brackets
+    still open at the end are closed. Only the model's own characters are reordered.
+    """
+    out: list[str] = []
+    stack: list[str] = []
+    in_str = escaped = False
+    for ch in text:
+        if in_str:
+            out.append(ch)
+            if escaped:
+                escaped = False
+            elif ch == "\\":
+                escaped = True
+            elif ch == '"':
+                in_str = False
+            continue
+        if ch == '"':
+            in_str = True
+        elif ch in _CLOSERS:
+            stack.append(ch)
+        elif ch in _PAIRS:
+            if _PAIRS[ch] not in stack:
+                continue
+            while stack[-1] != _PAIRS[ch]:
+                out.append(_CLOSERS[stack.pop()])
+            stack.pop()
+        out.append(ch)
+    out.extend(_CLOSERS[b] for b in reversed(stack))
+    return "".join(out)
+
+
 def _leading_object_and_rest(text: str) -> tuple[dict[str, Any] | None, dict[str, Any]]:
     """`{...}, "k": v, ...}` -> (first object, the trailing `"k": v` pairs parsed as an object when possible)."""
     stripped = text.strip()
@@ -75,7 +113,12 @@ def _leading_object_and_rest(text: str) -> tuple[dict[str, Any] | None, dict[str
     try:
         first, end = _DECODER.raw_decode(stripped)
     except json.JSONDecodeError:
-        return None, {}
+        try:  # mis-ordered closing brackets: decode the balanced text as one object
+            balanced = _balance_brackets(stripped)
+            first, end = _DECODER.raw_decode(balanced)
+            stripped = balanced
+        except json.JSONDecodeError:
+            return None, {}
     rest = stripped[end:].strip().lstrip(",").strip()
     extra: dict[str, Any] = {}
     if rest.startswith('"'):

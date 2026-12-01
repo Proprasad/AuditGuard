@@ -22,6 +22,7 @@ from datetime import timedelta
 from decimal import Decimal
 import json
 import os
+import re
 from typing import Any, Optional
 
 from fastmcp import FastMCP
@@ -413,11 +414,26 @@ def _sync_registry(entity_name: str, account_id: Optional[str], not_found: dict[
     return not_found
 
 
+_ACCOUNT_ID_RE = re.compile(r"^ACC-[A-Za-z0-9][A-Za-z0-9\-]*$")
+
+
+def _registry_account(params: CheckCommercialRegistryInput) -> Optional[str]:
+    """
+    The account to look up. A caller that put an account ID in `entity_name` (and no `account_id`) gets that
+    account's registration rather than a NOT_FOUND for a "name" no entity has (seen with local Qwen).
+    """
+    if params.account_id:
+        return params.account_id
+    name = params.entity_name.strip()
+    return name if _ACCOUNT_ID_RE.match(name) else None
+
+
 @mcp.tool(annotations=READ_ONLY_TOOL)
 async def check_commercial_registry(params: CheckCommercialRegistryInput) -> dict[str, Any]:
     """GST / MCA / Section 80G / Chit registration lookup (a clean NOT_FOUND is a legitimate answer)."""
     overlay = _eval_case_ctx.get()
-    slug = "".join(ch if ch.isalnum() else "-" for ch in (params.account_id or params.entity_name)).strip("-") or "NA"
+    account_id = _registry_account(params)
+    slug = "".join(ch if ch.isalnum() else "-" for ch in (account_id or params.entity_name)).strip("-") or "NA"
     not_found = {
         "status": "ok",
         "evidence_id": f"REGISTRY-NONE-{slug}",
@@ -429,8 +445,8 @@ async def check_commercial_registry(params: CheckCommercialRegistryInput) -> dic
         reg_records = overlay.get("registry_records")
         if isinstance(reg_records, dict):
             rec = (
-                reg_records.get(params.account_id)
-                if params.account_id in reg_records
+                reg_records.get(account_id)
+                if account_id in reg_records
                 else next((r for r in reg_records.values() if r.get("entity_name") == params.entity_name), None)
             )
             if rec is not None:
@@ -438,8 +454,8 @@ async def check_commercial_registry(params: CheckCommercialRegistryInput) -> dic
             return not_found
         profiles = overlay.get("kyc_profiles", {})
         kyc = (
-            profiles.get(params.account_id)
-            if params.account_id in profiles
+            profiles.get(account_id)
+            if account_id in profiles
             else next((r for r in profiles.values() if r.get("entity_name") == params.entity_name), None)
         )
         if kyc and kyc.get("is_commercially_registered"):
@@ -452,7 +468,7 @@ async def check_commercial_registry(params: CheckCommercialRegistryInput) -> dic
                 "registry_status": "ACTIVE",
             }
         return not_found
-    return await asyncio.to_thread(_sync_registry, params.entity_name, params.account_id, not_found)
+    return await asyncio.to_thread(_sync_registry, params.entity_name, account_id, not_found)
 
 
 def list_queued_alerts(limit: int = 30) -> list[dict[str, Any]]:
