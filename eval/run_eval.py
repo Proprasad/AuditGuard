@@ -44,6 +44,7 @@ from eval.resume import (
 )
 from eval.shortcuts import evaluate_shortcuts
 from eval.stats import compute_paired_mode_table
+from src.agent.disposition_guard import GUARD_PREFIX
 from src.agent.llm_client import is_live_llm_active
 from src.core.canonical import loads_json
 from src.core.verifier import verify_worksheet
@@ -362,6 +363,8 @@ async def run_case(
             "latency_seconds": latency,
             "math_verified": vr_ok,
             "error": final_state.error,
+            # The pending-evidence guard overrode the model (src/agent/disposition_guard.py).
+            "disposition_guard_applied": bool(ws and GUARD_PREFIX in ws.recommendation_rationale),
             **quality,
         }
     finally:

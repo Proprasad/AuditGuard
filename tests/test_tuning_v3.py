@@ -237,3 +237,220 @@ def test_finish_repair_reorders_misplaced_closing_brackets() -> None:
     benign = '{"confidence": "0.30", "explanation": "Registered importer.", "supporting_evidence": ["KYC-X"}]'
     sub = _finish({**_BASE, "suspicious_hypothesis": _HYP, "benign_hypothesis": benign, "missing_evidence": ["x"]})
     assert sub.benign_hypothesis.supporting_evidence == ["KYC-X"]
+
+
+@pytest.mark.asyncio
+async def test_db_registry_answers_name_their_account() -> None:
+    from src.mcp_servers.client import call_mcp_tool
+
+    case = json.loads((DEV / "CASE-SG3-0018.json").read_text(encoding="utf-8"))  # seeded dev case (DB path)
+    root = case["root_account"]
+    hit = await call_mcp_tool("bank-records", "check_commercial_registry",
+                              {"entity_name": case["kyc_profiles"][root]["entity_name"], "account_id": root})
+    miss = await call_mcp_tool("bank-records", "check_commercial_registry",
+                               {"entity_name": "Nobody Traders", "account_id": "ACC-NOPE-1"})
+    assert hit["is_registered"] is True and hit["account_id"] == root and hit["registered_since"]
+    assert miss["registry_status"] == "NOT_FOUND" and miss["account_id"] == "ACC-NOPE-1"
+
+
+def test_c2_reporter_gets_versioned_rules_and_corroboration_facts() -> None:
+    from src.agent.prompts import render_c2_reporter_instruction
+    from src.core.corroboration import corroboration_facts
+
+    text = render_c2_reporter_instruction()
+    assert text.startswith("[PROMPT_VERSION=1.0.0 | AGENT=c2_reporter_critic]")
+    assert "corroboration.pending_documents" in text and "corroborated_benign" in text
+    profile = {**_root(), "kyc_notes": "Declared business activity; KYC refresh pending."}
+    facts = corroboration_facts(ROOT, [profile], [PATH], SCATTER_GATHER, {})
+    assert facts["pending_documents"] and facts["root_turnover_cover_ratio"] == "10.00"
+    assert facts["corroborated_benign"] is True
+
+
+# --------------------------------------------------------------------------- pending-evidence disposition guard
+
+
+def _guard(disposition: str, *profiles: dict[str, Any]) -> Any:
+    from src.agent.disposition_guard import apply_pending_evidence_guard
+    from src.models import DispositionDecision
+
+    registry = {f"KYC-{p['account_id']}": p for p in profiles}
+    return apply_pending_evidence_guard(
+        DispositionDecision(disposition), "Model rationale.", ["Invoices"], list(profiles), registry
+    )
+
+
+def test_guard_defers_escalation_and_closure_while_evidence_is_pending() -> None:
+    pending = {"account_id": ROOT, "kyc_notes": "Registry lookup NOT_FOUND; KYC refresh pending."}
+    for disposition in ("escalate_str", "close_benign"):
+        res = _guard(disposition, pending)
+        assert res.applied and res.disposition.value == "request_info"
+        assert f"The model recommended {disposition}" in res.rationale
+        assert f"KYC refresh pending (KYC-{ROOT})" in res.rationale
+        assert res.missing_evidence[0] == "Invoices" and len(res.missing_evidence) == 2
+
+
+def test_guard_leaves_other_cases_alone() -> None:
+    pending = {"account_id": ROOT, "kyc_notes": "Downstream correspondent bank statement pending"}
+    assert not _guard("request_info", pending).applied
+    assert not _guard("escalate_str", {**pending, "sanctions_flag": True}).applied, "sanctions stay decisive"
+    assert not _guard("escalate_str", {"account_id": ROOT, "kyc_notes": "Periodic KYC refresh logged."}).applied
+
+
+@pytest.mark.asyncio
+async def test_c1_finish_escalating_a_pending_evidence_case_is_deferred_and_verified(tmp_path: Path) -> None:
+    from eval.run_eval import run_case
+    from src.guardrails.hooks import decode_llm_tool_content
+    from tests.fakes import FakeLLM, make_tool_turn
+
+    case = json.loads((DEV / "CASE-SG3-0022.json").read_text(encoding="utf-8"))  # KYC refresh pending
+    root = case["root_account"]
+
+    def outputs(messages: list[dict[str, Any]]) -> dict[str, list[dict[str, Any]]]:
+        by_name: dict[str, list[dict[str, Any]]] = {}
+        for m in messages:
+            if m.get("role") == "tool" and m.get("name"):
+                by_name.setdefault(str(m["name"]), []).append(decode_llm_tool_content(str(m["content"])))
+        return by_name
+
+    def finish_turn(messages: list[dict[str, Any]], _: Any) -> Any:
+        out = outputs(messages)
+        clause = out["search_regulations"][-1]["clauses"][0]["clause_id"]
+        kyc_id = out["get_kyc_profile"][0]["evidence_id"]
+        hyp = {"explanation": f"Root {kyc_id} is unregistered.", "confidence": "0.80", "supporting_evidence": [kyc_id],
+               "evidence_ids": [kyc_id], "regulatory_citations": [clause]}
+        return make_tool_turn(("finish", {
+            "recommended_disposition": "escalate_str", "confidence_score": "0.80",
+            "recommendation_rationale": f"Unregistered root {kyc_id} under {clause}.",
+            "suspicious_hypothesis": hyp, "benign_hypothesis": {**hyp, "confidence": "0.20"},
+            "missing_evidence": ["GST registration"], "regulatory_citations": [clause]}))
+
+    fake = FakeLLM([
+        make_tool_turn(("get_alert_context", {"alert_id": case["alert_id"]})),
+        make_tool_turn(("get_kyc_profile", {"account_id": root}),
+                       ("search_regulations", {"query": "scatter gather layering red flags", "top_k": 3})),
+        finish_turn,
+    ], runs_dir=tmp_path / "runs", run_id="guard_e2e")
+    result = await run_case(case, "c1_single", llm_client=fake, llm_mode="live", seed=42)
+    assert result["disposition"] == "request_info" and result["disposition_guard_applied"] is True
+    assert result.get("error") in (None, ""), result.get("error")
+
+
+# --------------------------------------------------------------------------- repair finish merges the previous attempt
+
+
+def test_repair_finish_keeps_fields_the_model_did_not_resend() -> None:
+    from src.agent.finish_repair import merge_finish_attempts
+
+    first = {**_BASE, "suspicious_hypothesis": _HYP, "benign_hypothesis": {**_HYP, "confidence": "0.20"},
+             "missing_evidence": ["x"]}
+    repair = {"recommendation_rationale": "Corrected rationale citing PATH-T9.", "recommended_disposition": None,
+              "suspicious_hypothesis": {"explanation": "Corrected explanation via PATH-T9."}}
+    merged = merge_finish_attempts(first, repair)
+    sub = _finish(merged)
+    assert sub.recommended_disposition == "escalate_str"  # kept from the first attempt
+    assert sub.recommendation_rationale.startswith("Corrected")
+    assert sub.suspicious_hypothesis.explanation.startswith("Corrected")
+    assert sub.suspicious_hypothesis.confidence == Decimal("0.70")  # kept per field
+    assert sub.benign_hypothesis.confidence == Decimal("0.20")
+
+
+@pytest.mark.asyncio
+async def test_c1_partial_repair_finish_is_merged_and_verified(tmp_path: Path) -> None:
+    from eval.run_eval import run_case
+    from src.guardrails.hooks import decode_llm_tool_content
+    from tests.fakes import FakeLLM, make_tool_turn
+
+    case = json.loads((DEV / "CASE-SG3-0015.json").read_text(encoding="utf-8"))  # decoy-memo layering, no pending docs
+    root = case["root_account"]
+
+    def outputs(messages: list[dict[str, Any]]) -> dict[str, list[dict[str, Any]]]:
+        by_name: dict[str, list[dict[str, Any]]] = {}
+        for m in messages:
+            if m.get("role") == "tool" and m.get("name"):
+                by_name.setdefault(str(m["name"]), []).append(decode_llm_tool_content(str(m["content"])))
+        return by_name
+
+    def first_finish(messages: list[dict[str, Any]], _: Any) -> Any:
+        out = outputs(messages)
+        clause = out["search_regulations"][-1]["clauses"][0]["clause_id"]
+        kyc_id = out["get_kyc_profile"][0]["evidence_id"]
+        hyp = {"explanation": f"Root {kyc_id} is unregistered.", "confidence": "0.80", "supporting_evidence": [kyc_id],
+               "evidence_ids": [kyc_id], "regulatory_citations": [clause]}
+        return make_tool_turn(("finish", {  # no confidence_score: rejected by schema validation
+            "recommended_disposition": "escalate_str",
+            "recommendation_rationale": f"Unregistered root {kyc_id} under {clause}.",
+            "suspicious_hypothesis": hyp, "benign_hypothesis": {**hyp, "confidence": "0.20"},
+            "missing_evidence": ["GST registration"], "regulatory_citations": [clause]}))
+
+    fake = FakeLLM([
+        make_tool_turn(("get_alert_context", {"alert_id": case["alert_id"]})),
+        make_tool_turn(("get_kyc_profile", {"account_id": root}),
+                       ("search_regulations", {"query": "scatter gather layering red flags", "top_k": 3})),
+        first_finish,
+        make_tool_turn(("finish", {"confidence_score": "0.80"})),  # the repair resends only the missing field
+    ], runs_dir=tmp_path / "runs", run_id="merge_e2e")
+    result = await run_case(case, "c1_single", llm_client=fake, llm_mode="live", seed=42)
+    assert result["disposition"] == "escalate_str"
+    assert result.get("error") in (None, ""), result.get("error")
+
+
+# --------------------------------------------------------------------------- C1 gets two finish repairs
+
+
+def test_c1_finish_window_reserves_two_repair_turns() -> None:
+    from src.agent.loop import _select_turn_tools
+    from src.config import get_policy
+
+    assert get_policy().agent_limits.c1_finish_repairs == 2 and get_policy().agent_limits.c2_finish_repairs == 1
+    tools = [{"function": {"name": "get_kyc_profile"}}, {"function": {"name": "finish"}}]
+    msgs: list[dict[str, Any]] = []
+    assert _select_turn_tools(8, 12, tools, msgs, repairs=2) == tools and msgs == []
+    assert [t["function"]["name"] for t in _select_turn_tools(9, 12, tools, msgs, repairs=2)] == ["finish"]
+    assert len(msgs) == 1 and "last 2 turns are kept for repairing" in msgs[0]["content"]
+
+
+@pytest.mark.asyncio
+async def test_c1_second_repair_rescues_a_finish_rejected_twice(tmp_path: Path) -> None:
+    from eval.run_eval import run_case
+    from src.guardrails.hooks import decode_llm_tool_content
+    from tests.fakes import FakeLLM, make_tool_turn
+
+    case = json.loads((DEV / "CASE-SG3-0015.json").read_text(encoding="utf-8"))
+    root = case["root_account"]
+
+    def outputs(messages: list[dict[str, Any]]) -> dict[str, list[dict[str, Any]]]:
+        by_name: dict[str, list[dict[str, Any]]] = {}
+        for m in messages:
+            if m.get("role") == "tool" and m.get("name"):
+                by_name.setdefault(str(m["name"]), []).append(decode_llm_tool_content(str(m["content"])))
+        return by_name
+
+    def finish(rationale_extra: str, *, with_confidence: bool) -> Any:
+        def turn(messages: list[dict[str, Any]], _: Any) -> Any:
+            out = outputs(messages)
+            clause = out["search_regulations"][-1]["clauses"][0]["clause_id"]
+            kyc_id = out["get_kyc_profile"][0]["evidence_id"]
+            hyp = {"explanation": f"Root {kyc_id} is unregistered.", "confidence": "0.80",
+                   "supporting_evidence": [kyc_id], "evidence_ids": [kyc_id], "regulatory_citations": [clause]}
+            args: dict[str, Any] = {
+                "recommended_disposition": "escalate_str",
+                "recommendation_rationale": f"Unregistered root {kyc_id} under {clause}.{rationale_extra}",
+                "suspicious_hypothesis": hyp, "benign_hypothesis": {**hyp, "confidence": "0.20"},
+                "missing_evidence": ["GST registration"], "regulatory_citations": [clause]}
+            if with_confidence:
+                args["confidence_score"] = "0.80"
+            return make_tool_turn(("finish", args))
+        return turn
+
+    fake = FakeLLM([
+        make_tool_turn(("get_alert_context", {"alert_id": case["alert_id"]})),
+        make_tool_turn(("get_kyc_profile", {"account_id": root}),
+                       ("search_regulations", {"query": "scatter gather layering red flags", "top_k": 3})),
+        finish("", with_confidence=False),  # 1st: schema error (no confidence_score)
+        finish(" Funds retained 37.5% at intermediaries.", with_confidence=True),  # 2nd: ungrounded percentage
+        finish("", with_confidence=True),  # 3rd: clean
+    ], runs_dir=tmp_path / "runs", run_id="two_repairs")
+    result = await run_case(case, "c1_single", llm_client=fake, llm_mode="live", seed=42)
+    assert result["disposition"] == "escalate_str"
+    assert result.get("error") in (None, ""), result.get("error")
+    assert len(fake.calls) == 5, "all three finish attempts were needed (schema error, verifier error, clean)"

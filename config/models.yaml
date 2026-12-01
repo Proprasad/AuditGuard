@@ -297,6 +297,10 @@ agent_limits:
   c2_specialist_max_turns: 4
   c2_replan_handoff_budget: 2
   c2_replan_max_turns: 2
+  # Repairs of a rejected `finish`. Local Qwen3.5-9B often fixes one verifier error per attempt, so C1 gets a
+  # second repair (golden_v3_sg smoke, 2026-12-01); the C2 reporter keeps one.
+  c1_finish_repairs: 2
+  c2_finish_repairs: 1
   # Per agent and investigation. Fanning KYC/registry lookups out to every network account exhausted the 15-call
   # budget before any regulations search (Qwen3.5-9B, 2026-11-30), so finish could not cite and fell back to
   # request_info. C0 profiles the root plus 3 counterparties; these quotas match that.

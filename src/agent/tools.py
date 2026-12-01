@@ -14,6 +14,7 @@ from pydantic import ValidationError
 
 from src.agent.drafting import security_notes
 from src.agent.replanning import build_replan_comparison, build_replan_record, capture_replan_snapshot
+from src.agent.finish_repair import merge_finish_attempts
 from src.agent.tool_schemas import (
     TOOL_SPECS,
     coerce_llm_arguments,
@@ -193,6 +194,8 @@ class AgentToolRuntime:
         self.last_replan_reason: Optional[str] = None
         self.current_graph_params = GraphParams.policy_default()
         self.finish_submission: Optional[FinishInvestigationInput] = None
+        # The model's previous `finish` arguments in this run: a repair attempt may omit unchanged fields.
+        self.previous_finish_args: dict[str, Any] = {}
 
     def plan_snapshot(self, steps: Optional[list[str]] = None) -> InvestigationPlan:
         return InvestigationPlan(
@@ -384,8 +387,10 @@ class AgentToolRuntime:
         hook = pre_tool_hook(self.role, "finish", args, ledger=self.box.ledger)
         if not hook.allowed:
             return await self._record_local_error("finish", hook.error_code, hook.message)
+        merged = merge_finish_attempts(self.previous_finish_args, args)
+        self.previous_finish_args = merged
         try:
-            self.finish_submission = FinishInvestigationInput.model_validate(args)
+            self.finish_submission = FinishInvestigationInput.model_validate(merged)
         except ValidationError as exc:
             return error_envelope("FINISH_VALIDATION_ERROR", str(exc)[:600])
         return {"status": "ok", "accepted_for_verification": True}

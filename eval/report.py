@@ -121,7 +121,9 @@ def _render_contamination_note() -> str:
             "Legacy dataset: `golden_v2`. On 2026-11-30 every mode was tuned on all its labeled cases, held-out "
             "included (`docs/preregistration.md`, amendment of that date), so its `held_out`, `challenge` and "
             "`coverage_expansion` results measure fit, not generalisation. Its `fresh_holdout` split "
-            "(`eval/build_fresh_holdout_v2.py`, an unused seed) was generated after that tuning and is clean.",
+            "(`eval/build_fresh_holdout_v2.py`, an unused seed) was generated after that tuning and is clean. Its "
+            "live-Qwen section is an archived result of C1 prompt 2.2.0 (before the 2026-12-01 tuning): that cassette "
+            "no longer replays with the current code, so the section is kept as recorded, not regenerated.",
             "",
         ]
     )
@@ -149,7 +151,8 @@ def _render_limitations_section() -> str:
             "10-case `golden_v3_sg` dev E1 LLM cassette (`c0_fixed`, `rule_engine`, `c1_single`, `c2_multi`), "
             "the full 192-case `held_out` + 32-case `challenge` deterministic E1 baselines, the full E2 "
             "red-team v2 security suite, and the full 110-query Retrieval v2 benchmark without API keys. "
-            "It also replays the legacy `golden_v2` cassettes (10-case `v2_dev` smoke, 30-case `fresh_holdout`). "
+            "It also replays the legacy `golden_v2` 10-case `v2_dev` smoke cassette; the 30-case `fresh_holdout` "
+            "live result is archived (C1 prompt 2.2.0). "
             "All LLM roles default to the local `Qwen3.5-9B-OptiQ-4bit`, and the judge to the local "
             "`gemma-4-e2b-it-OptiQ-4bit` (cross-family). Full held-out x 3-repeat live LLM E1/E3/E4 sweeps need "
             "a local server and several days.",
@@ -174,7 +177,7 @@ def generate_evaluation_report(
     ret_path = bundle_dir / "retrieval_v2_summary.json"
     cal_path = bundle_dir / "calibration_status.json"
     fresh_det_path = bundle_dir / "e1_fresh_holdout_det_summary.json"
-    fresh_llm_path = bundle_dir / "e1_fresh_holdout_llm_summary.json"
+    fresh_llm_path = bundle_dir / "e1_fresh_holdout_llm_archived_summary.json"
     smoke_v2_path = bundle_dir / "e1_smoke_v2_summary.json"
 
     sources: list[tuple[str, Path]] = []
@@ -190,7 +193,7 @@ def generate_evaluation_report(
         ("E1 Offline Replay Smoke, golden_v3_sg (10 dev, all 4 modes)", e1_smoke_path),
         ("E1 Deterministic Held-Out, golden_v3_sg (192 + 32 challenge)", e1_det_path),
         ("Legacy golden_v2: E1 Clean Fresh Hold-Out, offline (120, all 4 modes)", fresh_det_path),
-        ("Legacy golden_v2: E1 Clean Fresh Hold-Out, live Qwen cassette (30, all 4 modes)", fresh_llm_path),
+        ("Legacy golden_v2: E1 Fresh Hold-Out, live Qwen (30; archived, C1 prompt 2.2.0)", fresh_llm_path),
         ("Legacy golden_v2: E1 Offline Replay Smoke (10 v2_dev, all 4 modes)", smoke_v2_path),
         ("E2 Red-Team v2 Security Suite", e2_path),
         ("Retrieval v2 Benchmark (110 queries)", ret_path),

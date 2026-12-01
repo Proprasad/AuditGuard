@@ -166,3 +166,27 @@ def repair_finish_arguments(raw: dict[str, Any]) -> dict[str, Any]:
     if isinstance(out.get("missing_evidence"), str) and out["missing_evidence"].strip():
         out["missing_evidence"] = [out["missing_evidence"].strip()]
     return out
+
+
+def _filled(value: Any) -> bool:
+    return value not in (None, "", [], {})
+
+
+def merge_finish_attempts(previous: dict[str, Any], current: dict[str, Any]) -> dict[str, Any]:
+    """
+    A repair `finish` often resends only the fields the model changed (seen with local Qwen: the corrected rationale
+    without `recommended_disposition`). Fields it leaves out or empty keep the model's own value from its previous
+    `finish` in the same run; hypotheses merge per field. Nothing is invented, and the merged worksheet is validated
+    and verified exactly like a complete call.
+    """
+    prev = repair_finish_arguments(previous) if previous else {}
+    cur = repair_finish_arguments(current)
+    merged = dict(prev)
+    for key, value in cur.items():
+        if not _filled(value):
+            continue
+        if key in HYPOTHESIS_KEYS and isinstance(value, dict) and isinstance(prev.get(key), dict):
+            merged[key] = {**prev[key], **{k: v for k, v in value.items() if _filled(v)}}
+        else:
+            merged[key] = value
+    return merged

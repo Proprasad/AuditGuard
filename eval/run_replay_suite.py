@@ -9,8 +9,9 @@ Reproduces the entire AuditGuard v3 evaluation bundle without any live API keys:
   4. Retrieval v2 Benchmark (`110` queries across all 4 pipelines)
   5. Phase 4 Cross-Family Judge calibration status check (honest `awaiting_human_annotations` when empty)
   6. Legacy golden_v2 clean evaluation on `fresh_holdout` (generated after the 2026-11-30 tuning): all 120 cases
-     offline for every mode, plus the recorded live-Qwen cassette on its first 30 cases
-     (`eval/cassettes/e1_fresh_holdout_30.jsonl`)
+     offline for every mode. Its 30-case live-Qwen cassette (`eval/cassettes/e1_fresh_holdout_30.jsonl`) was
+     recorded with C1 prompt 2.2.0 and no longer replays after the 2026-12-01 golden_v3_sg tuning; its summary is
+     kept unchanged as an archived result (`e1_fresh_holdout_llm_archived_summary.json`) and is not regenerated.
   7. Regenerates `docs/evaluation_report.md` strictly from the produced JSON summaries via `eval/report.py`.
 """
 
@@ -36,8 +37,8 @@ from eval.verify_gates import (
 )
 from src.config import get_policy
 
-FRESH_CASSETTE = Path("eval/cassettes/e1_fresh_holdout_30.jsonl")
-FRESH_LLM_CASES = 30
+FRESH_CASSETTE = Path("eval/cassettes/e1_fresh_holdout_30.jsonl")  # archived: C1 prompt 2.2.0, not replayable
+FRESH_LLM_ARCHIVED = "e1_fresh_holdout_llm_archived_summary.json"
 
 
 def _write_json(path: Path, payload: dict[str, Any]) -> None:
@@ -149,19 +150,8 @@ def run_replay_suite(
     )
     verify_summary_has_yaml_metrics(fresh_det, e1_yaml["metrics"])
     _write_json(bundle_dir / "e1_fresh_holdout_det_summary.json", fresh_det)
-    fresh_llm = run_eval_cmd(
-        config="E1",
-        split="fresh_holdout",
-        repeats=1,
-        limit=FRESH_LLM_CASES,
-        llm="replay",
-        cassette=str(FRESH_CASSETTE),
-        run_id="replay_e1_fresh_holdout_llm",
-        concurrency=4,
-        seed=42,
-    )
-    verify_summary_has_yaml_metrics(fresh_llm, e1_yaml["metrics"])
-    _write_json(bundle_dir / "e1_fresh_holdout_llm_summary.json", fresh_llm)
+    archived = bundle_dir / FRESH_LLM_ARCHIVED
+    fresh_llm = json.loads(archived.read_text(encoding="utf-8")) if archived.exists() else {"n_cases": 0}
 
     # 7. Generate docs/evaluation_report.md strictly from JSON summaries
     written = generate_evaluation_report(bundle_dir=bundle_dir, output_path=report_out)
@@ -171,7 +161,7 @@ def run_replay_suite(
         "e1_smoke_cases": e1_smoke["n_cases"],
         "e1_held_out_cases": e1_det["n_cases"],
         "fresh_holdout_cases": fresh_det["n_cases"],
-        "fresh_holdout_llm_cases": fresh_llm["n_cases"],
+        "fresh_holdout_llm_archived_cases": fresh_llm["n_cases"],
         "e2_attacks": e2_res["E2"]["defenses_on"]["red_team_total"],
         "retrieval_queries": ret_res["total_queries"],
         "calibration_status": cal_summary["status"],

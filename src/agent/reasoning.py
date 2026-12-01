@@ -16,7 +16,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from src.agent.llm_client import LlmCallMeta, chat_json
 from src.core.adapters import is_registered
 from src.core.canonical import Confidence
-from src.core.corroboration import assess_registration_corroboration, detect_missing_data
+from src.core.corroboration import corroboration_facts
 from src.core.policy import BudgetLedger, PolicyConfig
 from src.guardrails.guardrails import apply_output_guardrails, wrap_untrusted_data
 from src.models import GraphParams, InvestigationState
@@ -82,24 +82,14 @@ class CritiqueVerdict(_Strict):
 
 def corroboration_digest(state: InvestigationState) -> dict[str, Any]:
     """Deterministic registration corroboration and outstanding-evidence facts (the rule engine's own inputs)."""
-    root = state.alert.root_account
-    root_kyc = state.kyc_profiles[0] if state.kyc_profiles else {}
-    corr = assess_registration_corroboration(
-        root, root_kyc, state.kyc_profiles[1:], state.fund_flow_paths, state.transactions, state.evidence_registry
+    return corroboration_facts(
+        state.alert.root_account,
+        state.kyc_profiles,
+        state.fund_flow_paths,
+        state.transactions,
+        state.evidence_registry,
+        state.degraded_evidence,
     )
-    missing = detect_missing_data(
-        root, state.alert.network_accounts, state.transactions, state.fund_flow_paths, state.kyc_profiles,
-        state.degraded_evidence, corr,
-    )
-    return {
-        "root_registry_age_days": corr.registry_age_days,
-        "root_turnover_cover_ratio": str(corr.turnover_cover_ratio) if corr.turnover_cover_ratio is not None else None,
-        "corroborated_benign": corr.corroborated_benign,
-        "unexplained_multihop": corr.has_unexplained_multihop,
-        "unexplained_root_leg_tx_ids": list(corr.unexplained_root_legs),
-        "pending_documents": list(missing.pending_documents),
-        "reasons": list(corr.reasons),
-    }
 
 
 def evidence_digest(state: InvestigationState, policy: PolicyConfig) -> dict[str, Any]:

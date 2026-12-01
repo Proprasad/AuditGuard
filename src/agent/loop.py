@@ -12,27 +12,23 @@ Enforces:
 from __future__ import annotations
 
 import asyncio
-from decimal import Decimal
 import time
 from typing import Any, Optional
 
 from src.agent.llm_budget import budgeted_chat
 from src.agent.planning import RunContext, all_security_notes, emit_tool_event, resolve_model_for_role
 from src.agent.planning import sync_budget, tool_error_notes
+from src.agent.finish_validation import candidate_draft_payload, validate_finish_candidate
 from src.agent.loop_context import alert_user_message, offer_observed_lessons, retrieve_frozen_lessons, tool_message
 from src.agent.prompts import render_c1_system_prompt
 from src.agent.telemetry import agent_status, compute_network_flow_summary, step_status
 from src.agent.tooling import is_error
 from src.agent.tools import (
     AgentToolRuntime,
-    FinishInvestigationInput,
-    build_hypotheses_from_finish,
     build_openai_tools,
-    format_rationale_with_missing,
 )
 from src.core.adapters import kyc_summaries
-from src.core.canonical import dec_str, to_confidence
-from src.core.verifier import verify_worksheet
+from src.core.canonical import to_confidence
 from src.db.database import utc_now_iso
 from src.llm.client import LLMClientProtocol
 from src.llm.schemas import ChatResponse, ToolCallRequest
@@ -45,97 +41,6 @@ from src.models import (
     HypothesisLabel,
     InvestigationState,
 )
-
-def _candidate_draft_payload(
-    *,
-    runtime: AgentToolRuntime,
-    alert: Alert,
-    thread_id: str,
-    disposition: DispositionDecision,
-    rationale: str,
-    confidence: Decimal,
-    hypotheses: list[Hypothesis],
-    citations: list[str],
-    degraded: list[str],
-    missing_evidence: Optional[list[str]] = None,
-    status: str = "passed",
-    discrepancies: Optional[list[dict[str, Any]]] = None,
-) -> dict[str, Any]:
-    return {
-        "alert_id": alert.alert_id,
-        "thread_id": thread_id,
-        "recommended_disposition": disposition.value,
-        "recommendation_rationale": rationale,
-        "confidence_score": dec_str(to_confidence(confidence)),
-        "candidate_paths": [p.model_dump(mode="json") for p in runtime.fund_flow_paths[:3]],
-        "regulatory_citations": citations,
-        "kyc_summaries": kyc_summaries(runtime.kyc_profiles, limit=5),
-        "hypotheses": [h.model_dump(mode="json") for h in hypotheses],
-        "degraded_evidence": degraded,
-        "missing_evidence": list(missing_evidence or []),
-        "alert_amount_inr": dec_str(alert.total_amount_inr),
-        "verification_status": status,
-        "verification_discrepancies": discrepancies or [],
-    }
-
-
-def _resolve_citations(sub: FinishInvestigationInput, runtime: AgentToolRuntime) -> list[str]:
-    explicit = list(
-        dict.fromkeys(
-            [
-                *sub.regulatory_citations,
-                *sub.suspicious_hypothesis.regulatory_citations,
-                *sub.benign_hypothesis.regulatory_citations,
-            ]
-        )
-    )
-    if explicit:
-        return explicit
-    return [str(c["clause_id"]) for c in runtime.regulatory_clauses if c.get("clause_id")][:3]
-
-
-def validate_finish_candidate(
-    runtime: AgentToolRuntime,
-    sub: FinishInvestigationInput,
-    alert: Alert,
-    thread_id: str,
-    degraded: list[str],
-    *,
-    verify: bool = True,
-) -> tuple[bool, list[str], dict[str, Any], list[Hypothesis], list[str], list[dict[str, Any]]]:
-    """
-    Run Verifier v2 (`verify_worksheet` with `calc_log`) on every finish candidate.
-    Even when `verify=False` (E4 `no_verifier`), checks execute and discrepancies are returned;
-    the caller decides whether to gate/repair (`verify=True`) or pass through (`verify=False`).
-    """
-    _ = verify  # gate enforcement happens in `handle_finish_attempt` / `persist_verified_worksheet`
-    disp, conf, rationale = format_rationale_with_missing(sub)
-    hyps = build_hypotheses_from_finish(sub)
-    citations = _resolve_citations(sub, runtime)
-    errors: list[str] = []
-
-    non_clause_ids = [k for k in runtime.evidence_registry if not str(k).startswith(("REG-", "SOP-"))]
-    if non_clause_ids and not (hyps[0].evidence_ids or hyps[1].evidence_ids):
-        errors.append("MISSING_HYPOTHESIS_EVIDENCE_IDS: hypotheses must cite at least one gathered evidence ID")
-
-    payload = _candidate_draft_payload(
-        runtime=runtime,
-        alert=alert,
-        thread_id=thread_id,
-        disposition=disp,
-        rationale=rationale,
-        confidence=conf,
-        hypotheses=hyps,
-        citations=citations,
-        degraded=degraded,
-        missing_evidence=list(sub.missing_evidence),
-    )
-    vr = verify_worksheet(payload, runtime.evidence_registry, calc_log=runtime.calc_log)
-    discrepancies = [d.model_dump() for d in vr.discrepancies]
-    if not vr.passed:
-        errors.extend(vr.errors)
-    return (len(errors) == 0), errors, payload, hyps, citations, discrepancies
-
 
 async def persist_verified_worksheet(
     *,
@@ -230,7 +135,7 @@ async def persist_forced_finish(
             evidence_ids=ev_ids,
         ),
     ]
-    payload = _candidate_draft_payload(
+    payload = candidate_draft_payload(
         runtime=runtime,
         alert=alert,
         thread_id=thread_id,
@@ -300,11 +205,12 @@ async def handle_finish_attempt(
     ctx: RunContext,
     state: InvestigationState,
     model_name: str,
-    repair_used: bool,
+    repairs_used: int,
+    max_repairs: int,
     turns_left: bool,
-) -> tuple[Optional[DispositionWorksheet], Optional[dict[str, Any]], bool, str]:
-    """Process a `finish` tool call; returns `(worksheet, repair_tool_msg, repair_used, fail_reason)`."""
-    can_retry = (not repair_used) and turns_left and ctx.ledger.check_llm_allowed().allowed
+) -> tuple[Optional[DispositionWorksheet], Optional[dict[str, Any]], int, str]:
+    """Process a `finish` tool call; returns `(worksheet, repair_tool_msg, repairs_used, fail_reason)`."""
+    can_retry = repairs_used < max_repairs and turns_left and ctx.ledger.check_llm_allowed().allowed
     if is_error(tool_res) or runtime.finish_submission is None:
         err_detail = str(tool_res.get("message") or "finish schema validation failed")
         if can_retry and ctx.ledger.try_critique_retry().allowed:
@@ -314,8 +220,8 @@ async def handle_finish_attempt(
                 "detail": err_detail,
                 "instruction": "Fix the schema validation error above and call `finish` once more.",
             }
-            return None, tool_message(tc, val_feedback), True, ""
-        return None, None, repair_used, f"finish validation failed: {err_detail[:120]}"
+            return None, tool_message(tc, val_feedback), repairs_used + 1, ""
+        return None, None, repairs_used, f"finish validation failed: {err_detail[:120]}"
 
     degraded = sorted({*runtime.degraded_evidence, *all_security_notes(ctx), *tool_error_notes(ctx)})
     sub = runtime.finish_submission
@@ -338,7 +244,7 @@ async def handle_finish_attempt(
             missing_evidence=list(sub.missing_evidence),
             verify=ctx.deterministic_verifier,
         )
-        return ws, None, repair_used, ""
+        return ws, None, repairs_used, ""
 
     runtime.finish_submission = None
     if can_retry and ctx.ledger.try_critique_retry().allowed:
@@ -353,8 +259,8 @@ async def handle_finish_attempt(
                 "guilt claims, and call `finish` again."
             ),
         }
-        return None, tool_message(tc, ver_feedback), True, ""
-    return None, None, repair_used, f"verifier rejected finish after repair: {'; '.join(v_errors)[:140]}"
+        return None, tool_message(tc, ver_feedback), repairs_used + 1, ""
+    return None, None, repairs_used, f"verifier rejected finish after repair: {'; '.join(v_errors)[:140]}"
 
 
 async def execute_tool_turn_batch(
@@ -365,54 +271,62 @@ async def execute_tool_turn_batch(
     ctx: RunContext,
     state: InvestigationState,
     model_name: str,
-    repair_used: bool,
+    repairs_used: int,
+    max_repairs: int,
     turns_left: bool,
-) -> tuple[Optional[DispositionWorksheet], bool, bool, str]:
-    """Run all tool calls in one assistant turn; returns `(worksheet, repair_used, abort, reason)`."""
+) -> tuple[Optional[DispositionWorksheet], int, bool, str]:
+    """Run all tool calls in one assistant turn; returns `(worksheet, repairs_used, abort, reason)`."""
     reason = ""
     for tc in tool_calls:
         res = await runtime.execute(tc.name, tc.arguments)
         await emit_tool_event(ctx, runtime.role, tc.name, res, len(runtime.tool_execution_log))
         if tc.name == "finish":
-            ws, repair_msg, repair_used, fail_reason = await handle_finish_attempt(
+            ws, repair_msg, repairs_used, fail_reason = await handle_finish_attempt(
                 tc=tc,
                 tool_res=res,
                 runtime=runtime,
                 ctx=ctx,
                 state=state,
                 model_name=model_name,
-                repair_used=repair_used,
+                repairs_used=repairs_used,
+                max_repairs=max_repairs,
                 turns_left=turns_left,
             )
             if ws is not None:
-                return ws, repair_used, False, ""
+                return ws, repairs_used, False, ""
             if repair_msg is not None:
                 messages.append(repair_msg)
                 continue
-            return None, repair_used, True, fail_reason
+            return None, repairs_used, True, fail_reason
 
         messages.append(tool_message(tc, res, defenses_enabled=runtime.box.defenses_enabled))
         if is_error(res) and res.get("error_code") == "BUDGET_EXCEEDED":
             reason = str(res.get("message") or "tool call budget exhausted")
     if lesson_note := await offer_observed_lessons(ctx, runtime):  # after every tool reply of this turn
         messages.append(lesson_note)
-    return None, repair_used, False, reason
+    return None, repairs_used, False, reason
 
 
 def _select_turn_tools(
-    turn: int, max_turns: int, tools_schema: list[dict[str, Any]], messages: list[dict[str, Any]]
+    turn: int,
+    max_turns: int,
+    tools_schema: list[dict[str, Any]],
+    messages: list[dict[str, Any]],
+    repairs: int = 1,
 ) -> list[dict[str, Any]]:
-    # The finish-only window opens one turn before the last, so a finish the verifier rejects still has its one repair
-    # turn. Opening it on the last turn alone turned every late, correctable finish into a forced request_info.
-    if turn >= max_turns - 2 and max_turns >= 4 and tools_schema:
-        if turn == max_turns - 2:
+    # The finish-only window opens `repairs` turns before the last, so a finish the verifier rejects still has its
+    # repair turns. Opening it on the last turn alone turned every late, correctable finish into a forced request_info.
+    opens = max_turns - 1 - max(repairs, 1)
+    if turn >= opens and max_turns >= 4 and tools_schema:
+        if turn == opens:
+            kept = "The last turn is" if repairs <= 1 else f"The last {repairs} turns are"
             messages.append(
                 {
                     "role": "user",
                     "content": (
                         f"Budget notice: {max_turns - turn} turns left ({turn + 1}/{max_turns}). Do not call further "
                         "read tools; invoke `finish` now using only the verified evidence and INR figures already "
-                        "gathered. The last turn is kept for repairing a rejected `finish`."
+                        f"gathered. {kept} kept for repairing a rejected `finish`."
                     ),
                 }
             )
@@ -432,7 +346,8 @@ async def _drive_tool_loop(
     max_turns: int,
 ) -> DispositionWorksheet:
     spec = ctx.policy.model_for("c1_investigator")
-    repair_used = False
+    repairs_used = 0
+    max_repairs = ctx.policy.agent_limits.c1_finish_repairs
     forced_reason = f"max_turns ({max_turns}) reached without finish"
     last_model = model_id
 
@@ -441,7 +356,7 @@ async def _drive_tool_loop(
         if not budget_ok.allowed:
             forced_reason = budget_ok.message
             break
-        active_tools = _select_turn_tools(turn, max_turns, tools_schema, messages)
+        active_tools = _select_turn_tools(turn, max_turns, tools_schema, messages, repairs=max_repairs)
         resp: Optional[ChatResponse] = await budgeted_chat(
             ctx,
             llm_client,
@@ -473,14 +388,15 @@ async def _drive_tool_loop(
             forced_reason = "assistant stopped without calling finish"
             break
 
-        ws, repair_used, abort, batch_reason = await execute_tool_turn_batch(
+        ws, repairs_used, abort, batch_reason = await execute_tool_turn_batch(
             tool_calls=resp.tool_calls,
             messages=messages,
             runtime=runtime,
             ctx=ctx,
             state=state,
             model_name=last_model,
-            repair_used=repair_used,
+            repairs_used=repairs_used,
+            max_repairs=max_repairs,
             turns_left=(turn + 1 < max_turns),
         )
         if batch_reason:

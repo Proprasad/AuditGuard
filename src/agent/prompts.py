@@ -147,3 +147,9 @@ def render_specialist_prompt(role: str, objective: str, budget_slice: int, conte
         context_json=json.dumps(context_summary, indent=2, default=str),
     )
     return _versioned(tpl, body)
+
+
+def render_c2_reporter_instruction() -> str:
+    """The reporter_critic's versioned instruction: the shared decision rules plus the `finish` contract."""
+    tpl = load_prompt_template("c2_reporter")
+    return _versioned(tpl, tpl.template)

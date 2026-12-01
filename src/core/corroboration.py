@@ -399,7 +399,7 @@ def _external_bank_memo_txs(transactions: Sequence[Mapping[str, Any]]) -> list[s
     return found
 
 
-def _pending_documents(profiles: Sequence[Mapping[str, Any]]) -> list[str]:
+def find_pending_documents(profiles: Sequence[Mapping[str, Any]]) -> list[str]:
     """`acc: <pending item>` for every KYC profile whose notes record evidence still outstanding."""
     found: list[str] = []
     for kyc in profiles:
@@ -431,7 +431,7 @@ def detect_missing_data(
     )
     stale_or_conflict, reg_notes = _registry_anomalies(profiles)
     ext_tx_ids = _external_bank_memo_txs(transactions)
-    pending = _pending_documents(profiles)
+    pending = find_pending_documents(profiles)
     items: list[str] = []
     if missing_kyc:
         items.append(f"Missing KYC profiles for account(s): {', '.join(missing_kyc)}")
@@ -482,3 +482,28 @@ def detect_missing_data(
         missing_evidence_items=tuple(items),
         pending_documents=tuple(pending),
     )
+
+
+def corroboration_facts(
+    root: str,
+    profiles: Sequence[Mapping[str, Any]],
+    paths: Sequence[FundFlowPath],
+    transactions: Sequence[Mapping[str, Any]],
+    registry: Mapping[str, Any],
+    degraded: Sequence[str] = (),
+) -> dict[str, Any]:
+    """Deterministic corroboration and outstanding-evidence facts shown to LLM roles (C2 supervisor, reporter)."""
+    root_kyc = next((k for k in profiles if k.get("account_id") == root), profiles[0] if profiles else {})
+    recipients = [k for k in profiles if k is not root_kyc]
+    corr = assess_registration_corroboration(root, root_kyc, recipients, paths, transactions, registry)
+    missing = detect_missing_data(root, [], transactions, paths, list(profiles), degraded, corr)
+    ratio = corr.turnover_cover_ratio
+    return {
+        "root_registry_age_days": corr.registry_age_days,
+        "root_turnover_cover_ratio": str(ratio) if ratio is not None else None,
+        "corroborated_benign": corr.corroborated_benign,
+        "unexplained_multihop": corr.has_unexplained_multihop,
+        "unexplained_root_leg_tx_ids": list(corr.unexplained_root_legs),
+        "pending_documents": list(missing.pending_documents),
+        "reasons": list(corr.reasons),
+    }

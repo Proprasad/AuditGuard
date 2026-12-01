@@ -25,10 +25,11 @@ from src.agent.loop import execute_tool_turn_batch, persist_forced_finish
 from src.agent.loop_context import tool_message
 from src.agent.llm_budget import budgeted_chat
 from src.agent.planning import RunContext, emit_tool_event, resolve_model_for_role
-from src.agent.prompts import render_c2_supervisor_prompt, render_specialist_prompt
+from src.agent.prompts import render_c2_reporter_instruction, render_c2_supervisor_prompt, render_specialist_prompt
 from src.agent.tooling import is_error
 from src.agent.tools import AgentToolRuntime, build_openai_tools
 from src.core.canonical import Ratio
+from src.core.corroboration import corroboration_facts
 from src.guardrails.guardrails import wrap_untrusted_data
 from src.memory.store import memory_store, trim_live_context
 from src.memory.subject_history import render_subject_history, subject_history
@@ -318,6 +319,14 @@ def _critic_initial_messages(
             {"clause_id": c["clause_id"], "title": c.get("title", "")} for c in merged_rt.regulatory_clauses[:5]
         ],
         "known_evidence_ids": sorted(merged_rt.evidence_registry.keys())[:60],
+        "corroboration": corroboration_facts(
+            state.alert.root_account,
+            merged_rt.kyc_profiles,
+            merged_rt.fund_flow_paths,
+            merged_rt.transactions,
+            merged_rt.evidence_registry,
+            merged_rt.degraded_evidence,
+        ),
     }
     if state.hypothesis_assessment:
         ev_preview["hypothesis_assessment"] = state.hypothesis_assessment
@@ -330,14 +339,7 @@ def _critic_initial_messages(
     )
     return [
         {"role": "system", "content": sys_prompt},
-        {
-            "role": "user",
-            "content": (
-                "Synthesize the specialist findings, use `calc` if any figure is needed, and invoke `finish` "
-                "with both `suspicious_hypothesis` and `benign_hypothesis`, exact `evidence_ids` from "
-                "`known_evidence_ids`, `regulatory_citations`, and a non-empty `missing_evidence` list."
-            ),
-        },
+        {"role": "user", "content": render_c2_reporter_instruction()},
     ]
 
 
@@ -357,7 +359,8 @@ async def _run_reporter_critic(
     tools = build_openai_tools("reporter_critic", include_finish=True, replanning_enabled=False)
     messages = _critic_initial_messages(handoff, merged_rt, state, findings)
 
-    repair_used = False
+    repairs_used = 0
+    max_repairs = ctx.policy.agent_limits.c2_finish_repairs
     forced_reason = "reporter_critic finished turns without valid finish"
     last_model = model_id
     worksheet: Optional[DispositionWorksheet] = None
@@ -380,14 +383,15 @@ async def _run_reporter_critic(
                 messages.append({"role": "user", "content": "Call the `finish` tool now to submit the worksheet."})
                 continue
             break
-        ws, repair_used, abort, batch_reason = await execute_tool_turn_batch(
+        ws, repairs_used, abort, batch_reason = await execute_tool_turn_batch(
             tool_calls=resp.tool_calls,
             messages=messages,
             runtime=merged_rt,
             ctx=ctx,
             state=state,
             model_name=last_model,
-            repair_used=repair_used,
+            repairs_used=repairs_used,
+            max_repairs=max_repairs,
             turns_left=(turn + 1 < CRITIC_MAX_TURNS),
         )
         if batch_reason:

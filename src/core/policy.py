@@ -214,6 +214,9 @@ class AgentLimits(_Strict):
     c2_specialist_max_turns: int = Field(gt=0)
     c2_replan_handoff_budget: int = Field(gt=0)
     c2_replan_max_turns: int = Field(gt=0)
+    # How many times a rejected `finish` (schema or verifier) may be repaired before the forced request_info.
+    c1_finish_repairs: int = Field(default=1, ge=0)
+    c2_finish_repairs: int = Field(default=1, ge=0)
     # Per-investigation cap on how often one agent may call a tool (refused calls cost no budget).
     tool_quotas: dict[str, int] = Field(default_factory=dict)
 

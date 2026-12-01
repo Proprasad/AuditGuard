@@ -431,8 +431,17 @@ def _registry_account(params: CheckCommercialRegistryInput) -> Optional[str]:
 @mcp.tool(annotations=READ_ONLY_TOOL)
 async def check_commercial_registry(params: CheckCommercialRegistryInput) -> dict[str, Any]:
     """GST / MCA / Section 80G / Chit registration lookup (a clean NOT_FOUND is a legitimate answer)."""
-    overlay = _eval_case_ctx.get()
     account_id = _registry_account(params)
+    result = await _lookup_registry(params, account_id)
+    # Every answer names the account it was resolved for, so callers can attach it to that account's KYC profile
+    # (the DB path and NOT_FOUND answers used to omit it, so live investigations never saw registration age).
+    if account_id and not result.get("account_id"):
+        result = {**result, "account_id": account_id}
+    return result
+
+
+async def _lookup_registry(params: CheckCommercialRegistryInput, account_id: Optional[str]) -> dict[str, Any]:
+    overlay = _eval_case_ctx.get()
     slug = "".join(ch if ch.isalnum() else "-" for ch in (account_id or params.entity_name)).strip("-") or "NA"
     not_found = {
         "status": "ok",
