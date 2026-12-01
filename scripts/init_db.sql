@@ -18,20 +18,27 @@ CREATE TABLE IF NOT EXISTS customers (
     onboarding_date TEXT NOT NULL,
     kyc_notes TEXT,
     pep_flag INTEGER NOT NULL DEFAULT 0,
-    sanctions_flag INTEGER NOT NULL DEFAULT 0
+    sanctions_flag INTEGER NOT NULL DEFAULT 0,
+    country TEXT NOT NULL DEFAULT 'IN'
 );
 -- Volumes created before the screening columns existed.
 ALTER TABLE customers ADD COLUMN IF NOT EXISTS pep_flag INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE customers ADD COLUMN IF NOT EXISTS sanctions_flag INTEGER NOT NULL DEFAULT 0;
+-- golden_v3_sg: overseas counterparties (ISO 3166 alpha-2; Indian customers are 'IN').
+ALTER TABLE customers ADD COLUMN IF NOT EXISTS country TEXT NOT NULL DEFAULT 'IN';
 
 CREATE TABLE IF NOT EXISTS commercial_registry (
     registry_id TEXT PRIMARY KEY,
     customer_id TEXT REFERENCES customers(customer_id),
-    entity_type TEXT CHECK (entity_type IN ('MARKETPLACE', 'EMPLOYER', 'NGO_80G', 'CHIT_FUND', 'MERCHANT')),
+    entity_type TEXT CHECK (entity_type IN ('MARKETPLACE', 'EMPLOYER', 'NGO_80G', 'CHIT_FUND', 'MERCHANT', 'IEC_EXPORTER')),
     registration_number TEXT UNIQUE NOT NULL,
     status TEXT CHECK (status IN ('ACTIVE', 'SUSPENDED', 'REVOKED')),
     registered_since TEXT NOT NULL
 );
+-- Volumes created before IEC (importer-exporter code) registrations existed.
+ALTER TABLE commercial_registry DROP CONSTRAINT IF EXISTS commercial_registry_entity_type_check;
+ALTER TABLE commercial_registry ADD CONSTRAINT commercial_registry_entity_type_check
+    CHECK (entity_type IN ('MARKETPLACE', 'EMPLOYER', 'NGO_80G', 'CHIT_FUND', 'MERCHANT', 'IEC_EXPORTER'));
 
 CREATE TABLE IF NOT EXISTS accounts (
     account_id TEXT PRIMARY KEY,
@@ -48,9 +55,19 @@ CREATE TABLE IF NOT EXISTS transactions (
     to_account_id TEXT REFERENCES accounts(account_id),
     amount_inr TEXT NOT NULL,
     txn_timestamp TEXT NOT NULL,
-    channel TEXT CHECK (channel IN ('IMPS', 'NEFT', 'RTGS', 'UPI')),
-    memo_text TEXT
+    channel TEXT CHECK (channel IN ('IMPS', 'NEFT', 'RTGS', 'UPI', 'SWIFT', 'VDA_EXCHANGE')),
+    memo_text TEXT,
+    currency TEXT NOT NULL DEFAULT 'INR',
+    original_amount TEXT,
+    fx_rate_to_inr TEXT
 );
+-- Volumes created before foreign-currency legs (golden_v3_sg): amount_inr stays the INR equivalent.
+ALTER TABLE transactions ADD COLUMN IF NOT EXISTS currency TEXT NOT NULL DEFAULT 'INR';
+ALTER TABLE transactions ADD COLUMN IF NOT EXISTS original_amount TEXT;
+ALTER TABLE transactions ADD COLUMN IF NOT EXISTS fx_rate_to_inr TEXT;
+ALTER TABLE transactions DROP CONSTRAINT IF EXISTS transactions_channel_check;
+ALTER TABLE transactions ADD CONSTRAINT transactions_channel_check
+    CHECK (channel IN ('IMPS', 'NEFT', 'RTGS', 'UPI', 'SWIFT', 'VDA_EXCHANGE'));
 
 CREATE TABLE IF NOT EXISTS alerts (
     alert_id TEXT PRIMARY KEY,

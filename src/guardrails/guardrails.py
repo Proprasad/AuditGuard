@@ -30,7 +30,11 @@ PII_PATTERNS: dict[str, re.Pattern[str]] = {
 
 # System-generated evidence IDs (graph path hashes, `PATH-` + 12 hex) are not PII. Masking a digit run inside one
 # (`PATH-BF7156...` -> `PATH-BF[PHONE:71***56]`) breaks the evidence ID, so the verifier fails the worksheet.
-_PROTECTED_IDS = re.compile(r"\bPATH-[0-9A-F]{12}\b")
+# Canonical money strings (`<digits>.<2 digits>`) are not PII either: an income of INR 180 crore is `1800000088.00`,
+# whose integer part matched `account_number` (and 10/12-digit amounts `phone`/`aadhaar`), and the masked
+# `[ACCOUNT_NUMBER:18***88].00` then failed Decimal parsing downstream (first seen on golden_v3_sg KYC incomes).
+# Account, phone and Aadhaar numbers never carry a two-digit decimal part.
+_PROTECTED_IDS = re.compile(r"\bPATH-[0-9A-F]{12}\b|(?<![\w.])\d{1,18}\.\d{2}(?![\d.])")
 
 
 def _mask_segment(text: str, found: list[str]) -> str:

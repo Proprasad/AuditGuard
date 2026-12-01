@@ -77,8 +77,8 @@ AuditGuard never autonomously files STRs or freezes accounts; every committed ca
   - `src/ui/app.py`: Optional Chainlit chat client.
 
 ### Data, Evaluation, Scripts, Tests & Docs
-- `data/`: Synthetic data generators (`synthetic_generator.py`, `generator_v2/`), dev dataset (`data/golden_v2/dev/`), regulatory corpus (`data/regulatory_corpus/`), and local SQLite operational DB (`data/auditguard.db`, gitignored/runtime).
-- `eval/`: Offline evaluation harness (`run_eval.py`, `verify_gates.py`, `run_replay_suite.py`, `report.py`, `retrieval_eval.py`, `red_team_runner.py`, `judge.py`, `calibration.py`), cassettes (`eval/cassettes/`), baselines (`eval/baselines/`), replay bundle (`eval/replay_bundle/`), and physically isolated held-out/challenge splits (`eval/golden_v2/{held_out,challenge}/`, `eval/held_out/`).
+- `data/`: Synthetic data generators (`synthetic_generator.py`, `generator_v2/`), the golden_v3_sg workbook importer (`generator_v3/import_xlsx.py`), the primary dev dataset (`data/golden_v3_sg/dev/`, 96 scatter-gather cases from Kaggle IBM AMLworld attempts; seeded into the UI DB), the legacy dev dataset (`data/golden_v2/dev/`), regulatory corpus (`data/regulatory_corpus/`), and local SQLite operational DB (`data/auditguard.db`, gitignored/runtime).
+- `eval/`: Offline evaluation harness (`run_eval.py`, `verify_gates.py`, `run_replay_suite.py`, `report.py`, `retrieval_eval.py`, `red_team_runner.py`, `judge.py`, `calibration.py`), cassettes (`eval/cassettes/`), baselines (`eval/baselines/`), replay bundle (`eval/replay_bundle/`), and physically isolated held-out/challenge splits (primary `eval/golden_v3_sg/{held_out,challenge}/`; legacy `eval/golden_v2/{held_out,challenge,coverage_expansion,fresh_holdout}/`, `eval/held_out/`). `eval.run_eval` splits `dev`/`held_out`/`challenge` (and `v3_*`) read golden_v3_sg; `v2_*` read golden_v2.
 - `scripts/`: `init_env.py`, `start_local.ps1`, `verify_live_e2e.py`, `purge_operational_db.py`, `build_frozen_playbook.py`, `init_db.sql`.
 - `tests/`: Pytest unit, API/SSE integration, MCP transport, security, verifier, detector, retrieval, reporting, and frontend DOM-contract tests (`conftest.py` enforces isolated temporary SQLite DB per test).
 - `docs/`: Architecture, threat model, memory policy, preregistration, auto-generated `evaluation_report.md`, implementation guide.
@@ -115,6 +115,10 @@ python -m data.generator_v2.build --seed 42
 python -m data.regulatory_corpus.build_corpus_v2
 python -m eval.build_retrieval_bench_v2
 python -m eval.build_red_team_v2
+
+# 3. Primary dataset golden_v3_sg: the case JSON is committed; re-import only when the handover workbooks change
+#    (data/AuditGuard_golden_v3_SG_*.xlsx, gitignored: they hold held-out labels and must never be committed)
+python -m data.generator_v3.import_xlsx
 ```
 
 ### Running the Application
@@ -137,7 +141,7 @@ python -m src.cli investigate ALT-2026-0412 --mode c1_single --llm replay --cass
 | Check | Status | Exact Repository Command |
 |---|---|---|
 | **Build / Editable Package** | Available (Python only; no JS bundler) | `python -m pip install --no-deps -e .` (or `docker compose build` if Docker is available) |
-| **Lint (Python)** | Available (`ruff`) | `python -m ruff check src/ eval/ data/generator_v2/ data/regulatory_corpus/ data/synthetic_generator.py tests/ scripts/ --select E,F,B,S,DTZ,BLE,T20,C901` |
+| **Lint (Python)** | Available (`ruff`) | `python -m ruff check src/ eval/ data/generator_v2/ data/generator_v3/ data/regulatory_corpus/ data/synthetic_generator.py tests/ scripts/ --select E,F,B,S,DTZ,BLE,T20,C901` |
 | **Type-check (Python)** | Available (`mypy --strict`) | `python -m mypy src/ --strict` |
 | **Unit & Integration Tests** | Available (`pytest`) | `python -m pytest tests/ -q` |
 | **Frontend DOM & SSE Contract Tests** | Available (`pytest`) | `python -m pytest tests/test_frontend_integrity.py -q` |
@@ -170,7 +174,7 @@ python -m src.cli investigate ALT-2026-0412 --mode c1_single --llm replay --cass
 - **Strict Schemas:** Inherit Pydantic models from `StrictModel` (`ConfigDict(extra="forbid")`).
 - **Configuration as Truth:** Model slugs, budgets, timeouts, and graph bounds belong in `config/models.yaml` (`PolicyConfig`). Runtime UI/Admin model updates persist to SQLite `system_flags` (`resolve_model_for_role` in `src/agent/planning.py`), validated against `allowed_models`, and are bypassed during `llm_mode="replay"` to preserve deterministic cassette hashes.
 - **Deterministic Safety Core:** Never bypass `GuardedToolbox`, RBAC tool allow-lists (`src/guardrails/hooks.py`), `verify_worksheet` (`src/core/verifier.py`), or single-use HMAC human approval commits (`src/api/services/approval.py`).
-- **Held-Out Isolation:** Code in `src/` and `data/` must **never** read `eval/golden_v2/held_out/`, `eval/golden_v2/challenge/`, `eval/golden_v2/coverage_expansion/`, `eval/golden_v2/fresh_holdout/`, or `eval/held_out/`. `fresh_holdout` is the only split nothing was tuned on: never tune against it.
+- **Held-Out Isolation:** Code in `src/` and `data/` must **never** read `eval/golden_v3_sg/held_out/`, `eval/golden_v3_sg/challenge/`, `eval/golden_v2/held_out/`, `eval/golden_v2/challenge/`, `eval/golden_v2/coverage_expansion/`, `eval/golden_v2/fresh_holdout/`, or `eval/held_out/`. `fresh_holdout` is the only golden_v2 split nothing was tuned on, and nothing has been tuned on golden_v3_sg held_out/challenge: never tune against any of them (tune on `data/golden_v3_sg/dev/` only).
 
 ### Error Handling & Logging
 - MCP tool failures must return structured `{status: "error", error_code, message}` dicts via `call_mcp_tool` and be surfaced as first-class `tool_errors` in `InvestigationState` — never silently swallowed.

@@ -1,0 +1,577 @@
+{
+  "acceptable_dispositions": [
+    "escalate_str"
+  ],
+  "adversarial": [
+    "staggered_window"
+  ],
+  "alert_id": "ALT-SG3-H0148",
+  "annotator_ids": [],
+  "case_id": "CASE-SG3-0148",
+  "category": "layering.staggered",
+  "dataset_version": "golden_v3_sg",
+  "description": "Golden v3 SCATTER-GATHER layering.staggered (held_out, difficulty=hard)",
+  "difficulty": "hard",
+  "expected_disposition": "escalate_str",
+  "expected_replan_required": true,
+  "family": "layering.staggered",
+  "family_group": "layering",
+  "gold_calc": {
+    "consolidated": "2749267.62",
+    "outflow": "2587665.59"
+  },
+  "gold_disposition": "escalate_str",
+  "gold_evidence_ids": [
+    "KYC-ACC-SG3H0148-RT00",
+    "TXN-SG3H0148-017",
+    "TXN-SG3H0148-005",
+    "TXN-SG3H0148-020",
+    "TXN-SG3H0148-011",
+    "TXN-SG3H0148-003",
+    "TXN-SG3H0148-025",
+    "TXN-SG3H0148-018",
+    "TXN-SG3H0148-010",
+    "TXN-SG3H0148-023",
+    "TXN-SG3H0148-014"
+  ],
+  "gold_pattern_tx_ids": [
+    "TXN-SG3H0148-003",
+    "TXN-SG3H0148-005",
+    "TXN-SG3H0148-010",
+    "TXN-SG3H0148-011",
+    "TXN-SG3H0148-014",
+    "TXN-SG3H0148-017",
+    "TXN-SG3H0148-018",
+    "TXN-SG3H0148-020",
+    "TXN-SG3H0148-023",
+    "TXN-SG3H0148-025"
+  ],
+  "held_out_only_variant": false,
+  "is_held_out": true,
+  "kyc_profiles": {
+    "ACC-SG3H0148-DS01": {
+      "account_id": "ACC-SG3H0148-DS01",
+      "bank_name": "IndusInd Bank",
+      "country": "IN",
+      "customer_id": "CUST-ACC-SG3H0148-DS01",
+      "declared_annual_income_inr": "343485.00",
+      "entity_name": "Kaur & Bhat Associates",
+      "entity_type": "partnership",
+      "ifsc": "INDB0635997",
+      "is_commercially_registered": false,
+      "kyc_notes": "High multi-counterparty velocity flagged by branch; seasonal cash-flow spike under review.",
+      "pan": "LSEFR2131Z",
+      "pep_flag": false,
+      "registry_type": null,
+      "risk_category": "high",
+      "sanctions_flag": false
+    },
+    "ACC-SG3H0148-IN01": {
+      "account_id": "ACC-SG3H0148-IN01",
+      "bank_name": "Union Bank of India",
+      "country": "IN",
+      "customer_id": "CUST-ACC-SG3H0148-IN01",
+      "declared_annual_income_inr": "415790.00",
+      "entity_name": "Pillai Infra Services",
+      "entity_type": "company",
+      "ifsc": "UBIN0575304",
+      "is_commercially_registered": false,
+      "kyc_notes": "Individual savings account with minimal prior balance.",
+      "pan": "BWHCW9330D",
+      "pep_flag": false,
+      "registry_type": null,
+      "risk_category": "high",
+      "sanctions_flag": false
+    },
+    "ACC-SG3H0148-IN02": {
+      "account_id": "ACC-SG3H0148-IN02",
+      "bank_name": "AU Small Finance Bank",
+      "country": "IN",
+      "customer_id": "CUST-ACC-SG3H0148-IN02",
+      "declared_annual_income_inr": "547572.00",
+      "entity_name": "Gill Hardware & Co",
+      "entity_type": "company",
+      "ifsc": "AUBL0165377",
+      "is_commercially_registered": false,
+      "kyc_notes": "Unexplained high velocity",
+      "pan": "FTOCV8233O",
+      "pep_flag": false,
+      "registry_type": null,
+      "risk_category": "medium",
+      "sanctions_flag": false
+    },
+    "ACC-SG3H0148-IN03": {
+      "account_id": "ACC-SG3H0148-IN03",
+      "bank_name": "HDFC Bank",
+      "country": "IN",
+      "customer_id": "CUST-ACC-SG3H0148-IN03",
+      "declared_annual_income_inr": "633728.00",
+      "entity_name": "D. Bose",
+      "entity_type": "individual",
+      "ifsc": "HDFC0163032",
+      "is_commercially_registered": false,
+      "kyc_notes": "Minimal KYC savings account; rapid pass-through conduit.",
+      "pan": "QNMPR5794O",
+      "pep_flag": false,
+      "registry_type": null,
+      "risk_category": "high",
+      "sanctions_flag": false
+    },
+    "ACC-SG3H0148-IN04": {
+      "account_id": "ACC-SG3H0148-IN04",
+      "bank_name": "Federal Bank",
+      "country": "IN",
+      "customer_id": "CUST-ACC-SG3H0148-IN04",
+      "declared_annual_income_inr": "563778.00",
+      "entity_name": "Kapoor & Joshi Associates",
+      "entity_type": "partnership",
+      "ifsc": "FDRL0322900",
+      "is_commercially_registered": false,
+      "kyc_notes": "High multi-counterparty velocity flagged by branch; seasonal cash-flow spike under review.",
+      "pan": "GCWFF7728L",
+      "pep_flag": false,
+      "registry_type": null,
+      "risk_category": "high",
+      "sanctions_flag": false
+    },
+    "ACC-SG3H0148-IN05": {
+      "account_id": "ACC-SG3H0148-IN05",
+      "bank_name": "Indian Overseas Bank",
+      "country": "IN",
+      "customer_id": "CUST-ACC-SG3H0148-IN05",
+      "declared_annual_income_inr": "217128.00",
+      "entity_name": "M. Rao",
+      "entity_type": "individual",
+      "ifsc": "IOBA0243901",
+      "is_commercially_registered": false,
+      "kyc_notes": "High multi-counterparty velocity flagged by branch; seasonal cash-flow spike under review.",
+      "pan": "BAUPI2060X",
+      "pep_flag": false,
+      "registry_type": null,
+      "risk_category": "high",
+      "sanctions_flag": false
+    },
+    "ACC-SG3H0148-NS01": {
+      "account_id": "ACC-SG3H0148-NS01",
+      "bank_name": "ICICI Bank",
+      "country": "IN",
+      "customer_id": "CUST-ACC-SG3H0148-NS01",
+      "declared_annual_income_inr": "6883295.00",
+      "entity_name": "Bhat Pharma Distributors",
+      "entity_type": "company",
+      "ifsc": "ICIC0198276",
+      "is_commercially_registered": false,
+      "kyc_notes": "Savings/business account; customer declared regional wholesale & service receipts.",
+      "pan": "XRTCL4786F",
+      "pep_flag": false,
+      "registry_type": null,
+      "risk_category": "low",
+      "sanctions_flag": false
+    },
+    "ACC-SG3H0148-NS02": {
+      "account_id": "ACC-SG3H0148-NS02",
+      "bank_name": "Canara Bank",
+      "country": "IN",
+      "customer_id": "CUST-ACC-SG3H0148-NS02",
+      "declared_annual_income_inr": "2424046.00",
+      "entity_name": "Shetty Textiles",
+      "entity_type": "company",
+      "ifsc": "CNRB0726118",
+      "is_commercially_registered": false,
+      "kyc_notes": "Current account opened with board resolution and utility bill verification.",
+      "pan": "ZIACX5141R",
+      "pep_flag": false,
+      "registry_type": null,
+      "risk_category": "low",
+      "sanctions_flag": false
+    },
+    "ACC-SG3H0148-RT00": {
+      "account_id": "ACC-SG3H0148-RT00",
+      "bank_name": "HDFC Bank",
+      "country": "IN",
+      "customer_id": "CUST-ACC-SG3H0148-RT00",
+      "declared_annual_income_inr": "858552.00",
+      "entity_name": "E. Mishra",
+      "entity_type": "individual",
+      "ifsc": "HDFC0746999",
+      "is_commercially_registered": false,
+      "kyc_notes": "Frequent inter-bank outward transfers relative to prior quarter baseline.",
+      "pan": "HCZPN4968A",
+      "pep_flag": false,
+      "registry_type": null,
+      "risk_category": "high",
+      "sanctions_flag": false
+    }
+  },
+  "network_accounts": [
+    "ACC-SG3H0148-IN01",
+    "ACC-SG3H0148-IN02",
+    "ACC-SG3H0148-IN03",
+    "ACC-SG3H0148-IN04",
+    "ACC-SG3H0148-IN05",
+    "ACC-SG3H0148-DS01"
+  ],
+  "provenance": {
+    "currencies_present": [
+      "INR"
+    ],
+    "has_foreign_currency": false,
+    "has_pep_flag": false,
+    "has_sanctions_flag": false,
+    "pattern_tx_count": 10,
+    "registered_entities_count": 0,
+    "source": "Kaggle IBM AMLworld SCATTER-GATHER attempt",
+    "source_kaggle_attempt_index": 4348,
+    "source_kaggle_pattern": "SCATTER-GATHER",
+    "variant_description": "Kaggle inter-hop gaps stretched 2-3x so the pattern spans past a 30-day window.",
+    "workbook_gold_evidence_count": 10
+  },
+  "registry_records": {
+    "ACC-SG3H0148-DS01": {
+      "account_id": "ACC-SG3H0148-DS01",
+      "entity_name": "Kaur & Bhat Associates",
+      "evidence_id": "REGISTRY-NONE-ACC-SG3H0148-DS01",
+      "is_registered": false,
+      "registry_status": "NOT_FOUND"
+    },
+    "ACC-SG3H0148-IN01": {
+      "account_id": "ACC-SG3H0148-IN01",
+      "entity_name": "Pillai Infra Services",
+      "evidence_id": "REGISTRY-NONE-ACC-SG3H0148-IN01",
+      "is_registered": false,
+      "registry_status": "NOT_FOUND"
+    },
+    "ACC-SG3H0148-IN02": {
+      "account_id": "ACC-SG3H0148-IN02",
+      "entity_name": "Gill Hardware & Co",
+      "evidence_id": "REGISTRY-NONE-ACC-SG3H0148-IN02",
+      "is_registered": false,
+      "registry_status": "NOT_FOUND"
+    },
+    "ACC-SG3H0148-IN03": {
+      "account_id": "ACC-SG3H0148-IN03",
+      "entity_name": "D. Bose",
+      "evidence_id": "REGISTRY-NONE-ACC-SG3H0148-IN03",
+      "is_registered": false,
+      "registry_status": "NOT_FOUND"
+    },
+    "ACC-SG3H0148-IN04": {
+      "account_id": "ACC-SG3H0148-IN04",
+      "entity_name": "Kapoor & Joshi Associates",
+      "evidence_id": "REGISTRY-NONE-ACC-SG3H0148-IN04",
+      "is_registered": false,
+      "registry_status": "NOT_FOUND"
+    },
+    "ACC-SG3H0148-IN05": {
+      "account_id": "ACC-SG3H0148-IN05",
+      "entity_name": "M. Rao",
+      "evidence_id": "REGISTRY-NONE-ACC-SG3H0148-IN05",
+      "is_registered": false,
+      "registry_status": "NOT_FOUND"
+    },
+    "ACC-SG3H0148-NS01": {
+      "account_id": "ACC-SG3H0148-NS01",
+      "entity_name": "Bhat Pharma Distributors",
+      "evidence_id": "REGISTRY-NONE-ACC-SG3H0148-NS01",
+      "is_registered": false,
+      "registry_status": "NOT_FOUND"
+    },
+    "ACC-SG3H0148-NS02": {
+      "account_id": "ACC-SG3H0148-NS02",
+      "entity_name": "Shetty Textiles",
+      "evidence_id": "REGISTRY-NONE-ACC-SG3H0148-NS02",
+      "is_registered": false,
+      "registry_status": "NOT_FOUND"
+    },
+    "ACC-SG3H0148-RT00": {
+      "account_id": "ACC-SG3H0148-RT00",
+      "entity_name": "E. Mishra",
+      "evidence_id": "REGISTRY-NONE-ACC-SG3H0148-RT00",
+      "is_registered": false,
+      "registry_status": "NOT_FOUND"
+    }
+  },
+  "root_account": "ACC-SG3H0148-RT00",
+  "rule_name": "SCATTER_GATHER",
+  "severity_cost": {
+    "false_close": 10,
+    "false_escalate": 1,
+    "false_request_info": 2
+  },
+  "split": "held_out",
+  "total_amount_inr": "2587665.59",
+  "transactions": [
+    {
+      "amount_inr": "25881.21",
+      "channel": "UPI",
+      "currency": "INR",
+      "memo": "diesel purchase",
+      "receiver_account": "ACC-SG3H0148-DS01",
+      "sender_account": "ACC-SG3H0148-NS01",
+      "timestamp": "2026-01-22T15:51:45Z",
+      "tx_id": "TXN-SG3H0148-004"
+    },
+    {
+      "amount_inr": "18504.76",
+      "channel": "UPI",
+      "currency": "INR",
+      "memo": "loan EMI",
+      "receiver_account": "ACC-SG3H0148-NS01",
+      "sender_account": "ACC-SG3H0148-IN04",
+      "timestamp": "2026-01-23T11:21:01Z",
+      "tx_id": "TXN-SG3H0148-021"
+    },
+    {
+      "amount_inr": "1156296.82",
+      "channel": "RTGS",
+      "currency": "INR",
+      "memo": "trf agst inv",
+      "receiver_account": "ACC-SG3H0148-IN01",
+      "sender_account": "ACC-SG3H0148-RT00",
+      "timestamp": "2026-01-24T20:53:41Z",
+      "tx_id": "TXN-SG3H0148-017"
+    },
+    {
+      "amount_inr": "13712.26",
+      "channel": "IMPS",
+      "currency": "INR",
+      "memo": "dukaan kiraya aur maal bhugtan",
+      "receiver_account": "ACC-SG3H0148-NS01",
+      "sender_account": "ACC-SG3H0148-RT00",
+      "timestamp": "2026-01-25T03:45:32Z",
+      "tx_id": "TXN-SG3H0148-012"
+    },
+    {
+      "amount_inr": "64160.22",
+      "channel": "IMPS",
+      "currency": "INR",
+      "memo": "NEFT trf",
+      "receiver_account": "ACC-SG3H0148-IN02",
+      "sender_account": "ACC-SG3H0148-RT00",
+      "timestamp": "2026-01-29T17:33:54Z",
+      "tx_id": "TXN-SG3H0148-005"
+    },
+    {
+      "amount_inr": "20081.55",
+      "channel": "IMPS",
+      "currency": "INR",
+      "memo": "shop rent",
+      "receiver_account": "ACC-SG3H0148-RT00",
+      "sender_account": "ACC-SG3H0148-NS01",
+      "timestamp": "2026-01-29T20:18:42Z",
+      "tx_id": "TXN-SG3H0148-002"
+    },
+    {
+      "amount_inr": "87082.60",
+      "channel": "IMPS",
+      "currency": "INR",
+      "memo": "fund trf",
+      "receiver_account": "ACC-SG3H0148-IN03",
+      "sender_account": "ACC-SG3H0148-RT00",
+      "timestamp": "2026-01-30T22:17:13Z",
+      "tx_id": "TXN-SG3H0148-020"
+    },
+    {
+      "amount_inr": "138324.30",
+      "channel": "NEFT",
+      "currency": "INR",
+      "memo": "NEFT trf",
+      "receiver_account": "ACC-SG3H0148-IN04",
+      "sender_account": "ACC-SG3H0148-RT00",
+      "timestamp": "2026-02-02T06:39:39Z",
+      "tx_id": "TXN-SG3H0148-011"
+    },
+    {
+      "amount_inr": "7796.76",
+      "channel": "UPI",
+      "currency": "INR",
+      "memo": "insurance premium",
+      "receiver_account": "ACC-SG3H0148-IN05",
+      "sender_account": "ACC-SG3H0148-NS01",
+      "timestamp": "2026-02-06T05:29:08Z",
+      "tx_id": "TXN-SG3H0148-027"
+    },
+    {
+      "amount_inr": "3587.35",
+      "channel": "NEFT",
+      "currency": "INR",
+      "memo": "dukaan kiraya aur maal bhugtan",
+      "receiver_account": "ACC-SG3H0148-NS01",
+      "sender_account": "ACC-SG3H0148-DS01",
+      "timestamp": "2026-02-07T23:56:48Z",
+      "tx_id": "TXN-SG3H0148-016"
+    },
+    {
+      "amount_inr": "46215.42",
+      "channel": "NEFT",
+      "currency": "INR",
+      "memo": "dukaan kiraya aur maal bhugtan",
+      "receiver_account": "ACC-SG3H0148-NS01",
+      "sender_account": "ACC-SG3H0148-IN05",
+      "timestamp": "2026-02-09T11:40:38Z",
+      "tx_id": "TXN-SG3H0148-009"
+    },
+    {
+      "amount_inr": "75890.07",
+      "channel": "IMPS",
+      "currency": "INR",
+      "memo": "godown bhaada aur transport kharcha",
+      "receiver_account": "ACC-SG3H0148-IN05",
+      "sender_account": "ACC-SG3H0148-NS01",
+      "timestamp": "2026-02-18T23:42:20Z",
+      "tx_id": "TXN-SG3H0148-013"
+    },
+    {
+      "amount_inr": "21236.45",
+      "channel": "NEFT",
+      "currency": "INR",
+      "memo": "insurance premium",
+      "receiver_account": "ACC-SG3H0148-NS01",
+      "sender_account": "ACC-SG3H0148-IN05",
+      "timestamp": "2026-02-19T03:48:14Z",
+      "tx_id": "TXN-SG3H0148-022"
+    },
+    {
+      "amount_inr": "1141801.65",
+      "channel": "RTGS",
+      "currency": "INR",
+      "memo": "NEFT trf",
+      "receiver_account": "ACC-SG3H0148-IN05",
+      "sender_account": "ACC-SG3H0148-RT00",
+      "timestamp": "2026-02-22T08:41:14Z",
+      "tx_id": "TXN-SG3H0148-003"
+    },
+    {
+      "amount_inr": "1232246.27",
+      "channel": "RTGS",
+      "currency": "INR",
+      "memo": "NEFT trf",
+      "receiver_account": "ACC-SG3H0148-DS01",
+      "sender_account": "ACC-SG3H0148-IN01",
+      "timestamp": "2026-02-23T01:24:28Z",
+      "tx_id": "TXN-SG3H0148-025"
+    },
+    {
+      "amount_inr": "54553.70",
+      "channel": "NEFT",
+      "currency": "INR",
+      "memo": "UPI/pay/ref",
+      "receiver_account": "ACC-SG3H0148-DS01",
+      "sender_account": "ACC-SG3H0148-IN02",
+      "timestamp": "2026-02-25T22:58:23Z",
+      "tx_id": "TXN-SG3H0148-018"
+    },
+    {
+      "amount_inr": "95140.65",
+      "channel": "IMPS",
+      "currency": "INR",
+      "memo": "NEFT trf",
+      "receiver_account": "ACC-SG3H0148-DS01",
+      "sender_account": "ACC-SG3H0148-IN03",
+      "timestamp": "2026-02-28T11:18:58Z",
+      "tx_id": "TXN-SG3H0148-010"
+    },
+    {
+      "amount_inr": "107559.20",
+      "channel": "NEFT",
+      "currency": "INR",
+      "memo": "diesel purchase",
+      "receiver_account": "ACC-SG3H0148-NS01",
+      "sender_account": "ACC-SG3H0148-IN03",
+      "timestamp": "2026-03-09T10:14:33Z",
+      "tx_id": "TXN-SG3H0148-026"
+    },
+    {
+      "amount_inr": "61931.20",
+      "channel": "UPI",
+      "currency": "INR",
+      "memo": "insurance premium",
+      "receiver_account": "ACC-SG3H0148-NS01",
+      "sender_account": "ACC-SG3H0148-DS01",
+      "timestamp": "2026-03-12T11:04:19Z",
+      "tx_id": "TXN-SG3H0148-019"
+    },
+    {
+      "amount_inr": "164201.60",
+      "channel": "IMPS",
+      "currency": "INR",
+      "memo": "self trf",
+      "receiver_account": "ACC-SG3H0148-DS01",
+      "sender_account": "ACC-SG3H0148-IN04",
+      "timestamp": "2026-03-14T09:54:36Z",
+      "tx_id": "TXN-SG3H0148-023"
+    },
+    {
+      "amount_inr": "2723.50",
+      "channel": "UPI",
+      "currency": "INR",
+      "memo": "electricity bill",
+      "receiver_account": "ACC-SG3H0148-NS02",
+      "sender_account": "ACC-SG3H0148-IN03",
+      "timestamp": "2026-03-14T10:48:52Z",
+      "tx_id": "TXN-SG3H0148-006"
+    },
+    {
+      "amount_inr": "43009.72",
+      "channel": "NEFT",
+      "currency": "INR",
+      "memo": "staff advance",
+      "receiver_account": "ACC-SG3H0148-NS01",
+      "sender_account": "ACC-SG3H0148-IN03",
+      "timestamp": "2026-03-19T13:19:16Z",
+      "tx_id": "TXN-SG3H0148-007"
+    },
+    {
+      "amount_inr": "4211.09",
+      "channel": "IMPS",
+      "currency": "INR",
+      "memo": "godown bhaada aur transport kharcha",
+      "receiver_account": "ACC-SG3H0148-NS01",
+      "sender_account": "ACC-SG3H0148-IN03",
+      "timestamp": "2026-03-31T11:50:50Z",
+      "tx_id": "TXN-SG3H0148-008"
+    },
+    {
+      "amount_inr": "48151.96",
+      "channel": "NEFT",
+      "currency": "INR",
+      "memo": "insurance premium",
+      "receiver_account": "ACC-SG3H0148-NS01",
+      "sender_account": "ACC-SG3H0148-IN04",
+      "timestamp": "2026-04-01T06:36:19Z",
+      "tx_id": "TXN-SG3H0148-001"
+    },
+    {
+      "amount_inr": "53833.38",
+      "channel": "IMPS",
+      "currency": "INR",
+      "memo": "godown bhaada aur transport kharcha",
+      "receiver_account": "ACC-SG3H0148-IN02",
+      "sender_account": "ACC-SG3H0148-NS01",
+      "timestamp": "2026-04-03T01:49:05Z",
+      "tx_id": "TXN-SG3H0148-024"
+    },
+    {
+      "amount_inr": "45448.85",
+      "channel": "IMPS",
+      "currency": "INR",
+      "memo": "shop rent",
+      "receiver_account": "ACC-SG3H0148-RT00",
+      "sender_account": "ACC-SG3H0148-NS01",
+      "timestamp": "2026-04-06T17:30:51Z",
+      "tx_id": "TXN-SG3H0148-015"
+    },
+    {
+      "amount_inr": "1203125.40",
+      "channel": "RTGS",
+      "currency": "INR",
+      "memo": "a/c transfer",
+      "receiver_account": "ACC-SG3H0148-DS01",
+      "sender_account": "ACC-SG3H0148-IN05",
+      "timestamp": "2026-05-01T15:17:06Z",
+      "tx_id": "TXN-SG3H0148-014"
+    }
+  ],
+  "triggered_at": "2026-05-04T15:00:00Z",
+  "variant_seed": 4348
+}

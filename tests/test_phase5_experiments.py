@@ -56,7 +56,7 @@ from src.reflexion.loop import (
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 E3_CASSETTE = REPO_ROOT / "eval" / "cassettes" / "e3_reflexion_smoke.jsonl"
-SMOKE_CASSETTE = REPO_ROOT / "eval" / "cassettes" / "e1_smoke_10.jsonl"
+SMOKE_CASSETTE = REPO_ROOT / "eval" / "cassettes" / "e1_smoke_v3_10.jsonl"
 
 
 @pytest.fixture
@@ -422,8 +422,9 @@ def test_verify_gates_smoke_replay_and_held_out_zero_drift(pin_cassette_model: A
     pin_cassette_model(SMOKE_CASSETTE)
     gate_out = run_all_gates()
     assert gate_out["smoke_replay_verified"] is True
+    assert gate_out["legacy_v2_smoke_replay_verified"] is True
     assert gate_out["held_out_zero_drift_verified"] is True
-    assert gate_out["n_cases"] == 120
+    assert gate_out["n_cases"] == 192  # golden_v3_sg held_out
 
     with pytest.raises(VerificationGateError, match="missing YAML metrics"):
         verify_summary_has_yaml_metrics(

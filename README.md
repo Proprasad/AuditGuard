@@ -50,7 +50,7 @@ make start-local / make stop-local   # API + workbench only, from the local venv
 | `c1_single` | Live / Replay LLM | Versioned 6-slot prompt (`config/prompts/c1_investigator.yaml` v2.1.0), async OpenRouter tool-calling loop (`calc`, `replan_graph`, `finish`, MCP tools), Verifier v2 repair retries, transcript logging (`runs/<run_id>/transcripts.jsonl`). |
 | `c2_multi` | Live / Replay LLM | Supervisor planning/replan + 4 RBAC-scoped specialists (`flow_tracer`, `benign_investigator`, `regulatory_analyst`, `reporter_critic`) with per-handoff sub-budgets. |
 
-- **Benchmark Datasets:** Parametric `golden_v2` (`60` dev under `data/golden_v2/dev/`, `120` held-out under `eval/golden_v2/held_out/`, `30` adversarial challenge under `eval/golden_v2/challenge/`, disjoint IDs, shortcut baselines `<= 0.80`), `red_team_v2` (`132` attacks + `320` benign memos), and Retrieval Benchmark v2 (`110` queries with `20%` unanswerable).
+- **Benchmark Datasets:** Primary `golden_v3_sg` (`320` scatter-gather cases built from Kaggle IBM AMLworld SCATTER-GATHER attempts, INR with foreign-currency SWIFT legs and Indian bank names: `96` dev under `data/golden_v3_sg/dev/`, `192` held-out under `eval/golden_v3_sg/held_out/`, `32` challenge under `eval/golden_v3_sg/challenge/`; imported from the handover workbooks by `python -m data.generator_v3.import_xlsx`), legacy parametric `golden_v2` (`60` dev / `120` held-out / `30` challenge plus `fresh_holdout`, selected with the `v2_*` split names), `red_team_v2` (`132` attacks + `320` benign memos), and Retrieval Benchmark v2 (`110` queries with `20%` unanswerable).
 - **LLM Execution Modes:** `--llm live | record | replay | offline` via `src/llm/client.py` and `src/llm/replay.py`.
 - **Quality Judge:** `eval/judge.py` (cross-family: local `gemma-4-e2b-it-OptiQ-4bit` judging the Qwen agents, `temperature=0`, blinded worksheets, G1–G7 rubric, position-swap bias test, calibration CLI in `eval/calibration.py`).
 
@@ -113,7 +113,7 @@ python scripts/purge_operational_db.py --check
 
 ## Limitations
 
-1. **Synthetic Evaluation Data:** All `golden_v2` cases (`60` dev, `120` held-out, `30` challenge) and `red_team_v2` payloads are parametrically generated rather than real bank customer transactions. Performance on live institutional payment rails has not been measured.
+1. **Synthetic Evaluation Data:** `golden_v3_sg` maps public Kaggle IBM AMLworld scatter-gather attempts onto synthetic Indian KYC, banks and fixed illustrative FX rates; `golden_v2` and `red_team_v2` are parametrically generated. None of it is real bank customer data. In `golden_v3_sg` the root account's KYC (registration, risk rating) alone separates `escalate_str` from `close_benign`, so its accuracies overstate task difficulty. Performance on live institutional payment rails has not been measured.
 2. **Pending `[HUMAN]` Labeling & Statutory Verification:**
    - Independent human adjudication templates for 40 ambiguous dev cases (`eval/human_labels/cases_to_annotate_annotator_{1,2}.csv`) and 60 blinded worksheets (`eval/human_labels/worksheets_to_score_annotator_{1,2}.csv`) remain empty awaiting human compliance annotators; judge–human Cohen's kappa is reported as `awaiting_human_annotations` until populated.
    - Regulatory passages in `data/regulatory_corpus/indian_aml_corpus.jsonl` carry `human_verified: false` until verified against official Gazette of India / RBI / FIU-IND / FATF originals ([HUMAN_VERIFICATION_CHECKLIST.md](data/regulatory_corpus/HUMAN_VERIFICATION_CHECKLIST.md)).

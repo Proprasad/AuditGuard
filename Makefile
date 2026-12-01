@@ -1,16 +1,18 @@
 # AuditGuard v3 CI, Replay, Evaluation & Run Targets (`make verify`, `make replay`, `make start`, `make stop`, ...).
 
-.PHONY: verify eval-gate replay report data graphs experiment-log eval-e1 eval-e2 eval-e3 eval-e4 start stop start-local stop-local catalogue
+.PHONY: verify eval-gate replay report data data-v3 graphs experiment-log eval-e1 eval-e2 eval-e3 eval-e4 start stop start-local stop-local catalogue
 
 PYTHON ?= python
 
 verify:
-	$(PYTHON) -m ruff check src/ eval/ data/generator_v2/ data/regulatory_corpus/ data/synthetic_generator.py tests/ scripts/ --select E,F,B,S,DTZ,BLE,T20,C901
+	$(PYTHON) -m ruff check src/ eval/ data/generator_v2/ data/generator_v3/ data/regulatory_corpus/ data/synthetic_generator.py tests/ scripts/ --select E,F,B,S,DTZ,BLE,T20,C901
 	$(PYTHON) -m mypy src/ --strict
 	$(PYTHON) -m pytest tests/ -q
 	$(PYTHON) -m eval.verify_gates
 
 # CI accuracy floor (audit AG-20): offline dev split, fails if rule_engine, C1 or C2 drops below MIN_ACCURACY.
+# Stays on the legacy golden_v2 dev split: on golden_v3_sg dev, escalating every case already scores 0.50, so a 0.45
+# floor would not catch a regression there.
 MIN_ACCURACY ?= 0.45
 eval-gate:
 	$(PYTHON) -m eval.run_eval --config E1 --split v2_dev --repeats 1 --llm offline --min-accuracy $(MIN_ACCURACY) --run-id ci_dev_floor
@@ -28,6 +30,10 @@ data:
 	$(PYTHON) -m data.regulatory_corpus.build_corpus_v2
 	$(PYTHON) -m eval.build_retrieval_bench_v2
 	$(PYTHON) -m eval.build_red_team_v2
+
+# Primary dataset golden_v3_sg: re-import the handover workbooks (data/*.xlsx, never committed) into case JSON.
+data-v3:
+	$(PYTHON) -m data.generator_v3.import_xlsx
 
 eval-e1:
 	$(PYTHON) -m eval.run_eval --config E1

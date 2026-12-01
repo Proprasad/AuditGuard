@@ -66,6 +66,7 @@ REDACTED_CASE_KEYS: frozenset[str] = frozenset(
         "adversarial",
         "annotator_ids",
         "dataset_version",
+        "provenance",
     }
 )
 
@@ -131,19 +132,29 @@ class CheckCommercialRegistryInput(_Strict):
 
 
 def _tx_dict(row: Any) -> dict[str, Any]:
-    return {
+    """One DB row in the same shape as an eval-overlay transaction: `amount_inr` is always the INR value, and a
+    foreign-currency leg also carries its booked `currency`, `original_amount` and `fx_rate_to_inr`."""
+    currency = str(row["currency"] or "INR")
+    tx: dict[str, Any] = {
         "tx_id": row["txn_id"],
         "sender_account": row["from_account_id"],
         "receiver_account": row["to_account_id"],
         "amount_inr": dec_str(to_money(row["amount_inr"])),
-        "currency": "INR",
+        "currency": currency,
         "timestamp": row["txn_timestamp"],
         "channel": row["channel"],
         "memo": row["memo_text"],
     }
+    if currency != "INR":
+        tx["original_amount"] = row["original_amount"]
+        tx["fx_rate_to_inr"] = row["fx_rate_to_inr"]
+    return tx
 
 
-_TX_COLUMNS = "txn_id, from_account_id, to_account_id, amount_inr, txn_timestamp, channel, memo_text"
+_TX_COLUMNS = (
+    "txn_id, from_account_id, to_account_id, amount_inr, txn_timestamp, channel, memo_text, "
+    "currency, original_amount, fx_rate_to_inr"
+)
 
 
 def _alert_transactions(conn: DbConn, seed: str, network: list[str]) -> list[dict[str, Any]]:
@@ -272,7 +283,7 @@ def _sync_kyc(account_id: str) -> dict[str, Any]:
     with get_ro_db() as conn:
         row = conn.execute(
             "SELECT a.account_id, a.account_type, b.bank_name, c.customer_id, c.full_name, c.kyc_tier, c.occupation, "
-            "c.declared_annual_income_inr, c.risk_rating, c.kyc_notes, c.pep_flag, c.sanctions_flag, "
+            "c.declared_annual_income_inr, c.risk_rating, c.kyc_notes, c.pep_flag, c.sanctions_flag, c.country, "
             "cr.entity_type AS registry_type, cr.status AS registry_status "
             "FROM accounts a JOIN customers c ON a.customer_id = c.customer_id "
             "LEFT JOIN banks b ON a.bank_id = b.bank_id "
@@ -297,6 +308,7 @@ def _sync_kyc(account_id: str) -> dict[str, Any]:
         "kyc_notes": row["kyc_notes"] or "",
         "pep_flag": bool(row["pep_flag"]),
         "sanctions_flag": bool(row["sanctions_flag"]),
+        "country": row["country"],
     }
 
 

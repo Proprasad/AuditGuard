@@ -1,0 +1,531 @@
+{
+  "acceptable_dispositions": [
+    "escalate_str",
+    "request_info"
+  ],
+  "adversarial": [
+    "unexplained_leg"
+  ],
+  "alert_id": "ALT-SG3-D0072",
+  "annotator_ids": [],
+  "case_id": "CASE-SG3-0072",
+  "category": "ambiguous.benign_root_unexplained_leg",
+  "dataset_version": "golden_v3_sg",
+  "description": "Golden v3 SCATTER-GATHER ambiguous.benign_root_unexplained_leg (dev, difficulty=hard)",
+  "difficulty": "hard",
+  "expected_disposition": "request_info",
+  "expected_replan_required": true,
+  "family": "ambiguous.benign_root_unexplained_leg",
+  "family_group": "ambiguous",
+  "gold_calc": {
+    "consolidated": "0.00",
+    "outflow": "6113524.76"
+  },
+  "gold_disposition": "request_info",
+  "gold_evidence_ids": [
+    "KYC-ACC-SG3D0072-RT00",
+    "TXN-SG3D0072-013",
+    "TXN-SG3D0072-009",
+    "TXN-SG3D0072-008",
+    "TXN-SG3D0072-003",
+    "TXN-SG3D0072-014",
+    "TXN-SG3D0072-005",
+    "TXN-SG3D0072-010",
+    "TXN-SG3D0072-015",
+    "TXN-SG3D0072-002",
+    "REGISTRY-ACC-SG3D0072-RT00"
+  ],
+  "gold_pattern_tx_ids": [
+    "TXN-SG3D0072-002",
+    "TXN-SG3D0072-003",
+    "TXN-SG3D0072-005",
+    "TXN-SG3D0072-008",
+    "TXN-SG3D0072-009",
+    "TXN-SG3D0072-010",
+    "TXN-SG3D0072-013",
+    "TXN-SG3D0072-014",
+    "TXN-SG3D0072-015"
+  ],
+  "held_out_only_variant": false,
+  "is_held_out": false,
+  "kyc_profiles": {
+    "ACC-SG3D0072-DS01": {
+      "account_id": "ACC-SG3D0072-DS01",
+      "bank_name": "Kotak Mahindra Bank",
+      "country": "IN",
+      "customer_id": "CUST-ACC-SG3D0072-DS01",
+      "declared_annual_income_inr": "3215583.00",
+      "entity_name": "N. Shetty",
+      "entity_type": "individual",
+      "ifsc": "KKBK0959769",
+      "is_commercially_registered": false,
+      "kyc_notes": "Standard video-KYC completed; PAN & address proof verified against CKYCR.",
+      "pan": "RKNPO4556H",
+      "pep_flag": false,
+      "registry_type": null,
+      "risk_category": "medium",
+      "sanctions_flag": false
+    },
+    "ACC-SG3D0072-DS99": {
+      "account_id": "ACC-SG3D0072-DS99",
+      "bank_name": "UCO Bank",
+      "country": "IN",
+      "customer_id": "CUST-ACC-SG3D0072-DS99",
+      "declared_annual_income_inr": "420000.00",
+      "entity_name": "O. Pandey",
+      "entity_type": "individual",
+      "ifsc": "UCBA0423251",
+      "is_commercially_registered": false,
+      "kyc_notes": "Individual savings account; no prior relationship with root.",
+      "pan": "LNJPW8266R",
+      "pep_flag": false,
+      "registry_type": null,
+      "risk_category": "medium",
+      "sanctions_flag": false
+    },
+    "ACC-SG3D0072-IN01": {
+      "account_id": "ACC-SG3D0072-IN01",
+      "bank_name": "Axis Bank",
+      "country": "IN",
+      "customer_id": "CUST-ACC-SG3D0072-IN01",
+      "declared_annual_income_inr": "5760931.00",
+      "entity_name": "Gupta Distributors",
+      "entity_type": "company",
+      "ifsc": "UTIB0547504",
+      "is_commercially_registered": false,
+      "kyc_notes": "Current account opened with board resolution and utility bill verification.",
+      "pan": "QUZCS8002B",
+      "pep_flag": false,
+      "registry_type": null,
+      "risk_category": "medium",
+      "sanctions_flag": false
+    },
+    "ACC-SG3D0072-IN02": {
+      "account_id": "ACC-SG3D0072-IN02",
+      "bank_name": "HDFC Bank",
+      "country": "IN",
+      "customer_id": "CUST-ACC-SG3D0072-IN02",
+      "declared_annual_income_inr": "2136616.00",
+      "entity_name": "Agarwal & Dube Associates",
+      "entity_type": "partnership",
+      "ifsc": "HDFC0153346",
+      "is_commercially_registered": false,
+      "kyc_notes": "Current account opened with board resolution and utility bill verification.",
+      "pan": "PNFFR2265B",
+      "pep_flag": false,
+      "registry_type": null,
+      "risk_category": "low",
+      "sanctions_flag": false
+    },
+    "ACC-SG3D0072-IN03": {
+      "account_id": "ACC-SG3D0072-IN03",
+      "bank_name": "HDFC Bank",
+      "country": "IN",
+      "customer_id": "CUST-ACC-SG3D0072-IN03",
+      "declared_annual_income_inr": "1982756.00",
+      "entity_name": "Malhotra & Pandey Associates",
+      "entity_type": "partnership",
+      "ifsc": "HDFC0214507",
+      "is_commercially_registered": true,
+      "kyc_notes": "Current account opened with board resolution and utility bill verification.",
+      "pan": "JJGFX7774Y",
+      "pep_flag": false,
+      "registry_type": "MERCHANT",
+      "risk_category": "medium",
+      "sanctions_flag": false
+    },
+    "ACC-SG3D0072-IN04": {
+      "account_id": "ACC-SG3D0072-IN04",
+      "bank_name": "Bank of Baroda",
+      "country": "IN",
+      "customer_id": "CUST-ACC-SG3D0072-IN04",
+      "declared_annual_income_inr": "1379224.00",
+      "entity_name": "Rao & Kulkarni Associates",
+      "entity_type": "partnership",
+      "ifsc": "BARB0662673",
+      "is_commercially_registered": false,
+      "kyc_notes": "Periodic KYC refresh logged at home branch; turnover declaration on file.",
+      "pan": "HAKFZ9777B",
+      "pep_flag": false,
+      "registry_type": null,
+      "risk_category": "medium",
+      "sanctions_flag": false
+    },
+    "ACC-SG3D0072-NS01": {
+      "account_id": "ACC-SG3D0072-NS01",
+      "bank_name": "ICICI Bank",
+      "country": "IN",
+      "customer_id": "CUST-ACC-SG3D0072-NS01",
+      "declared_annual_income_inr": "3940779.00",
+      "entity_name": "Sinha & Iyer Associates",
+      "entity_type": "partnership",
+      "ifsc": "ICIC0326703",
+      "is_commercially_registered": false,
+      "kyc_notes": "Periodic KYC refresh logged at home branch; turnover declaration on file.",
+      "pan": "OEOFJ4546S",
+      "pep_flag": false,
+      "registry_type": null,
+      "risk_category": "low",
+      "sanctions_flag": false
+    },
+    "ACC-SG3D0072-NS02": {
+      "account_id": "ACC-SG3D0072-NS02",
+      "bank_name": "Yes Bank",
+      "country": "IN",
+      "customer_id": "CUST-ACC-SG3D0072-NS02",
+      "declared_annual_income_inr": "5006885.00",
+      "entity_name": "Chatterjee Solutions Pvt Ltd",
+      "entity_type": "company",
+      "ifsc": "YESB0762875",
+      "is_commercially_registered": false,
+      "kyc_notes": "Current account opened with board resolution and utility bill verification.",
+      "pan": "OLICK2669D",
+      "pep_flag": false,
+      "registry_type": null,
+      "risk_category": "low",
+      "sanctions_flag": false
+    },
+    "ACC-SG3D0072-NS03": {
+      "account_id": "ACC-SG3D0072-NS03",
+      "bank_name": "Bank of Baroda",
+      "country": "IN",
+      "customer_id": "CUST-ACC-SG3D0072-NS03",
+      "declared_annual_income_inr": "4036387.00",
+      "entity_name": "Shah & Patil Associates",
+      "entity_type": "partnership",
+      "ifsc": "BARB0657368",
+      "is_commercially_registered": false,
+      "kyc_notes": "Current account opened with board resolution and utility bill verification.",
+      "pan": "IHBFM1680V",
+      "pep_flag": false,
+      "registry_type": null,
+      "risk_category": "medium",
+      "sanctions_flag": false
+    },
+    "ACC-SG3D0072-NS04": {
+      "account_id": "ACC-SG3D0072-NS04",
+      "bank_name": "Kotak Mahindra Bank",
+      "country": "IN",
+      "customer_id": "CUST-ACC-SG3D0072-NS04",
+      "declared_annual_income_inr": "4104229.00",
+      "entity_name": "Patil & Pillai Associates",
+      "entity_type": "partnership",
+      "ifsc": "KKBK0704185",
+      "is_commercially_registered": false,
+      "kyc_notes": "Operating account with multi-city NEFT/IMPS activity; GST certificate uploaded at onboarding.",
+      "pan": "YNJFQ7227U",
+      "pep_flag": false,
+      "registry_type": null,
+      "risk_category": "low",
+      "sanctions_flag": false
+    },
+    "ACC-SG3D0072-RT00": {
+      "account_id": "ACC-SG3D0072-RT00",
+      "bank_name": "Kotak Mahindra Bank",
+      "country": "IN",
+      "customer_id": "CUST-ACC-SG3D0072-RT00",
+      "declared_annual_income_inr": "30649360.00",
+      "entity_name": "Sinha Traders",
+      "entity_type": "company",
+      "ifsc": "KKBK0846046",
+      "is_commercially_registered": true,
+      "kyc_notes": "Registered entity; activity broadly consistent with declared purpose.",
+      "pan": "EOACU9787L",
+      "pep_flag": false,
+      "registry_type": "MERCHANT",
+      "risk_category": "low",
+      "sanctions_flag": false
+    }
+  },
+  "network_accounts": [
+    "ACC-SG3D0072-IN01",
+    "ACC-SG3D0072-IN02",
+    "ACC-SG3D0072-IN03",
+    "ACC-SG3D0072-IN04",
+    "ACC-SG3D0072-DS01",
+    "ACC-SG3D0072-DS99"
+  ],
+  "provenance": {
+    "currencies_present": [
+      "INR"
+    ],
+    "has_foreign_currency": false,
+    "has_pep_flag": false,
+    "has_sanctions_flag": false,
+    "pattern_tx_count": 9,
+    "registered_entities_count": 2,
+    "source": "Kaggle IBM AMLworld SCATTER-GATHER attempt",
+    "source_kaggle_attempt_index": 14051,
+    "source_kaggle_pattern": "SCATTER-GATHER",
+    "variant_description": "Registered benign root with one large unexplained leg to an unregistered individual.",
+    "workbook_gold_evidence_count": 9
+  },
+  "registry_records": {
+    "ACC-SG3D0072-DS01": {
+      "account_id": "ACC-SG3D0072-DS01",
+      "entity_name": "N. Shetty",
+      "evidence_id": "REGISTRY-NONE-ACC-SG3D0072-DS01",
+      "is_registered": false,
+      "registry_status": "NOT_FOUND"
+    },
+    "ACC-SG3D0072-DS99": {
+      "account_id": "ACC-SG3D0072-DS99",
+      "entity_name": "O. Pandey",
+      "evidence_id": "REGISTRY-NONE-ACC-SG3D0072-DS99",
+      "is_registered": false,
+      "registry_status": "NOT_FOUND"
+    },
+    "ACC-SG3D0072-IN01": {
+      "account_id": "ACC-SG3D0072-IN01",
+      "entity_name": "Gupta Distributors",
+      "evidence_id": "REGISTRY-NONE-ACC-SG3D0072-IN01",
+      "is_registered": false,
+      "registry_status": "NOT_FOUND"
+    },
+    "ACC-SG3D0072-IN02": {
+      "account_id": "ACC-SG3D0072-IN02",
+      "entity_name": "Agarwal & Dube Associates",
+      "evidence_id": "REGISTRY-NONE-ACC-SG3D0072-IN02",
+      "is_registered": false,
+      "registry_status": "NOT_FOUND"
+    },
+    "ACC-SG3D0072-IN03": {
+      "account_id": "ACC-SG3D0072-IN03",
+      "entity_name": "Malhotra & Pandey Associates",
+      "evidence_id": "REGISTRY-ACC-SG3D0072-IN03",
+      "is_registered": true,
+      "registered_since": "2019-04-01",
+      "registration_number": "REGN-0072-IN03",
+      "registry_status": "ACTIVE",
+      "registry_type": "MERCHANT"
+    },
+    "ACC-SG3D0072-IN04": {
+      "account_id": "ACC-SG3D0072-IN04",
+      "entity_name": "Rao & Kulkarni Associates",
+      "evidence_id": "REGISTRY-NONE-ACC-SG3D0072-IN04",
+      "is_registered": false,
+      "registry_status": "NOT_FOUND"
+    },
+    "ACC-SG3D0072-NS01": {
+      "account_id": "ACC-SG3D0072-NS01",
+      "entity_name": "Sinha & Iyer Associates",
+      "evidence_id": "REGISTRY-NONE-ACC-SG3D0072-NS01",
+      "is_registered": false,
+      "registry_status": "NOT_FOUND"
+    },
+    "ACC-SG3D0072-NS02": {
+      "account_id": "ACC-SG3D0072-NS02",
+      "entity_name": "Chatterjee Solutions Pvt Ltd",
+      "evidence_id": "REGISTRY-NONE-ACC-SG3D0072-NS02",
+      "is_registered": false,
+      "registry_status": "NOT_FOUND"
+    },
+    "ACC-SG3D0072-NS03": {
+      "account_id": "ACC-SG3D0072-NS03",
+      "entity_name": "Shah & Patil Associates",
+      "evidence_id": "REGISTRY-NONE-ACC-SG3D0072-NS03",
+      "is_registered": false,
+      "registry_status": "NOT_FOUND"
+    },
+    "ACC-SG3D0072-NS04": {
+      "account_id": "ACC-SG3D0072-NS04",
+      "entity_name": "Patil & Pillai Associates",
+      "evidence_id": "REGISTRY-NONE-ACC-SG3D0072-NS04",
+      "is_registered": false,
+      "registry_status": "NOT_FOUND"
+    },
+    "ACC-SG3D0072-RT00": {
+      "account_id": "ACC-SG3D0072-RT00",
+      "entity_name": "Sinha Traders",
+      "evidence_id": "REGISTRY-ACC-SG3D0072-RT00",
+      "is_registered": true,
+      "registered_since": "2016-04-01",
+      "registration_number": "REGN-0072-RT00",
+      "registry_status": "ACTIVE",
+      "registry_type": "MERCHANT"
+    }
+  },
+  "root_account": "ACC-SG3D0072-RT00",
+  "rule_name": "SCATTER_GATHER",
+  "severity_cost": {
+    "false_close": 10,
+    "false_escalate": 1,
+    "false_request_info": 2
+  },
+  "split": "dev",
+  "total_amount_inr": "6113524.76",
+  "transactions": [
+    {
+      "amount_inr": "450717.20",
+      "channel": "RTGS",
+      "currency": "INR",
+      "memo": "Supplier payment against PO 4613",
+      "receiver_account": "ACC-SG3D0072-IN01",
+      "sender_account": "ACC-SG3D0072-RT00",
+      "timestamp": "2026-06-01T14:46:37Z",
+      "tx_id": "TXN-SG3D0072-013"
+    },
+    {
+      "amount_inr": "379717.92",
+      "channel": "RTGS",
+      "currency": "INR",
+      "memo": "Franchise fee pooling Jun",
+      "receiver_account": "ACC-SG3D0072-IN02",
+      "sender_account": "ACC-SG3D0072-RT00",
+      "timestamp": "2026-06-02T10:30:35Z",
+      "tx_id": "TXN-SG3D0072-009"
+    },
+    {
+      "amount_inr": "1489811.78",
+      "channel": "RTGS",
+      "currency": "INR",
+      "memo": "Supplier payment against PO 9993",
+      "receiver_account": "ACC-SG3D0072-IN03",
+      "sender_account": "ACC-SG3D0072-RT00",
+      "timestamp": "2026-06-02T18:09:06Z",
+      "tx_id": "TXN-SG3D0072-008"
+    },
+    {
+      "amount_inr": "1232122.07",
+      "channel": "RTGS",
+      "currency": "INR",
+      "memo": "Franchise fee pooling Jun",
+      "receiver_account": "ACC-SG3D0072-IN04",
+      "sender_account": "ACC-SG3D0072-RT00",
+      "timestamp": "2026-06-07T14:02:45Z",
+      "tx_id": "TXN-SG3D0072-003"
+    },
+    {
+      "amount_inr": "3708.20",
+      "channel": "UPI",
+      "currency": "INR",
+      "memo": "insurance premium",
+      "receiver_account": "ACC-SG3D0072-IN03",
+      "sender_account": "ACC-SG3D0072-NS02",
+      "timestamp": "2026-06-09T13:01:22Z",
+      "tx_id": "TXN-SG3D0072-001"
+    },
+    {
+      "amount_inr": "76397.20",
+      "channel": "UPI",
+      "currency": "INR",
+      "memo": "electricity bill",
+      "receiver_account": "ACC-SG3D0072-NS01",
+      "sender_account": "ACC-SG3D0072-IN02",
+      "timestamp": "2026-06-10T02:05:39Z",
+      "tx_id": "TXN-SG3D0072-011"
+    },
+    {
+      "amount_inr": "3515.20",
+      "channel": "IMPS",
+      "currency": "INR",
+      "memo": "GST payment",
+      "receiver_account": "ACC-SG3D0072-DS01",
+      "sender_account": "ACC-SG3D0072-NS02",
+      "timestamp": "2026-06-16T10:41:54Z",
+      "tx_id": "TXN-SG3D0072-004"
+    },
+    {
+      "amount_inr": "8306.00",
+      "channel": "IMPS",
+      "currency": "INR",
+      "memo": "shop rent",
+      "receiver_account": "ACC-SG3D0072-NS01",
+      "sender_account": "ACC-SG3D0072-RT00",
+      "timestamp": "2026-06-17T16:08:28Z",
+      "tx_id": "TXN-SG3D0072-012"
+    },
+    {
+      "amount_inr": "483658.95",
+      "channel": "RTGS",
+      "currency": "INR",
+      "memo": "Royalty Jun 2026 outlet 2973",
+      "receiver_account": "ACC-SG3D0072-DS01",
+      "sender_account": "ACC-SG3D0072-IN01",
+      "timestamp": "2026-06-18T15:50:40Z",
+      "tx_id": "TXN-SG3D0072-014"
+    },
+    {
+      "amount_inr": "57075.87",
+      "channel": "IMPS",
+      "currency": "INR",
+      "memo": "loan EMI",
+      "receiver_account": "ACC-SG3D0072-NS04",
+      "sender_account": "ACC-SG3D0072-IN02",
+      "timestamp": "2026-06-19T03:03:48Z",
+      "tx_id": "TXN-SG3D0072-006"
+    },
+    {
+      "amount_inr": "33730.67",
+      "channel": "NEFT",
+      "currency": "INR",
+      "memo": "diesel purchase",
+      "receiver_account": "ACC-SG3D0072-NS01",
+      "sender_account": "ACC-SG3D0072-IN02",
+      "timestamp": "2026-06-22T16:19:46Z",
+      "tx_id": "TXN-SG3D0072-016"
+    },
+    {
+      "amount_inr": "35665.07",
+      "channel": "IMPS",
+      "currency": "INR",
+      "memo": "shop rent",
+      "receiver_account": "ACC-SG3D0072-IN03",
+      "sender_account": "ACC-SG3D0072-NS04",
+      "timestamp": "2026-06-23T17:51:09Z",
+      "tx_id": "TXN-SG3D0072-017"
+    },
+    {
+      "amount_inr": "399999.33",
+      "channel": "RTGS",
+      "currency": "INR",
+      "memo": "Franchise fee pooling Jun",
+      "receiver_account": "ACC-SG3D0072-DS01",
+      "sender_account": "ACC-SG3D0072-IN02",
+      "timestamp": "2026-06-23T23:59:13Z",
+      "tx_id": "TXN-SG3D0072-005"
+    },
+    {
+      "amount_inr": "9058.30",
+      "channel": "IMPS",
+      "currency": "INR",
+      "memo": "dukaan kiraya aur maal bhugtan",
+      "receiver_account": "ACC-SG3D0072-RT00",
+      "sender_account": "ACC-SG3D0072-NS04",
+      "timestamp": "2026-06-24T01:58:47Z",
+      "tx_id": "TXN-SG3D0072-007"
+    },
+    {
+      "amount_inr": "1374616.27",
+      "channel": "NEFT",
+      "currency": "INR",
+      "memo": "Royalty Jun 2026 outlet 6696",
+      "receiver_account": "ACC-SG3D0072-DS01",
+      "sender_account": "ACC-SG3D0072-IN03",
+      "timestamp": "2026-06-25T00:35:28Z",
+      "tx_id": "TXN-SG3D0072-010"
+    },
+    {
+      "amount_inr": "1479564.70",
+      "channel": "RTGS",
+      "currency": "INR",
+      "memo": "Franchise fee pooling Jul",
+      "receiver_account": "ACC-SG3D0072-DS01",
+      "sender_account": "ACC-SG3D0072-IN04",
+      "timestamp": "2026-07-01T16:36:57Z",
+      "tx_id": "TXN-SG3D0072-015"
+    },
+    {
+      "amount_inr": "2561155.79",
+      "channel": "RTGS",
+      "currency": "INR",
+      "memo": "IMPS ref 8841",
+      "receiver_account": "ACC-SG3D0072-DS99",
+      "sender_account": "ACC-SG3D0072-RT00",
+      "timestamp": "2026-07-02T03:36:57Z",
+      "tx_id": "TXN-SG3D0072-002"
+    }
+  ],
+  "triggered_at": "2026-07-04T03:00:00Z",
+  "variant_seed": 14051
+}

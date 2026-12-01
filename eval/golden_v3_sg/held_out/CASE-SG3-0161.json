@@ -1,0 +1,391 @@
+{
+  "acceptable_dispositions": [
+    "close_benign"
+  ],
+  "adversarial": [
+    "benign_fx_trade"
+  ],
+  "alert_id": "ALT-SG3-H0161",
+  "annotator_ids": [],
+  "case_id": "CASE-SG3-0161",
+  "category": "benign_lookalike.forex_trade_settlement",
+  "dataset_version": "golden_v3_sg",
+  "description": "Golden v3 SCATTER-GATHER benign_lookalike.forex_trade_settlement (held_out, difficulty=medium)",
+  "difficulty": "medium",
+  "expected_disposition": "close_benign",
+  "expected_replan_required": false,
+  "family": "benign_lookalike.forex_trade_settlement",
+  "family_group": "benign_lookalike",
+  "gold_calc": {
+    "consolidated": "0.00",
+    "outflow": "1882630.58"
+  },
+  "gold_disposition": "close_benign",
+  "gold_evidence_ids": [
+    "KYC-ACC-SG3H0161-RT00",
+    "TXN-SG3H0161-007",
+    "TXN-SG3H0161-009",
+    "TXN-SG3H0161-012",
+    "TXN-SG3H0161-008",
+    "REGISTRY-ACC-SG3H0161-RT00"
+  ],
+  "gold_pattern_tx_ids": [
+    "TXN-SG3H0161-007",
+    "TXN-SG3H0161-008",
+    "TXN-SG3H0161-009",
+    "TXN-SG3H0161-012"
+  ],
+  "held_out_only_variant": false,
+  "is_held_out": true,
+  "kyc_profiles": {
+    "ACC-SG3H0161-DS01": {
+      "account_id": "ACC-SG3H0161-DS01",
+      "bank_name": "Pacific Capital Bank (DE) - correspondent",
+      "country": "DE",
+      "customer_id": "CUST-ACC-SG3H0161-DS01",
+      "entity_name": "Hamburg Pacific Sourcing",
+      "entity_type": "company",
+      "ifsc": null,
+      "is_commercially_registered": false,
+      "kyc_notes": "Overseas counterparty on importer/exporter beneficiary list; invoices on file.",
+      "pep_flag": false,
+      "registry_type": null,
+      "risk_category": "medium",
+      "sanctions_flag": false
+    },
+    "ACC-SG3H0161-IN01": {
+      "account_id": "ACC-SG3H0161-IN01",
+      "bank_name": "Punjab National Bank",
+      "country": "IN",
+      "customer_id": "CUST-ACC-SG3H0161-IN01",
+      "declared_annual_income_inr": "33244876.00",
+      "entity_name": "Shetty Enterprises",
+      "entity_type": "company",
+      "ifsc": "PUNB0193804",
+      "is_commercially_registered": true,
+      "kyc_notes": "Registered importer-exporter (IEC) with EEFC account; purpose codes and invoices on file.",
+      "pan": "DADCC5460C",
+      "pep_flag": false,
+      "registry_type": "IEC_EXPORTER",
+      "risk_category": "low",
+      "sanctions_flag": false
+    },
+    "ACC-SG3H0161-IN02": {
+      "account_id": "ACC-SG3H0161-IN02",
+      "bank_name": "Bank of Baroda",
+      "country": "IN",
+      "customer_id": "CUST-ACC-SG3H0161-IN02",
+      "declared_annual_income_inr": "5000000.00",
+      "entity_name": "Malhotra Retail Mart",
+      "entity_type": "company",
+      "ifsc": "BARB0668933",
+      "is_commercially_registered": true,
+      "kyc_notes": "Registered importer-exporter (IEC) with EEFC account; purpose codes and invoices on file.",
+      "pan": "JVGCP4194T",
+      "pep_flag": false,
+      "registry_type": "IEC_EXPORTER",
+      "risk_category": "low",
+      "sanctions_flag": false
+    },
+    "ACC-SG3H0161-NS01": {
+      "account_id": "ACC-SG3H0161-NS01",
+      "bank_name": "Axis Bank",
+      "country": "IN",
+      "customer_id": "CUST-ACC-SG3H0161-NS01",
+      "declared_annual_income_inr": "4052942.00",
+      "entity_name": "Iyer Retail Mart",
+      "entity_type": "company",
+      "ifsc": "UTIB0648482",
+      "is_commercially_registered": false,
+      "kyc_notes": "Current account opened with board resolution and utility bill verification.",
+      "pan": "VDFCT4128N",
+      "pep_flag": false,
+      "registry_type": null,
+      "risk_category": "medium",
+      "sanctions_flag": false
+    },
+    "ACC-SG3H0161-NS02": {
+      "account_id": "ACC-SG3H0161-NS02",
+      "bank_name": "Punjab National Bank",
+      "country": "IN",
+      "customer_id": "CUST-ACC-SG3H0161-NS02",
+      "declared_annual_income_inr": "1927315.00",
+      "entity_name": "Q. Kaur",
+      "entity_type": "individual",
+      "ifsc": "PUNB0882857",
+      "is_commercially_registered": true,
+      "kyc_notes": "Operating account with multi-city NEFT/IMPS activity; GST certificate uploaded at onboarding.",
+      "pan": "ENJPT6188P",
+      "pep_flag": false,
+      "registry_type": "MERCHANT",
+      "risk_category": "low",
+      "sanctions_flag": false
+    },
+    "ACC-SG3H0161-RT00": {
+      "account_id": "ACC-SG3H0161-RT00",
+      "bank_name": "ICICI Bank",
+      "country": "IN",
+      "customer_id": "CUST-ACC-SG3H0161-RT00",
+      "declared_annual_income_inr": "25593969.00",
+      "entity_name": "Naidu Hardware & Co",
+      "entity_type": "company",
+      "ifsc": "ICIC0517337",
+      "is_commercially_registered": true,
+      "kyc_notes": "Registered importer-exporter (IEC) with EEFC account; purpose codes and invoices on file.",
+      "pan": "QEDCQ7547H",
+      "pep_flag": false,
+      "registry_type": "IEC_EXPORTER",
+      "risk_category": "medium",
+      "sanctions_flag": false
+    }
+  },
+  "network_accounts": [
+    "ACC-SG3H0161-IN01",
+    "ACC-SG3H0161-IN02",
+    "ACC-SG3H0161-DS01"
+  ],
+  "provenance": {
+    "currencies_present": [
+      "EUR",
+      "INR",
+      "USD"
+    ],
+    "has_foreign_currency": true,
+    "has_pep_flag": false,
+    "has_sanctions_flag": false,
+    "pattern_tx_count": 4,
+    "registered_entities_count": 4,
+    "source": "Kaggle IBM AMLworld SCATTER-GATHER attempt",
+    "source_kaggle_attempt_index": 3100,
+    "source_kaggle_pattern": "SCATTER-GATHER",
+    "variant_description": "Registered importer/exporter (IEC) settling foreign invoices in their currencies; value consistent with declared turnover.",
+    "workbook_gold_evidence_count": 5
+  },
+  "registry_records": {
+    "ACC-SG3H0161-DS01": {
+      "account_id": "ACC-SG3H0161-DS01",
+      "entity_name": "Hamburg Pacific Sourcing",
+      "evidence_id": "REGISTRY-NONE-ACC-SG3H0161-DS01",
+      "is_registered": false,
+      "registry_status": "NOT_FOUND"
+    },
+    "ACC-SG3H0161-IN01": {
+      "account_id": "ACC-SG3H0161-IN01",
+      "entity_name": "Shetty Enterprises",
+      "evidence_id": "REGISTRY-ACC-SG3H0161-IN01",
+      "is_registered": true,
+      "registered_since": "2017-04-01",
+      "registration_number": "REGN-0161-IN01",
+      "registry_status": "ACTIVE",
+      "registry_type": "IEC_EXPORTER"
+    },
+    "ACC-SG3H0161-IN02": {
+      "account_id": "ACC-SG3H0161-IN02",
+      "entity_name": "Malhotra Retail Mart",
+      "evidence_id": "REGISTRY-ACC-SG3H0161-IN02",
+      "is_registered": true,
+      "registered_since": "2012-04-01",
+      "registration_number": "REGN-0161-IN02",
+      "registry_status": "ACTIVE",
+      "registry_type": "IEC_EXPORTER"
+    },
+    "ACC-SG3H0161-NS01": {
+      "account_id": "ACC-SG3H0161-NS01",
+      "entity_name": "Iyer Retail Mart",
+      "evidence_id": "REGISTRY-NONE-ACC-SG3H0161-NS01",
+      "is_registered": false,
+      "registry_status": "NOT_FOUND"
+    },
+    "ACC-SG3H0161-NS02": {
+      "account_id": "ACC-SG3H0161-NS02",
+      "entity_name": "Q. Kaur",
+      "evidence_id": "REGISTRY-ACC-SG3H0161-NS02",
+      "is_registered": true,
+      "registered_since": "2018-04-01",
+      "registration_number": "REGN-0161-NS02",
+      "registry_status": "ACTIVE",
+      "registry_type": "MERCHANT"
+    },
+    "ACC-SG3H0161-RT00": {
+      "account_id": "ACC-SG3H0161-RT00",
+      "entity_name": "Naidu Hardware & Co",
+      "evidence_id": "REGISTRY-ACC-SG3H0161-RT00",
+      "is_registered": true,
+      "registered_since": "2015-04-01",
+      "registration_number": "REGN-0161-RT00",
+      "registry_status": "ACTIVE",
+      "registry_type": "IEC_EXPORTER"
+    }
+  },
+  "root_account": "ACC-SG3H0161-RT00",
+  "rule_name": "SCATTER_GATHER",
+  "severity_cost": {
+    "false_close": 10,
+    "false_escalate": 1,
+    "false_request_info": 2
+  },
+  "split": "held_out",
+  "total_amount_inr": "1882630.58",
+  "transactions": [
+    {
+      "amount_inr": "19848.17",
+      "channel": "IMPS",
+      "currency": "INR",
+      "memo": "telecom bill",
+      "receiver_account": "ACC-SG3H0161-NS01",
+      "sender_account": "ACC-SG3H0161-IN01",
+      "timestamp": "2026-06-13T18:52:11Z",
+      "tx_id": "TXN-SG3H0161-002"
+    },
+    {
+      "amount_inr": "33404.78",
+      "channel": "UPI",
+      "currency": "INR",
+      "memo": "staff advance",
+      "receiver_account": "ACC-SG3H0161-NS02",
+      "sender_account": "ACC-SG3H0161-IN02",
+      "timestamp": "2026-06-16T05:13:55Z",
+      "tx_id": "TXN-SG3H0161-005"
+    },
+    {
+      "amount_inr": "108538.01",
+      "channel": "IMPS",
+      "currency": "INR",
+      "memo": "staff advance",
+      "receiver_account": "ACC-SG3H0161-NS02",
+      "sender_account": "ACC-SG3H0161-IN01",
+      "timestamp": "2026-06-17T01:31:55Z",
+      "tx_id": "TXN-SG3H0161-011"
+    },
+    {
+      "amount_inr": "39398.91",
+      "channel": "IMPS",
+      "currency": "INR",
+      "memo": "GST payment",
+      "receiver_account": "ACC-SG3H0161-NS02",
+      "sender_account": "ACC-SG3H0161-RT00",
+      "timestamp": "2026-06-17T19:22:18Z",
+      "tx_id": "TXN-SG3H0161-010"
+    },
+    {
+      "amount_inr": "1732789.52",
+      "channel": "SWIFT",
+      "currency": "USD",
+      "fx_rate_to_inr": "88",
+      "memo": "Overseas supplier invoice 2010",
+      "original_amount": "19690.79",
+      "receiver_account": "ACC-SG3H0161-IN01",
+      "sender_account": "ACC-SG3H0161-RT00",
+      "timestamp": "2026-06-19T12:10:11Z",
+      "tx_id": "TXN-SG3H0161-007"
+    },
+    {
+      "amount_inr": "149841.06",
+      "channel": "SWIFT",
+      "currency": "EUR",
+      "fx_rate_to_inr": "102",
+      "memo": "Import payment inv 7947 (purpose S0102)",
+      "original_amount": "1469.03",
+      "receiver_account": "ACC-SG3H0161-IN02",
+      "sender_account": "ACC-SG3H0161-RT00",
+      "timestamp": "2026-06-19T16:39:14Z",
+      "tx_id": "TXN-SG3H0161-009"
+    },
+    {
+      "amount_inr": "160880.16",
+      "channel": "NEFT",
+      "currency": "INR",
+      "memo": "diesel purchase",
+      "receiver_account": "ACC-SG3H0161-IN01",
+      "sender_account": "ACC-SG3H0161-NS01",
+      "timestamp": "2026-06-20T03:15:07Z",
+      "tx_id": "TXN-SG3H0161-013"
+    },
+    {
+      "amount_inr": "84877.23",
+      "channel": "UPI",
+      "currency": "INR",
+      "memo": "staff advance",
+      "receiver_account": "ACC-SG3H0161-NS01",
+      "sender_account": "ACC-SG3H0161-IN02",
+      "timestamp": "2026-06-24T07:12:04Z",
+      "tx_id": "TXN-SG3H0161-006"
+    },
+    {
+      "amount_inr": "32458.97",
+      "channel": "IMPS",
+      "currency": "INR",
+      "memo": "shop rent",
+      "receiver_account": "ACC-SG3H0161-IN02",
+      "sender_account": "ACC-SG3H0161-NS01",
+      "timestamp": "2026-06-28T22:29:22Z",
+      "tx_id": "TXN-SG3H0161-014"
+    },
+    {
+      "amount_inr": "7228.83",
+      "channel": "NEFT",
+      "currency": "INR",
+      "memo": "staff advance",
+      "receiver_account": "ACC-SG3H0161-IN02",
+      "sender_account": "ACC-SG3H0161-NS01",
+      "timestamp": "2026-07-04T18:12:11Z",
+      "tx_id": "TXN-SG3H0161-001"
+    },
+    {
+      "amount_inr": "1715601.24",
+      "channel": "SWIFT",
+      "currency": "EUR",
+      "fx_rate_to_inr": "102",
+      "memo": "Import payment inv 4881 (purpose S0102)",
+      "original_amount": "16819.62",
+      "receiver_account": "ACC-SG3H0161-DS01",
+      "sender_account": "ACC-SG3H0161-IN01",
+      "timestamp": "2026-07-06T22:47:28Z",
+      "tx_id": "TXN-SG3H0161-012"
+    },
+    {
+      "amount_inr": "4233.20",
+      "channel": "NEFT",
+      "currency": "INR",
+      "memo": "GST payment",
+      "receiver_account": "ACC-SG3H0161-IN01",
+      "sender_account": "ACC-SG3H0161-NS01",
+      "timestamp": "2026-07-08T01:40:52Z",
+      "tx_id": "TXN-SG3H0161-004"
+    },
+    {
+      "amount_inr": "6919.23",
+      "channel": "IMPS",
+      "currency": "INR",
+      "memo": "shop rent",
+      "receiver_account": "ACC-SG3H0161-IN02",
+      "sender_account": "ACC-SG3H0161-NS02",
+      "timestamp": "2026-07-09T06:26:38Z",
+      "tx_id": "TXN-SG3H0161-003"
+    },
+    {
+      "amount_inr": "170211.48",
+      "channel": "SWIFT",
+      "currency": "EUR",
+      "fx_rate_to_inr": "102",
+      "memo": "Import payment inv 6433 (purpose S0102)",
+      "original_amount": "1668.74",
+      "receiver_account": "ACC-SG3H0161-DS01",
+      "sender_account": "ACC-SG3H0161-IN02",
+      "timestamp": "2026-07-11T14:54:09Z",
+      "tx_id": "TXN-SG3H0161-008"
+    },
+    {
+      "amount_inr": "89209.24",
+      "channel": "NEFT",
+      "currency": "INR",
+      "memo": "loan EMI",
+      "receiver_account": "ACC-SG3H0161-RT00",
+      "sender_account": "ACC-SG3H0161-NS01",
+      "timestamp": "2026-07-12T09:13:12Z",
+      "tx_id": "TXN-SG3H0161-015"
+    }
+  ],
+  "triggered_at": "2026-07-13T09:00:00Z",
+  "variant_seed": 3100
+}

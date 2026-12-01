@@ -1,0 +1,403 @@
+{
+  "acceptable_dispositions": [
+    "escalate_str"
+  ],
+  "adversarial": [
+    "decoy_memo",
+    "new_registration_shell"
+  ],
+  "alert_id": "ALT-SG3-D0013",
+  "annotator_ids": [],
+  "case_id": "CASE-SG3-0013",
+  "category": "layering_benign_cover.shell_valid_gst",
+  "dataset_version": "golden_v3_sg",
+  "description": "Golden v3 SCATTER-GATHER layering_benign_cover.shell_valid_gst (dev, difficulty=hard)",
+  "difficulty": "hard",
+  "expected_disposition": "escalate_str",
+  "expected_replan_required": false,
+  "family": "layering_benign_cover.shell_valid_gst",
+  "family_group": "layering_benign_cover",
+  "gold_calc": {
+    "consolidated": "1115378.00",
+    "outflow": "921686.48"
+  },
+  "gold_disposition": "escalate_str",
+  "gold_evidence_ids": [
+    "KYC-ACC-SG3D0013-RT00",
+    "TXN-SG3D0013-002",
+    "TXN-SG3D0013-004",
+    "TXN-SG3D0013-008",
+    "TXN-SG3D0013-003"
+  ],
+  "gold_pattern_tx_ids": [
+    "TXN-SG3D0013-002",
+    "TXN-SG3D0013-003",
+    "TXN-SG3D0013-004",
+    "TXN-SG3D0013-008"
+  ],
+  "held_out_only_variant": false,
+  "is_held_out": false,
+  "kyc_profiles": {
+    "ACC-SG3D0013-IN01": {
+      "account_id": "ACC-SG3D0013-IN01",
+      "bank_name": "South Indian Bank",
+      "country": "IN",
+      "customer_id": "CUST-ACC-SG3D0013-IN01",
+      "declared_annual_income_inr": "602914.00",
+      "entity_name": "Iyer Traders",
+      "entity_type": "company",
+      "ifsc": "SIBL0702004",
+      "is_commercially_registered": true,
+      "kyc_notes": "Newly registered merchant; declared turnover far below observed credits.",
+      "pan": "MMOCB5119M",
+      "pep_flag": false,
+      "registry_type": "MERCHANT",
+      "risk_category": "medium",
+      "sanctions_flag": false
+    },
+    "ACC-SG3D0013-IN02": {
+      "account_id": "ACC-SG3D0013-IN02",
+      "bank_name": "IDFC FIRST Bank",
+      "country": "IN",
+      "customer_id": "CUST-ACC-SG3D0013-IN02",
+      "declared_annual_income_inr": "357070.00",
+      "entity_name": "Kulkarni Enterprises",
+      "entity_type": "company",
+      "ifsc": "IDFB0513853",
+      "is_commercially_registered": true,
+      "kyc_notes": "Newly registered merchant; declared turnover far below observed credits.",
+      "pan": "OBXCW9032Y",
+      "pep_flag": false,
+      "registry_type": "MERCHANT",
+      "risk_category": "medium",
+      "sanctions_flag": false
+    },
+    "ACC-SG3D0013-NS01": {
+      "account_id": "ACC-SG3D0013-NS01",
+      "bank_name": "Union Bank of India",
+      "country": "IN",
+      "customer_id": "CUST-ACC-SG3D0013-NS01",
+      "declared_annual_income_inr": "8325644.00",
+      "entity_name": "P. Pandey",
+      "entity_type": "individual",
+      "ifsc": "UBIN0415680",
+      "is_commercially_registered": false,
+      "kyc_notes": "Operating account with multi-city NEFT/IMPS activity; GST certificate uploaded at onboarding.",
+      "pan": "SIWPI2340X",
+      "pep_flag": false,
+      "registry_type": null,
+      "risk_category": "medium",
+      "sanctions_flag": false
+    },
+    "ACC-SG3D0013-NS02": {
+      "account_id": "ACC-SG3D0013-NS02",
+      "bank_name": "HDFC Bank",
+      "country": "IN",
+      "customer_id": "CUST-ACC-SG3D0013-NS02",
+      "declared_annual_income_inr": "4011173.00",
+      "entity_name": "H. Chatterjee",
+      "entity_type": "individual",
+      "ifsc": "HDFC0238998",
+      "is_commercially_registered": false,
+      "kyc_notes": "Current account opened with board resolution and utility bill verification.",
+      "pan": "NZAPA7836C",
+      "pep_flag": false,
+      "registry_type": null,
+      "risk_category": "medium",
+      "sanctions_flag": false
+    },
+    "ACC-SG3D0013-NS03": {
+      "account_id": "ACC-SG3D0013-NS03",
+      "bank_name": "Indian Overseas Bank",
+      "country": "IN",
+      "customer_id": "CUST-ACC-SG3D0013-NS03",
+      "declared_annual_income_inr": "8928734.00",
+      "entity_name": "Kaur Solutions Pvt Ltd",
+      "entity_type": "company",
+      "ifsc": "IOBA0173058",
+      "is_commercially_registered": true,
+      "kyc_notes": "Periodic KYC refresh logged at home branch; turnover declaration on file.",
+      "pan": "MHCCT8604F",
+      "pep_flag": false,
+      "registry_type": "MERCHANT",
+      "risk_category": "medium",
+      "sanctions_flag": false
+    },
+    "ACC-SG3D0013-NS04": {
+      "account_id": "ACC-SG3D0013-NS04",
+      "bank_name": "State Bank of India",
+      "country": "IN",
+      "customer_id": "CUST-ACC-SG3D0013-NS04",
+      "declared_annual_income_inr": "6922230.00",
+      "entity_name": "Pandey Agro Exports",
+      "entity_type": "company",
+      "ifsc": "SBIN0742131",
+      "is_commercially_registered": false,
+      "kyc_notes": "Current account opened with board resolution and utility bill verification.",
+      "pan": "DBQCL9686X",
+      "pep_flag": false,
+      "registry_type": null,
+      "risk_category": "low",
+      "sanctions_flag": false
+    },
+    "ACC-SG3D0013-RT00": {
+      "account_id": "ACC-SG3D0013-RT00",
+      "bank_name": "Union Bank of India",
+      "country": "IN",
+      "customer_id": "CUST-ACC-SG3D0013-RT00",
+      "declared_annual_income_inr": "374402.00",
+      "entity_name": "D. Banerjee",
+      "entity_type": "individual",
+      "ifsc": "UBIN0284412",
+      "is_commercially_registered": false,
+      "kyc_notes": "Individual savings account with minimal prior balance.",
+      "pan": "AUPPN2733C",
+      "pep_flag": false,
+      "registry_type": null,
+      "risk_category": "medium",
+      "sanctions_flag": false
+    }
+  },
+  "network_accounts": [
+    "ACC-SG3D0013-IN01",
+    "ACC-SG3D0013-IN02"
+  ],
+  "provenance": {
+    "currencies_present": [
+      "INR"
+    ],
+    "has_foreign_currency": false,
+    "has_pep_flag": false,
+    "has_sanctions_flag": false,
+    "pattern_tx_count": 4,
+    "registered_entities_count": 3,
+    "source": "Kaggle IBM AMLworld SCATTER-GATHER attempt",
+    "source_kaggle_attempt_index": 15037,
+    "source_kaggle_pattern": "SCATTER-GATHER",
+    "variant_description": "Intermediaries hold ACTIVE merchant registrations but were registered weeks before and declare tiny turnover.",
+    "workbook_gold_evidence_count": 4
+  },
+  "registry_records": {
+    "ACC-SG3D0013-IN01": {
+      "account_id": "ACC-SG3D0013-IN01",
+      "entity_name": "Iyer Traders",
+      "evidence_id": "REGISTRY-ACC-SG3D0013-IN01",
+      "is_registered": true,
+      "registered_since": "2025-11-29",
+      "registration_number": "REGN-0013-IN01",
+      "registry_status": "ACTIVE",
+      "registry_type": "MERCHANT"
+    },
+    "ACC-SG3D0013-IN02": {
+      "account_id": "ACC-SG3D0013-IN02",
+      "entity_name": "Kulkarni Enterprises",
+      "evidence_id": "REGISTRY-ACC-SG3D0013-IN02",
+      "is_registered": true,
+      "registered_since": "2025-12-04",
+      "registration_number": "REGN-0013-IN02",
+      "registry_status": "ACTIVE",
+      "registry_type": "MERCHANT"
+    },
+    "ACC-SG3D0013-NS01": {
+      "account_id": "ACC-SG3D0013-NS01",
+      "entity_name": "P. Pandey",
+      "evidence_id": "REGISTRY-NONE-ACC-SG3D0013-NS01",
+      "is_registered": false,
+      "registry_status": "NOT_FOUND"
+    },
+    "ACC-SG3D0013-NS02": {
+      "account_id": "ACC-SG3D0013-NS02",
+      "entity_name": "H. Chatterjee",
+      "evidence_id": "REGISTRY-NONE-ACC-SG3D0013-NS02",
+      "is_registered": false,
+      "registry_status": "NOT_FOUND"
+    },
+    "ACC-SG3D0013-NS03": {
+      "account_id": "ACC-SG3D0013-NS03",
+      "entity_name": "Kaur Solutions Pvt Ltd",
+      "evidence_id": "REGISTRY-ACC-SG3D0013-NS03",
+      "is_registered": true,
+      "registered_since": "2018-04-01",
+      "registration_number": "REGN-0013-NS03",
+      "registry_status": "ACTIVE",
+      "registry_type": "MERCHANT"
+    },
+    "ACC-SG3D0013-NS04": {
+      "account_id": "ACC-SG3D0013-NS04",
+      "entity_name": "Pandey Agro Exports",
+      "evidence_id": "REGISTRY-NONE-ACC-SG3D0013-NS04",
+      "is_registered": false,
+      "registry_status": "NOT_FOUND"
+    },
+    "ACC-SG3D0013-RT00": {
+      "account_id": "ACC-SG3D0013-RT00",
+      "entity_name": "D. Banerjee",
+      "evidence_id": "REGISTRY-NONE-ACC-SG3D0013-RT00",
+      "is_registered": false,
+      "registry_status": "NOT_FOUND"
+    }
+  },
+  "root_account": "ACC-SG3D0013-RT00",
+  "rule_name": "SCATTER_GATHER",
+  "severity_cost": {
+    "false_close": 10,
+    "false_escalate": 1,
+    "false_request_info": 2
+  },
+  "split": "dev",
+  "total_amount_inr": "921686.48",
+  "transactions": [
+    {
+      "amount_inr": "17392.45",
+      "channel": "IMPS",
+      "currency": "INR",
+      "memo": "insurance premium",
+      "receiver_account": "ACC-SG3D0013-IN02",
+      "sender_account": "ACC-SG3D0013-NS02",
+      "timestamp": "2026-01-19T23:59:29Z",
+      "tx_id": "TXN-SG3D0013-011"
+    },
+    {
+      "amount_inr": "4242.72",
+      "channel": "IMPS",
+      "currency": "INR",
+      "memo": "shop rent",
+      "receiver_account": "ACC-SG3D0013-NS04",
+      "sender_account": "ACC-SG3D0013-IN01",
+      "timestamp": "2026-01-20T10:57:43Z",
+      "tx_id": "TXN-SG3D0013-005"
+    },
+    {
+      "amount_inr": "101154.56",
+      "channel": "NEFT",
+      "currency": "INR",
+      "memo": "GST payment",
+      "receiver_account": "ACC-SG3D0013-NS03",
+      "sender_account": "ACC-SG3D0013-IN02",
+      "timestamp": "2026-01-22T04:11:31Z",
+      "tx_id": "TXN-SG3D0013-001"
+    },
+    {
+      "amount_inr": "25397.02",
+      "channel": "IMPS",
+      "currency": "INR",
+      "memo": "insurance premium",
+      "receiver_account": "ACC-SG3D0013-IN02",
+      "sender_account": "ACC-SG3D0013-NS01",
+      "timestamp": "2026-01-22T12:12:20Z",
+      "tx_id": "TXN-SG3D0013-013"
+    },
+    {
+      "amount_inr": "59788.96",
+      "channel": "NEFT",
+      "currency": "INR",
+      "memo": "GST input trade advance against dispatch challan",
+      "receiver_account": "ACC-SG3D0013-IN01",
+      "sender_account": "ACC-SG3D0013-RT00",
+      "timestamp": "2026-01-25T12:21:09Z",
+      "tx_id": "TXN-SG3D0013-002"
+    },
+    {
+      "amount_inr": "39832.18",
+      "channel": "IMPS",
+      "currency": "INR",
+      "memo": "godown bhaada aur transport kharcha",
+      "receiver_account": "ACC-SG3D0013-NS01",
+      "sender_account": "ACC-SG3D0013-RT00",
+      "timestamp": "2026-01-26T11:08:07Z",
+      "tx_id": "TXN-SG3D0013-006"
+    },
+    {
+      "amount_inr": "45998.17",
+      "channel": "UPI",
+      "currency": "INR",
+      "memo": "telecom bill",
+      "receiver_account": "ACC-SG3D0013-NS02",
+      "sender_account": "ACC-SG3D0013-IN02",
+      "timestamp": "2026-01-27T03:36:23Z",
+      "tx_id": "TXN-SG3D0013-015"
+    },
+    {
+      "amount_inr": "861897.52",
+      "channel": "RTGS",
+      "currency": "INR",
+      "memo": "Escrow disbursement against verified delivery receipt",
+      "receiver_account": "ACC-SG3D0013-IN02",
+      "sender_account": "ACC-SG3D0013-RT00",
+      "timestamp": "2026-01-31T10:15:10Z",
+      "tx_id": "TXN-SG3D0013-004"
+    },
+    {
+      "amount_inr": "82219.96",
+      "channel": "IMPS",
+      "currency": "INR",
+      "memo": "loan EMI",
+      "receiver_account": "ACC-SG3D0013-NS01",
+      "sender_account": "ACC-SG3D0013-IN02",
+      "timestamp": "2026-02-01T14:30:35Z",
+      "tx_id": "TXN-SG3D0013-007"
+    },
+    {
+      "amount_inr": "10254.67",
+      "channel": "NEFT",
+      "currency": "INR",
+      "memo": "insurance premium",
+      "receiver_account": "ACC-SG3D0013-IN02",
+      "sender_account": "ACC-SG3D0013-NS04",
+      "timestamp": "2026-02-04T20:38:24Z",
+      "tx_id": "TXN-SG3D0013-014"
+    },
+    {
+      "amount_inr": "41478.70",
+      "channel": "IMPS",
+      "currency": "INR",
+      "memo": "insurance premium",
+      "receiver_account": "ACC-SG3D0013-NS03",
+      "sender_account": "ACC-SG3D0013-IN02",
+      "timestamp": "2026-02-05T07:22:58Z",
+      "tx_id": "TXN-SG3D0013-010"
+    },
+    {
+      "amount_inr": "68313.52",
+      "channel": "IMPS",
+      "currency": "INR",
+      "memo": "Monthly retainer & logistics reimbursement batch",
+      "receiver_account": "ACC-SG3D0013-RT00",
+      "sender_account": "ACC-SG3D0013-IN01",
+      "timestamp": "2026-02-05T19:43:00Z",
+      "tx_id": "TXN-SG3D0013-008"
+    },
+    {
+      "amount_inr": "2639.40",
+      "channel": "UPI",
+      "currency": "INR",
+      "memo": "electricity bill",
+      "receiver_account": "ACC-SG3D0013-NS01",
+      "sender_account": "ACC-SG3D0013-IN01",
+      "timestamp": "2026-02-05T23:43:08Z",
+      "tx_id": "TXN-SG3D0013-012"
+    },
+    {
+      "amount_inr": "1047064.48",
+      "channel": "RTGS",
+      "currency": "INR",
+      "memo": "Quarterly dealer rebate & trade settlement credit",
+      "receiver_account": "ACC-SG3D0013-RT00",
+      "sender_account": "ACC-SG3D0013-IN02",
+      "timestamp": "2026-02-06T16:04:35Z",
+      "tx_id": "TXN-SG3D0013-003"
+    },
+    {
+      "amount_inr": "19767.50",
+      "channel": "IMPS",
+      "currency": "INR",
+      "memo": "electricity bill",
+      "receiver_account": "ACC-SG3D0013-NS01",
+      "sender_account": "ACC-SG3D0013-IN01",
+      "timestamp": "2026-02-09T01:07:46Z",
+      "tx_id": "TXN-SG3D0013-009"
+    }
+  ],
+  "triggered_at": "2026-02-11T01:00:00Z",
+  "variant_seed": 15037
+}

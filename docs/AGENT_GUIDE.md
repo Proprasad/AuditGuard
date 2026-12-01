@@ -72,8 +72,11 @@ src/llm/            client.py (OpenRouter/OpenAI-compatible via httpx), cost.py,
 src/agent/          c0_fixed.py (fair), rule_engine.py (old c1), c1_single.py (LLM), c2_multi.py (LLM), tools.py, loop.py
 src/guardrails/     verifier.py (rewritten), injection.py, pii.py, structural.py
 data/generator_v2/  families.py, noise.py, labels.py, build.py
-data/golden_v2/dev/              (development split only; accessible for dev workflows)
-eval/golden_v2/{held_out,challenge}/  (held-out & challenge splits physically isolated outside runtime data/)
+data/generator_v3/  import_xlsx.py (golden_v3_sg handover workbooks -> case JSON; primary dataset since 2026-12-01)
+data/golden_v3_sg/dev/           (primary development split; seeded into the UI DB)
+eval/golden_v3_sg/{held_out,challenge}/  (primary held-out & challenge splits, physically isolated)
+data/golden_v2/dev/              (legacy development split, `v2_dev`)
+eval/golden_v2/{held_out,challenge}/  (legacy held-out & challenge splits physically isolated outside runtime data/)
 eval/               run_eval.py (rewritten), metrics.py, stats.py, judge.py, judge_prompts.py, judge_rubric.md,
                     shortcuts.py, adjudication.py, packet_builder.py, calibration.py, calibration_stats.py,
                     human_labels/{*.csv,worksheet_scoring_guidelines.md,worksheets_packet_blinded.jsonl},

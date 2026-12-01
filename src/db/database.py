@@ -30,7 +30,7 @@ AuditObserver = Callable[[dict[str, Any]], None]
 
 _DB_LOCK = threading.RLock()
 _DEFAULT_SQLITE_PATH = Path(__file__).resolve().parents[2] / "data" / "auditguard.db"
-SCHEMA_VERSION = 4
+SCHEMA_VERSION = 5
 _REFERENCE_TABLES_DROP_ORDER = ("transactions", "alerts", "accounts", "commercial_registry", "customers")
 _initialized_targets: set[str] = set()
 _AUDIT_OBSERVERS: list[AuditObserver] = []
@@ -40,6 +40,25 @@ def register_audit_observer(observer: AuditObserver) -> None:
     if observer not in _AUDIT_OBSERVERS:
         _AUDIT_OBSERVERS.append(observer)
 
+# Reference tables rebuilt by the v5 migration (wider CHECK lists for golden_v3_sg data): their column lists are
+# shared by the DDL below and `_rebuild_reference_table`, so both always agree.
+_REGISTRY_COLUMNS_DDL = """
+    registry_id TEXT PRIMARY KEY, customer_id TEXT REFERENCES customers(customer_id),
+    entity_type TEXT CHECK (entity_type IN (
+        'MARKETPLACE', 'EMPLOYER', 'NGO_80G', 'CHIT_FUND', 'MERCHANT', 'IEC_EXPORTER')),
+    registration_number TEXT UNIQUE NOT NULL, status TEXT CHECK (status IN ('ACTIVE', 'SUSPENDED', 'REVOKED')),
+    registered_since TEXT NOT NULL
+"""
+# `amount_inr` is always the INR value; a foreign-currency leg also keeps its booked `currency`, `original_amount`
+# and `fx_rate_to_inr` (golden_v3_sg cross-border legs on SWIFT).
+_TRANSACTIONS_COLUMNS_DDL = """
+    txn_id TEXT PRIMARY KEY, from_account_id TEXT REFERENCES accounts(account_id),
+    to_account_id TEXT REFERENCES accounts(account_id), amount_inr TEXT NOT NULL,
+    txn_timestamp TEXT NOT NULL,
+    channel TEXT CHECK (channel IN ('IMPS', 'NEFT', 'RTGS', 'UPI', 'SWIFT', 'VDA_EXCHANGE')), memo_text TEXT,
+    currency TEXT NOT NULL DEFAULT 'INR', original_amount TEXT, fx_rate_to_inr TEXT
+"""
+
 SQLITE_DDL = """
 PRAGMA foreign_keys = ON;
 CREATE TABLE IF NOT EXISTS banks (bank_id TEXT PRIMARY KEY, bank_name TEXT NOT NULL, ifsc_prefix TEXT NOT NULL);
@@ -48,25 +67,17 @@ CREATE TABLE IF NOT EXISTS customers (
     kyc_tier TEXT CHECK (kyc_tier IN ('FULL', 'MINIMAL', 'EXPIRED')), occupation TEXT NOT NULL,
     declared_annual_income_inr TEXT NOT NULL, risk_rating TEXT CHECK (risk_rating IN ('LOW', 'MEDIUM', 'HIGH')),
     onboarding_date TEXT NOT NULL, kyc_notes TEXT,
-    pep_flag INTEGER NOT NULL DEFAULT 0, sanctions_flag INTEGER NOT NULL DEFAULT 0
+    pep_flag INTEGER NOT NULL DEFAULT 0, sanctions_flag INTEGER NOT NULL DEFAULT 0,
+    country TEXT NOT NULL DEFAULT 'IN'
 );
-CREATE TABLE IF NOT EXISTS commercial_registry (
-    registry_id TEXT PRIMARY KEY, customer_id TEXT REFERENCES customers(customer_id),
-    entity_type TEXT CHECK (entity_type IN ('MARKETPLACE', 'EMPLOYER', 'NGO_80G', 'CHIT_FUND', 'MERCHANT')),
-    registration_number TEXT UNIQUE NOT NULL, status TEXT CHECK (status IN ('ACTIVE', 'SUSPENDED', 'REVOKED')),
-    registered_since TEXT NOT NULL
-);
+CREATE TABLE IF NOT EXISTS commercial_registry (""" + _REGISTRY_COLUMNS_DDL + """);
 CREATE TABLE IF NOT EXISTS accounts (
     account_id TEXT PRIMARY KEY, bank_id TEXT REFERENCES banks(bank_id),
     customer_id TEXT REFERENCES customers(customer_id),
     account_type TEXT CHECK (account_type IN ('SAVINGS', 'CURRENT', 'ESCROW', 'SALARY')),
     status TEXT CHECK (status IN ('ACTIVE', 'DORMANT', 'FROZEN')), opened_date TEXT NOT NULL
 );
-CREATE TABLE IF NOT EXISTS transactions (
-    txn_id TEXT PRIMARY KEY, from_account_id TEXT REFERENCES accounts(account_id),
-    to_account_id TEXT REFERENCES accounts(account_id), amount_inr TEXT NOT NULL,
-    txn_timestamp TEXT NOT NULL, channel TEXT CHECK (channel IN ('IMPS', 'NEFT', 'RTGS', 'UPI')), memo_text TEXT
-);
+CREATE TABLE IF NOT EXISTS transactions (""" + _TRANSACTIONS_COLUMNS_DDL + """);
 CREATE TABLE IF NOT EXISTS alerts (
     alert_id TEXT PRIMARY KEY, seed_account_id TEXT REFERENCES accounts(account_id),
     triggered_at TEXT NOT NULL, rule_triggered TEXT NOT NULL, initial_amount_inr TEXT NOT NULL,
@@ -206,6 +217,27 @@ def _migrate_sqlite(conn: sqlite3.Connection) -> None:
             conn.execute("ALTER TABLE approval_tokens ADD COLUMN issued_to TEXT NOT NULL DEFAULT 'reviewer'")
         if "expires_at" not in tok_cols:
             conn.execute("ALTER TABLE approval_tokens ADD COLUMN expires_at TEXT")
+    if version < 5:
+        _rebuild_reference_table(conn, existing, "commercial_registry", _REGISTRY_COLUMNS_DDL)
+        _rebuild_reference_table(conn, existing, "transactions", _TRANSACTIONS_COLUMNS_DDL)
+
+
+def _rebuild_reference_table(conn: sqlite3.Connection, existing: set[str], table: str, columns_ddl: str) -> None:
+    """
+    SQLite cannot alter a CHECK constraint, so a v4 table is copied into the v5 definition (wider CHECK lists, new
+    nullable/defaulted columns). Every row is kept: nothing references these tables, and the startup seeder only
+    adds missing alerts, so dropping the rows would leave seeded alerts without their transactions.
+    """
+    if table not in existing:
+        return
+    old_cols = [str(r[1]) for r in conn.execute(f"PRAGMA table_info({table})").fetchall()]
+    if not old_cols:  # dropped by the v<2 reset above; the DDL recreates it
+        return
+    cols = ", ".join(old_cols)
+    conn.execute(f"CREATE TABLE {table}__v5 ({columns_ddl})")
+    conn.execute(f"INSERT INTO {table}__v5 ({cols}) SELECT {cols} FROM {table}")  # noqa: S608 - fixed identifiers
+    conn.execute(f"DROP TABLE {table}")
+    conn.execute(f"ALTER TABLE {table}__v5 RENAME TO {table}")
 
 
 _SCREENING_COLUMNS = ("pep_flag", "sanctions_flag")
@@ -219,6 +251,8 @@ def _ensure_screening_columns(conn: sqlite3.Connection) -> None:
     for col in _SCREENING_COLUMNS:
         if col not in cols:
             conn.execute(f"ALTER TABLE customers ADD COLUMN {col} INTEGER NOT NULL DEFAULT 0")  # noqa: S608
+    if "country" not in cols:  # golden_v3_sg overseas counterparties
+        conn.execute("ALTER TABLE customers ADD COLUMN country TEXT NOT NULL DEFAULT 'IN'")
 
 
 def _seed_banks(conn: DbConn) -> None:

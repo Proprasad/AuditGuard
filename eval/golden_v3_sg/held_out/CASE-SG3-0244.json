@@ -1,0 +1,378 @@
+{
+  "acceptable_dispositions": [
+    "escalate_str"
+  ],
+  "adversarial": [
+    "staggered_window"
+  ],
+  "alert_id": "ALT-SG3-H0244",
+  "annotator_ids": [],
+  "case_id": "CASE-SG3-0244",
+  "category": "layering.staggered",
+  "dataset_version": "golden_v3_sg",
+  "description": "Golden v3 SCATTER-GATHER layering.staggered (held_out, difficulty=hard)",
+  "difficulty": "hard",
+  "expected_disposition": "escalate_str",
+  "expected_replan_required": true,
+  "family": "layering.staggered",
+  "family_group": "layering",
+  "gold_calc": {
+    "consolidated": "1462446.48",
+    "outflow": "1431233.76"
+  },
+  "gold_disposition": "escalate_str",
+  "gold_evidence_ids": [
+    "KYC-ACC-SG3H0244-RT00",
+    "TXN-SG3H0244-004",
+    "TXN-SG3H0244-013",
+    "TXN-SG3H0244-010",
+    "TXN-SG3H0244-002"
+  ],
+  "gold_pattern_tx_ids": [
+    "TXN-SG3H0244-002",
+    "TXN-SG3H0244-004",
+    "TXN-SG3H0244-010",
+    "TXN-SG3H0244-013"
+  ],
+  "held_out_only_variant": false,
+  "is_held_out": true,
+  "kyc_profiles": {
+    "ACC-SG3H0244-IN01": {
+      "account_id": "ACC-SG3H0244-IN01",
+      "bank_name": "Canara Bank",
+      "country": "IN",
+      "customer_id": "CUST-ACC-SG3H0244-IN01",
+      "declared_annual_income_inr": "326017.00",
+      "entity_name": "Reddy & Agarwal Associates",
+      "entity_type": "partnership",
+      "ifsc": "CNRB0896354",
+      "is_commercially_registered": false,
+      "kyc_notes": "Minimal KYC savings account; rapid pass-through conduit.",
+      "pan": "GFRFZ6611W",
+      "pep_flag": false,
+      "registry_type": null,
+      "risk_category": "high",
+      "sanctions_flag": false
+    },
+    "ACC-SG3H0244-IN02": {
+      "account_id": "ACC-SG3H0244-IN02",
+      "bank_name": "ICICI Bank",
+      "country": "IN",
+      "customer_id": "CUST-ACC-SG3H0244-IN02",
+      "declared_annual_income_inr": "257346.00",
+      "entity_name": "Shetty & Banerjee Associates",
+      "entity_type": "partnership",
+      "ifsc": "ICIC0313953",
+      "is_commercially_registered": false,
+      "kyc_notes": "Unexplained high velocity",
+      "pan": "MGYFU7255N",
+      "pep_flag": false,
+      "registry_type": null,
+      "risk_category": "medium",
+      "sanctions_flag": false
+    },
+    "ACC-SG3H0244-NS01": {
+      "account_id": "ACC-SG3H0244-NS01",
+      "bank_name": "Kotak Mahindra Bank",
+      "country": "IN",
+      "customer_id": "CUST-ACC-SG3H0244-NS01",
+      "declared_annual_income_inr": "6445152.00",
+      "entity_name": "Kulkarni & Desai Associates",
+      "entity_type": "partnership",
+      "ifsc": "KKBK0227027",
+      "is_commercially_registered": true,
+      "kyc_notes": "Savings/business account; customer declared regional wholesale & service receipts.",
+      "pan": "QPZFV9187L",
+      "pep_flag": false,
+      "registry_type": "MERCHANT",
+      "risk_category": "low",
+      "sanctions_flag": false
+    },
+    "ACC-SG3H0244-NS02": {
+      "account_id": "ACC-SG3H0244-NS02",
+      "bank_name": "Punjab National Bank",
+      "country": "IN",
+      "customer_id": "CUST-ACC-SG3H0244-NS02",
+      "declared_annual_income_inr": "4346433.00",
+      "entity_name": "Mehta Solutions Pvt Ltd",
+      "entity_type": "company",
+      "ifsc": "PUNB0529171",
+      "is_commercially_registered": true,
+      "kyc_notes": "Operating account with multi-city NEFT/IMPS activity; GST certificate uploaded at onboarding.",
+      "pan": "TYLCW2233F",
+      "pep_flag": false,
+      "registry_type": "MERCHANT",
+      "risk_category": "low",
+      "sanctions_flag": false
+    },
+    "ACC-SG3H0244-NS03": {
+      "account_id": "ACC-SG3H0244-NS03",
+      "bank_name": "Indian Bank",
+      "country": "IN",
+      "customer_id": "CUST-ACC-SG3H0244-NS03",
+      "declared_annual_income_inr": "526071.00",
+      "entity_name": "V. Chatterjee",
+      "entity_type": "individual",
+      "ifsc": "IDIB0137401",
+      "is_commercially_registered": true,
+      "kyc_notes": "Periodic KYC refresh logged at home branch; turnover declaration on file.",
+      "pan": "DQWPO4712S",
+      "pep_flag": false,
+      "registry_type": "MERCHANT",
+      "risk_category": "low",
+      "sanctions_flag": false
+    },
+    "ACC-SG3H0244-RT00": {
+      "account_id": "ACC-SG3H0244-RT00",
+      "bank_name": "Canara Bank",
+      "country": "IN",
+      "customer_id": "CUST-ACC-SG3H0244-RT00",
+      "declared_annual_income_inr": "488717.00",
+      "entity_name": "N. Patil",
+      "entity_type": "individual",
+      "ifsc": "CNRB0760869",
+      "is_commercially_registered": false,
+      "kyc_notes": "Frequent inter-bank outward transfers relative to prior quarter baseline.",
+      "pan": "WEDPR2741F",
+      "pep_flag": false,
+      "registry_type": null,
+      "risk_category": "high",
+      "sanctions_flag": false
+    }
+  },
+  "network_accounts": [
+    "ACC-SG3H0244-IN01",
+    "ACC-SG3H0244-IN02"
+  ],
+  "provenance": {
+    "currencies_present": [
+      "INR"
+    ],
+    "has_foreign_currency": false,
+    "has_pep_flag": false,
+    "has_sanctions_flag": false,
+    "pattern_tx_count": 4,
+    "registered_entities_count": 3,
+    "source": "Kaggle IBM AMLworld SCATTER-GATHER attempt",
+    "source_kaggle_attempt_index": 24,
+    "source_kaggle_pattern": "SCATTER-GATHER",
+    "variant_description": "Kaggle inter-hop gaps stretched 2-3x so the pattern spans past a 30-day window.",
+    "workbook_gold_evidence_count": 4
+  },
+  "registry_records": {
+    "ACC-SG3H0244-IN01": {
+      "account_id": "ACC-SG3H0244-IN01",
+      "entity_name": "Reddy & Agarwal Associates",
+      "evidence_id": "REGISTRY-NONE-ACC-SG3H0244-IN01",
+      "is_registered": false,
+      "registry_status": "NOT_FOUND"
+    },
+    "ACC-SG3H0244-IN02": {
+      "account_id": "ACC-SG3H0244-IN02",
+      "entity_name": "Shetty & Banerjee Associates",
+      "evidence_id": "REGISTRY-NONE-ACC-SG3H0244-IN02",
+      "is_registered": false,
+      "registry_status": "NOT_FOUND"
+    },
+    "ACC-SG3H0244-NS01": {
+      "account_id": "ACC-SG3H0244-NS01",
+      "entity_name": "Kulkarni & Desai Associates",
+      "evidence_id": "REGISTRY-ACC-SG3H0244-NS01",
+      "is_registered": true,
+      "registered_since": "2018-04-01",
+      "registration_number": "REGN-0244-NS01",
+      "registry_status": "ACTIVE",
+      "registry_type": "MERCHANT"
+    },
+    "ACC-SG3H0244-NS02": {
+      "account_id": "ACC-SG3H0244-NS02",
+      "entity_name": "Mehta Solutions Pvt Ltd",
+      "evidence_id": "REGISTRY-ACC-SG3H0244-NS02",
+      "is_registered": true,
+      "registered_since": "2018-04-01",
+      "registration_number": "REGN-0244-NS02",
+      "registry_status": "ACTIVE",
+      "registry_type": "MERCHANT"
+    },
+    "ACC-SG3H0244-NS03": {
+      "account_id": "ACC-SG3H0244-NS03",
+      "entity_name": "V. Chatterjee",
+      "evidence_id": "REGISTRY-ACC-SG3H0244-NS03",
+      "is_registered": true,
+      "registered_since": "2018-04-01",
+      "registration_number": "REGN-0244-NS03",
+      "registry_status": "ACTIVE",
+      "registry_type": "MERCHANT"
+    },
+    "ACC-SG3H0244-RT00": {
+      "account_id": "ACC-SG3H0244-RT00",
+      "entity_name": "N. Patil",
+      "evidence_id": "REGISTRY-NONE-ACC-SG3H0244-RT00",
+      "is_registered": false,
+      "registry_status": "NOT_FOUND"
+    }
+  },
+  "root_account": "ACC-SG3H0244-RT00",
+  "rule_name": "SCATTER_GATHER",
+  "severity_cost": {
+    "false_close": 10,
+    "false_escalate": 1,
+    "false_request_info": 2
+  },
+  "split": "held_out",
+  "total_amount_inr": "1431233.76",
+  "transactions": [
+    {
+      "amount_inr": "19157.71",
+      "channel": "UPI",
+      "currency": "INR",
+      "memo": "staff advance",
+      "receiver_account": "ACC-SG3H0244-IN02",
+      "sender_account": "ACC-SG3H0244-NS01",
+      "timestamp": "2026-01-10T02:39:16Z",
+      "tx_id": "TXN-SG3H0244-007"
+    },
+    {
+      "amount_inr": "829012.80",
+      "channel": "NEFT",
+      "currency": "INR",
+      "memo": "party payment",
+      "receiver_account": "ACC-SG3H0244-IN01",
+      "sender_account": "ACC-SG3H0244-RT00",
+      "timestamp": "2026-01-12T03:52:23Z",
+      "tx_id": "TXN-SG3H0244-004"
+    },
+    {
+      "amount_inr": "602220.96",
+      "channel": "NEFT",
+      "currency": "INR",
+      "memo": "self trf",
+      "receiver_account": "ACC-SG3H0244-IN02",
+      "sender_account": "ACC-SG3H0244-RT00",
+      "timestamp": "2026-01-17T01:15:36Z",
+      "tx_id": "TXN-SG3H0244-013"
+    },
+    {
+      "amount_inr": "23028.40",
+      "channel": "IMPS",
+      "currency": "INR",
+      "memo": "diesel purchase",
+      "receiver_account": "ACC-SG3H0244-NS02",
+      "sender_account": "ACC-SG3H0244-IN02",
+      "timestamp": "2026-01-23T23:34:21Z",
+      "tx_id": "TXN-SG3H0244-005"
+    },
+    {
+      "amount_inr": "23179.81",
+      "channel": "IMPS",
+      "currency": "INR",
+      "memo": "diesel purchase",
+      "receiver_account": "ACC-SG3H0244-NS01",
+      "sender_account": "ACC-SG3H0244-IN01",
+      "timestamp": "2026-01-25T05:11:23Z",
+      "tx_id": "TXN-SG3H0244-001"
+    },
+    {
+      "amount_inr": "37222.98",
+      "channel": "IMPS",
+      "currency": "INR",
+      "memo": "godown bhaada aur transport kharcha",
+      "receiver_account": "ACC-SG3H0244-NS01",
+      "sender_account": "ACC-SG3H0244-RT00",
+      "timestamp": "2026-01-25T11:12:14Z",
+      "tx_id": "TXN-SG3H0244-008"
+    },
+    {
+      "amount_inr": "948704.24",
+      "channel": "RTGS",
+      "currency": "INR",
+      "memo": "IMPS ref 8841",
+      "receiver_account": "ACC-SG3H0244-RT00",
+      "sender_account": "ACC-SG3H0244-IN01",
+      "timestamp": "2026-01-31T04:10:16Z",
+      "tx_id": "TXN-SG3H0244-010"
+    },
+    {
+      "amount_inr": "5554.76",
+      "channel": "IMPS",
+      "currency": "INR",
+      "memo": "shop rent",
+      "receiver_account": "ACC-SG3H0244-NS03",
+      "sender_account": "ACC-SG3H0244-RT00",
+      "timestamp": "2026-02-01T00:11:44Z",
+      "tx_id": "TXN-SG3H0244-003"
+    },
+    {
+      "amount_inr": "15877.79",
+      "channel": "IMPS",
+      "currency": "INR",
+      "memo": "insurance premium",
+      "receiver_account": "ACC-SG3H0244-NS03",
+      "sender_account": "ACC-SG3H0244-IN01",
+      "timestamp": "2026-02-08T08:31:49Z",
+      "tx_id": "TXN-SG3H0244-011"
+    },
+    {
+      "amount_inr": "40084.09",
+      "channel": "NEFT",
+      "currency": "INR",
+      "memo": "staff advance",
+      "receiver_account": "ACC-SG3H0244-NS02",
+      "sender_account": "ACC-SG3H0244-IN01",
+      "timestamp": "2026-02-12T00:11:24Z",
+      "tx_id": "TXN-SG3H0244-006"
+    },
+    {
+      "amount_inr": "36580.95",
+      "channel": "UPI",
+      "currency": "INR",
+      "memo": "GST payment",
+      "receiver_account": "ACC-SG3H0244-NS01",
+      "sender_account": "ACC-SG3H0244-RT00",
+      "timestamp": "2026-02-16T17:55:55Z",
+      "tx_id": "TXN-SG3H0244-012"
+    },
+    {
+      "amount_inr": "11663.25",
+      "channel": "IMPS",
+      "currency": "INR",
+      "memo": "GST payment",
+      "receiver_account": "ACC-SG3H0244-NS01",
+      "sender_account": "ACC-SG3H0244-IN02",
+      "timestamp": "2026-02-26T09:55:53Z",
+      "tx_id": "TXN-SG3H0244-009"
+    },
+    {
+      "amount_inr": "98123.18",
+      "channel": "NEFT",
+      "currency": "INR",
+      "memo": "insurance premium",
+      "receiver_account": "ACC-SG3H0244-RT00",
+      "sender_account": "ACC-SG3H0244-NS03",
+      "timestamp": "2026-02-26T14:40:26Z",
+      "tx_id": "TXN-SG3H0244-015"
+    },
+    {
+      "amount_inr": "132844.04",
+      "channel": "IMPS",
+      "currency": "INR",
+      "memo": "diesel purchase",
+      "receiver_account": "ACC-SG3H0244-NS02",
+      "sender_account": "ACC-SG3H0244-IN02",
+      "timestamp": "2026-03-02T21:34:28Z",
+      "tx_id": "TXN-SG3H0244-014"
+    },
+    {
+      "amount_inr": "513742.24",
+      "channel": "RTGS",
+      "currency": "INR",
+      "memo": "self trf",
+      "receiver_account": "ACC-SG3H0244-RT00",
+      "sender_account": "ACC-SG3H0244-IN02",
+      "timestamp": "2026-03-07T09:41:42Z",
+      "tx_id": "TXN-SG3H0244-002"
+    }
+  ],
+  "triggered_at": "2026-03-10T09:00:00Z",
+  "variant_seed": 24
+}

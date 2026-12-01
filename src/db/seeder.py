@@ -1,5 +1,5 @@
 """
-Operational database seeder (`data/synthetic/dev/` + `data/synthetic/showcase/`).
+Operational database seeder (`data/golden_v3_sg/dev/` + legacy `data/synthetic/dev/` + `data/synthetic/showcase/`).
 
 Extracted from `src/db/database.py` so persistence DDL/connection management and synthetic fixture seeding stay
 cleanly separated. Never reads `eval/held_out/` (enforcing strict held-out physical and DB isolation).
@@ -20,6 +20,11 @@ _EVAL_SPLITS = ("held_out", "challenge", "coverage_expansion", "fresh_holdout")
 
 DEFAULT_SEED_INCOME = Decimal("500000.00")
 _BANKS = ("BNK-HDFC", "BNK-ICIC", "BNK-SBIN", "BNK-AXIS")
+_CHANNELS = ("IMPS", "NEFT", "RTGS", "UPI", "SWIFT", "VDA_EXCHANGE")
+_ROOT_DIR = Path(__file__).resolve().parents[2]
+# Primary dev split first (golden_v3_sg), then the legacy v1 dev fixtures that tests and the live E2E script use.
+DEV_FIXTURE_DIRS = (_ROOT_DIR / "data" / "golden_v3_sg" / "dev", _ROOT_DIR / "data" / "synthetic" / "dev")
+SHOWCASE_DIR = _ROOT_DIR / "data" / "synthetic" / "showcase"
 
 
 def _money_str(value: Any) -> str:
@@ -44,7 +49,7 @@ def _assert_not_eval_case(case: dict[str, Any]) -> None:
         )
 
 
-_REGISTRY_TYPES = ("MARKETPLACE", "EMPLOYER", "NGO_80G", "CHIT_FUND", "MERCHANT")
+_REGISTRY_TYPES = ("MARKETPLACE", "EMPLOYER", "NGO_80G", "CHIT_FUND", "MERCHANT", "IEC_EXPORTER")
 _REGISTRY_STATUSES = ("ACTIVE", "SUSPENDED", "REVOKED")
 
 
@@ -71,6 +76,22 @@ def _upsert_registry(conn: Any, acc_id: str, cust_id: str, kyc: dict[str, Any], 
     )
 
 
+def _bank_id(conn: Any, idx: int, kyc: dict[str, Any]) -> str:
+    """The account's real bank when the KYC row names one (golden_v3_sg), else a rotating synthetic bank."""
+    name = str(kyc.get("bank_name") or "").strip()
+    if not name:
+        return _BANKS[idx % len(_BANKS)]
+    ifsc = str(kyc.get("ifsc") or "").strip().upper()
+    if ifsc:
+        bank_id, prefix = f"BNK-IN-{ifsc[:4]}", ifsc[:5]  # own namespace: BNK-HDFC etc. are the synthetic banks
+    else:  # overseas correspondent bank: no IFSC
+        bank_id, prefix = f"BNK-XB-{hashlib.sha256(name.encode('utf-8')).hexdigest()[:8].upper()}", ""
+    conn.execute(
+        "INSERT OR IGNORE INTO banks (bank_id, bank_name, ifsc_prefix) VALUES (?, ?, ?)", (bank_id, name, prefix)
+    )
+    return bank_id
+
+
 def _upsert_account_and_kyc(
     conn: Any, idx: int, acc_id: str, kyc: dict[str, Any], reg_rec: Optional[dict[str, Any]] = None
 ) -> None:
@@ -94,8 +115,8 @@ def _upsert_account_and_kyc(
     conn.execute(
         "INSERT OR REPLACE INTO customers "
         "(customer_id, full_name, synthetic_pan_hash, kyc_tier, occupation, "
-        "declared_annual_income_inr, risk_rating, onboarding_date, kyc_notes, pep_flag, sanctions_flag) "
-        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        "declared_annual_income_inr, risk_rating, onboarding_date, kyc_notes, pep_flag, sanctions_flag, country) "
+        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         (
             cust_id,
             kyc.get("entity_name", f"Entity-{acc_id[-6:]}"),
@@ -108,15 +129,41 @@ def _upsert_account_and_kyc(
             notes,
             1 if kyc.get("pep_flag") else 0,
             1 if kyc.get("sanctions_flag") else 0,
+            str(kyc.get("country") or "IN").upper(),
         ),
     )
     acc_type = "CURRENT" if entity_type_raw in ("company", "trust", "ngo") else "SAVINGS"
     conn.execute(
         "INSERT OR REPLACE INTO accounts (account_id, bank_id, customer_id, account_type, status, opened_date) "
         "VALUES (?, ?, ?, ?, 'ACTIVE', '2023-06-15')",
-        (acc_id, _BANKS[idx % len(_BANKS)], cust_id, acc_type),
+        (acc_id, _bank_id(conn, idx, kyc), cust_id, acc_type),
     )
     _upsert_registry(conn, acc_id, cust_id, kyc, reg_rec or {})
+
+
+def _insert_transaction(conn: Any, tx: dict[str, Any]) -> None:
+    ch = str(tx.get("channel", "NEFT")).upper()
+    if ch not in _CHANNELS:
+        ch = "NEFT"
+    currency = str(tx.get("currency") or "INR").upper()
+    foreign = currency != "INR"
+    conn.execute(
+        "INSERT OR REPLACE INTO transactions "
+        "(txn_id, from_account_id, to_account_id, amount_inr, txn_timestamp, channel, memo_text, "
+        "currency, original_amount, fx_rate_to_inr) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        (
+            tx["tx_id"],
+            tx["sender_account"],
+            tx["receiver_account"],
+            _money_str(tx["amount_inr"]),
+            tx["timestamp"],
+            ch,
+            tx.get("memo") or tx.get("memo_text") or "",
+            currency,
+            str(tx["original_amount"]) if foreign and tx.get("original_amount") is not None else None,
+            str(tx["fx_rate_to_inr"]) if foreign and tx.get("fx_rate_to_inr") is not None else None,
+        ),
+    )
 
 
 def upsert_case_into_db(conn: Any, case: dict[str, Any]) -> None:
@@ -132,23 +179,7 @@ def upsert_case_into_db(conn: Any, case: dict[str, Any]) -> None:
         )
 
     for tx in case.get("transactions", []):
-        ch = str(tx.get("channel", "NEFT")).upper()
-        if ch not in ("IMPS", "NEFT", "RTGS", "UPI"):
-            ch = "NEFT"
-        conn.execute(
-            "INSERT OR REPLACE INTO transactions "
-            "(txn_id, from_account_id, to_account_id, amount_inr, txn_timestamp, channel, memo_text) "
-            "VALUES (?, ?, ?, ?, ?, ?, ?)",
-            (
-                tx["tx_id"],
-                tx["sender_account"],
-                tx["receiver_account"],
-                _money_str(tx["amount_inr"]),
-                tx["timestamp"],
-                ch,
-                tx.get("memo") or tx.get("memo_text") or "",
-            ),
-        )
+        _insert_transaction(conn, tx)
 
     conn.execute(
         "INSERT OR REPLACE INTO alerts "
@@ -166,12 +197,14 @@ def upsert_case_into_db(conn: Any, case: dict[str, Any]) -> None:
 
 
 def seed_from_directories(conn: Any, dev_dir: Optional[Path] = None, *, only_missing: bool = False) -> int:
-    """Upsert every dev + showcase fixture; with `only_missing`, only those whose alert is not in the DB yet."""
-    root_dir = Path(__file__).resolve().parents[2]
-    eval_root = (root_dir / "eval").resolve()
+    """
+    Upsert every dev + showcase fixture (`DEV_FIXTURE_DIRS`, or only `dev_dir` when given); with `only_missing`, only
+    those whose alert is not in the DB yet.
+    """
+    eval_root = (_ROOT_DIR / "eval").resolve()
     if dev_dir is not None and (dev_dir.resolve() == eval_root or eval_root in dev_dir.resolve().parents):
         raise PermissionError(f"Runtime seeder is forbidden from reading inside eval/: {dev_dir}")
-    dirs = [dev_dir or (root_dir / "data" / "synthetic" / "dev"), root_dir / "data" / "synthetic" / "showcase"]
+    dirs = [*([dev_dir] if dev_dir is not None else DEV_FIXTURE_DIRS), SHOWCASE_DIR]
     present = (
         {str(r[0]) for r in conn.execute("SELECT alert_id FROM alerts").fetchall()} if only_missing else set()
     )

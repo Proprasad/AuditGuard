@@ -47,6 +47,7 @@ FORBIDDEN_TRACE_LABEL_KEYS: frozenset[str] = frozenset(
         "adversarial",
         "is_held_out",
         "split",
+        "provenance",
     }
 )
 _CASE_SPECIFIC_ID_RE = re.compile(r"\b(?:ACC|TXN|ALT|CASE|DWS|CUST)-[A-Za-z0-9\-_]+\b", re.IGNORECASE)

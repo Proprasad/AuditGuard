@@ -2,10 +2,12 @@
 Phase 5 CI & Verification Gates (`eval/verify_gates.py` — invoked by `make verify`).
 
 Enforces all 3 `docs/AGENT_GUIDE.md` §4 Phase 5 gates without requiring API keys:
-  1. Offline replay of `E1` on the 10-case `v2_dev` smoke slice (`eval/cassettes/e1_smoke_10.jsonl`)
-     reproduces `eval/baselines/e1_smoke_expected.json` within `1e-9` across all 4 modes.
+  1. Offline replay of `E1` on the 10-case golden_v3_sg `dev` smoke slice (`eval/cassettes/e1_smoke_v3_10.jsonl`)
+     reproduces `eval/baselines/e1_smoke_expected.json` within `1e-9` across all 4 modes. The legacy golden_v2
+     smoke slice (`v2_dev`, `eval/cassettes/e1_smoke_10.jsonl` -> `eval/baselines/e1_smoke_expected_v2.json`)
+     is replayed the same way, so the legacy dataset keeps reproducing.
   2. Deterministic baselines (`c0_fixed`, `rule_engine`) stay within `±0` (`0.0` drift) of
-     `eval/baselines/deterministic_held_out.json` across all 120 `held_out` cases.
+     `eval/baselines/deterministic_held_out.json` across every `held_out` case (golden_v3_sg: 192 cases).
   3. Any metric listed in an experiment YAML (`E1`–`E4`) that is missing from `summary.json`
      fails the gate immediately.
 """
@@ -21,8 +23,12 @@ import yaml
 
 from eval.run_eval import run as run_eval_cmd
 
-SMOKE_CASSETTE = Path("eval/cassettes/e1_smoke_10.jsonl")
+SMOKE_CASSETTE = Path("eval/cassettes/e1_smoke_v3_10.jsonl")
 SMOKE_BASELINE = Path("eval/baselines/e1_smoke_expected.json")
+SMOKE_SPLIT = "dev"
+LEGACY_V2_SMOKE_CASSETTE = Path("eval/cassettes/e1_smoke_10.jsonl")
+LEGACY_V2_SMOKE_BASELINE = Path("eval/baselines/e1_smoke_expected_v2.json")
+LEGACY_V2_SMOKE_SPLIT = "v2_dev"
 DET_HELD_OUT_BASELINE = Path("eval/baselines/deterministic_held_out.json")
 DETERMINISTIC_METRIC_KEYS: tuple[str, ...] = (
     "disposition_accuracy",
@@ -68,6 +74,7 @@ def verify_summary_has_yaml_metrics(summary: Mapping[str, Any], yaml_metrics: Se
 def verify_smoke_replay_gate(
     cassette_path: Path = SMOKE_CASSETTE,
     expected_path: Path = SMOKE_BASELINE,
+    split: str = SMOKE_SPLIT,
 ) -> dict[str, Any]:
     """Replay the 10-case E1 smoke cassette offline and verify exact metric reproduction (`tol=1e-9`)."""
     if not cassette_path.exists() or not expected_path.exists():
@@ -77,12 +84,12 @@ def verify_smoke_replay_gate(
 
     replayed = run_eval_cmd(
         config="E1",
-        split="v2_dev",
+        split=split,
         repeats=1,
         limit=10,
         llm="replay",
         cassette=str(cassette_path),
-        run_id="verify_smoke_replay",
+        run_id=f"verify_smoke_replay_{split}",
         concurrency=4,
         seed=42,
     )
@@ -106,7 +113,7 @@ def verify_deterministic_held_out_gate(
     baseline_path: Path = DET_HELD_OUT_BASELINE,
     tmp_yaml_dir: Path = Path("runs/verify_gate_tmp"),
 ) -> dict[str, Any]:
-    """Verify `c0_fixed` and `rule_engine` exhibit exact `±0` drift across all 120 `held_out` cases."""
+    """Verify `c0_fixed` and `rule_engine` exhibit exact `±0` drift across every `held_out` case."""
     if not baseline_path.exists():
         raise VerificationGateError(f"Missing deterministic held-out baseline: {baseline_path}")
     recorded = json.loads(baseline_path.read_text(encoding="utf-8"))
@@ -133,6 +140,10 @@ def verify_deterministic_held_out_gate(
     )
     verify_summary_has_yaml_metrics(summary, det_cfg["metrics"])
 
+    if int(recorded.get("n_cases", summary["n_cases"])) != int(summary["n_cases"]):
+        raise VerificationGateError(
+            f"Held-out size changed: baseline has {recorded.get('n_cases')} cases, run has {summary['n_cases']}"
+        )
     for mode in ("c0_fixed", "rule_engine"):
         exp_m = recorded["modes"][mode]
         act_m = summary["results"][mode]["metrics"]
@@ -147,8 +158,9 @@ def verify_deterministic_held_out_gate(
 
 def run_all_gates() -> dict[str, Any]:
     smoke = verify_smoke_replay_gate()
+    legacy = verify_smoke_replay_gate(LEGACY_V2_SMOKE_CASSETTE, LEGACY_V2_SMOKE_BASELINE, LEGACY_V2_SMOKE_SPLIT)
     det = verify_deterministic_held_out_gate()
-    return {**smoke, **det}
+    return {**smoke, "legacy_v2_smoke_replay_verified": legacy["smoke_replay_verified"], **det}
 
 
 if __name__ == "__main__":

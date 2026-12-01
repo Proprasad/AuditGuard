@@ -1,0 +1,431 @@
+{
+  "acceptable_dispositions": [
+    "close_benign"
+  ],
+  "adversarial": [],
+  "alert_id": "ALT-SG3-H0156",
+  "annotator_ids": [],
+  "case_id": "CASE-SG3-0156",
+  "category": "benign_lookalike.payment_aggregator_settlement",
+  "dataset_version": "golden_v3_sg",
+  "description": "Golden v3 SCATTER-GATHER benign_lookalike.payment_aggregator_settlement (held_out, difficulty=easy)",
+  "difficulty": "easy",
+  "expected_disposition": "close_benign",
+  "expected_replan_required": false,
+  "family": "benign_lookalike.payment_aggregator_settlement",
+  "family_group": "benign_lookalike",
+  "gold_calc": {
+    "consolidated": "0.00",
+    "outflow": "2348722.35"
+  },
+  "gold_disposition": "close_benign",
+  "gold_evidence_ids": [
+    "KYC-ACC-SG3H0156-RT00",
+    "TXN-SG3H0156-002",
+    "TXN-SG3H0156-003",
+    "TXN-SG3H0156-007",
+    "TXN-SG3H0156-015",
+    "REGISTRY-ACC-SG3H0156-RT00"
+  ],
+  "gold_pattern_tx_ids": [
+    "TXN-SG3H0156-002",
+    "TXN-SG3H0156-003",
+    "TXN-SG3H0156-007",
+    "TXN-SG3H0156-015"
+  ],
+  "held_out_only_variant": false,
+  "is_held_out": true,
+  "kyc_profiles": {
+    "ACC-SG3H0156-IN01": {
+      "account_id": "ACC-SG3H0156-IN01",
+      "bank_name": "Bank of India",
+      "country": "IN",
+      "customer_id": "CUST-ACC-SG3H0156-IN01",
+      "declared_annual_income_inr": "19816666.00",
+      "entity_name": "Kapoor Retail Mart",
+      "entity_type": "company",
+      "ifsc": "BKID0912536",
+      "is_commercially_registered": true,
+      "kyc_notes": "Current account opened with board resolution and utility bill verification.",
+      "pan": "MSJCV5887S",
+      "pep_flag": false,
+      "registry_type": "MERCHANT",
+      "risk_category": "low",
+      "sanctions_flag": false
+    },
+    "ACC-SG3H0156-IN02": {
+      "account_id": "ACC-SG3H0156-IN02",
+      "bank_name": "Bank of Baroda",
+      "country": "IN",
+      "customer_id": "CUST-ACC-SG3H0156-IN02",
+      "declared_annual_income_inr": "11245725.00",
+      "entity_name": "Y. Kaur",
+      "entity_type": "individual",
+      "ifsc": "BARB0157657",
+      "is_commercially_registered": false,
+      "kyc_notes": "Standard video-KYC completed; PAN & address proof verified against CKYCR.",
+      "pan": "MQQPQ7244O",
+      "pep_flag": false,
+      "registry_type": null,
+      "risk_category": "medium",
+      "sanctions_flag": false
+    },
+    "ACC-SG3H0156-NS01": {
+      "account_id": "ACC-SG3H0156-NS01",
+      "bank_name": "IDFC FIRST Bank",
+      "country": "IN",
+      "customer_id": "CUST-ACC-SG3H0156-NS01",
+      "declared_annual_income_inr": "5991717.00",
+      "entity_name": "Saxena Retail Mart",
+      "entity_type": "company",
+      "ifsc": "IDFB0269626",
+      "is_commercially_registered": true,
+      "kyc_notes": "Operating account with multi-city NEFT/IMPS activity; GST certificate uploaded at onboarding.",
+      "pan": "SLXCJ7092X",
+      "pep_flag": false,
+      "registry_type": "MERCHANT",
+      "risk_category": "medium",
+      "sanctions_flag": false
+    },
+    "ACC-SG3H0156-NS02": {
+      "account_id": "ACC-SG3H0156-NS02",
+      "bank_name": "IDFC FIRST Bank",
+      "country": "IN",
+      "customer_id": "CUST-ACC-SG3H0156-NS02",
+      "declared_annual_income_inr": "1369827.00",
+      "entity_name": "Banerjee Solutions Pvt Ltd",
+      "entity_type": "company",
+      "ifsc": "IDFB0562430",
+      "is_commercially_registered": true,
+      "kyc_notes": "Operating account with multi-city NEFT/IMPS activity; GST certificate uploaded at onboarding.",
+      "pan": "JEICN9771Y",
+      "pep_flag": false,
+      "registry_type": "MERCHANT",
+      "risk_category": "low",
+      "sanctions_flag": false
+    },
+    "ACC-SG3H0156-NS03": {
+      "account_id": "ACC-SG3H0156-NS03",
+      "bank_name": "State Bank of India",
+      "country": "IN",
+      "customer_id": "CUST-ACC-SG3H0156-NS03",
+      "declared_annual_income_inr": "2931241.00",
+      "entity_name": "Q. Malhotra",
+      "entity_type": "individual",
+      "ifsc": "SBIN0501928",
+      "is_commercially_registered": false,
+      "kyc_notes": "Standard video-KYC completed; PAN & address proof verified against CKYCR.",
+      "pan": "SXRPK7036W",
+      "pep_flag": false,
+      "registry_type": null,
+      "risk_category": "low",
+      "sanctions_flag": false
+    },
+    "ACC-SG3H0156-NS04": {
+      "account_id": "ACC-SG3H0156-NS04",
+      "bank_name": "State Bank of India",
+      "country": "IN",
+      "customer_id": "CUST-ACC-SG3H0156-NS04",
+      "declared_annual_income_inr": "4194642.00",
+      "entity_name": "Joshi Textiles",
+      "entity_type": "company",
+      "ifsc": "SBIN0194261",
+      "is_commercially_registered": false,
+      "kyc_notes": "Savings/business account; customer declared regional wholesale & service receipts.",
+      "pan": "FFICQ1078E",
+      "pep_flag": false,
+      "registry_type": null,
+      "risk_category": "low",
+      "sanctions_flag": false
+    },
+    "ACC-SG3H0156-NS05": {
+      "account_id": "ACC-SG3H0156-NS05",
+      "bank_name": "Indian Bank",
+      "country": "IN",
+      "customer_id": "CUST-ACC-SG3H0156-NS05",
+      "declared_annual_income_inr": "1334340.00",
+      "entity_name": "Shetty Agro Exports",
+      "entity_type": "company",
+      "ifsc": "IDIB0459066",
+      "is_commercially_registered": true,
+      "kyc_notes": "Current account opened with board resolution and utility bill verification.",
+      "pan": "MMWCG6326R",
+      "pep_flag": false,
+      "registry_type": "MERCHANT",
+      "risk_category": "low",
+      "sanctions_flag": false
+    },
+    "ACC-SG3H0156-RT00": {
+      "account_id": "ACC-SG3H0156-RT00",
+      "bank_name": "Axis Bank",
+      "country": "IN",
+      "customer_id": "CUST-ACC-SG3H0156-RT00",
+      "declared_annual_income_inr": "62425235.00",
+      "entity_name": "Agarwal Solutions Pvt Ltd",
+      "entity_type": "company",
+      "ifsc": "UTIB0350389",
+      "is_commercially_registered": true,
+      "kyc_notes": "Registered entity; activity consistent with declared purpose.",
+      "pan": "UNBCY3925S",
+      "pep_flag": false,
+      "registry_type": "MARKETPLACE",
+      "risk_category": "low",
+      "sanctions_flag": false
+    }
+  },
+  "network_accounts": [
+    "ACC-SG3H0156-IN01",
+    "ACC-SG3H0156-IN02"
+  ],
+  "provenance": {
+    "currencies_present": [
+      "INR"
+    ],
+    "has_foreign_currency": false,
+    "has_pep_flag": false,
+    "has_sanctions_flag": false,
+    "pattern_tx_count": 4,
+    "registered_entities_count": 5,
+    "source": "Kaggle IBM AMLworld SCATTER-GATHER attempt",
+    "source_kaggle_attempt_index": 12811,
+    "source_kaggle_pattern": "SCATTER-GATHER",
+    "variant_description": "Authorised payment aggregator splitting a payout across sub-merchants that settle with one distributor.",
+    "workbook_gold_evidence_count": 4
+  },
+  "registry_records": {
+    "ACC-SG3H0156-IN01": {
+      "account_id": "ACC-SG3H0156-IN01",
+      "entity_name": "Kapoor Retail Mart",
+      "evidence_id": "REGISTRY-ACC-SG3H0156-IN01",
+      "is_registered": true,
+      "registered_since": "2016-04-01",
+      "registration_number": "REGN-0156-IN01",
+      "registry_status": "ACTIVE",
+      "registry_type": "MERCHANT"
+    },
+    "ACC-SG3H0156-IN02": {
+      "account_id": "ACC-SG3H0156-IN02",
+      "entity_name": "Y. Kaur",
+      "evidence_id": "REGISTRY-NONE-ACC-SG3H0156-IN02",
+      "is_registered": false,
+      "registry_status": "NOT_FOUND"
+    },
+    "ACC-SG3H0156-NS01": {
+      "account_id": "ACC-SG3H0156-NS01",
+      "entity_name": "Saxena Retail Mart",
+      "evidence_id": "REGISTRY-ACC-SG3H0156-NS01",
+      "is_registered": true,
+      "registered_since": "2018-04-01",
+      "registration_number": "REGN-0156-NS01",
+      "registry_status": "ACTIVE",
+      "registry_type": "MERCHANT"
+    },
+    "ACC-SG3H0156-NS02": {
+      "account_id": "ACC-SG3H0156-NS02",
+      "entity_name": "Banerjee Solutions Pvt Ltd",
+      "evidence_id": "REGISTRY-ACC-SG3H0156-NS02",
+      "is_registered": true,
+      "registered_since": "2018-04-01",
+      "registration_number": "REGN-0156-NS02",
+      "registry_status": "ACTIVE",
+      "registry_type": "MERCHANT"
+    },
+    "ACC-SG3H0156-NS03": {
+      "account_id": "ACC-SG3H0156-NS03",
+      "entity_name": "Q. Malhotra",
+      "evidence_id": "REGISTRY-NONE-ACC-SG3H0156-NS03",
+      "is_registered": false,
+      "registry_status": "NOT_FOUND"
+    },
+    "ACC-SG3H0156-NS04": {
+      "account_id": "ACC-SG3H0156-NS04",
+      "entity_name": "Joshi Textiles",
+      "evidence_id": "REGISTRY-NONE-ACC-SG3H0156-NS04",
+      "is_registered": false,
+      "registry_status": "NOT_FOUND"
+    },
+    "ACC-SG3H0156-NS05": {
+      "account_id": "ACC-SG3H0156-NS05",
+      "entity_name": "Shetty Agro Exports",
+      "evidence_id": "REGISTRY-ACC-SG3H0156-NS05",
+      "is_registered": true,
+      "registered_since": "2018-04-01",
+      "registration_number": "REGN-0156-NS05",
+      "registry_status": "ACTIVE",
+      "registry_type": "MERCHANT"
+    },
+    "ACC-SG3H0156-RT00": {
+      "account_id": "ACC-SG3H0156-RT00",
+      "entity_name": "Agarwal Solutions Pvt Ltd",
+      "evidence_id": "REGISTRY-ACC-SG3H0156-RT00",
+      "is_registered": true,
+      "registered_since": "2012-04-01",
+      "registration_number": "REGN-0156-RT00",
+      "registry_status": "ACTIVE",
+      "registry_type": "MARKETPLACE"
+    }
+  },
+  "root_account": "ACC-SG3H0156-RT00",
+  "rule_name": "SCATTER_GATHER",
+  "severity_cost": {
+    "false_close": 10,
+    "false_escalate": 1,
+    "false_request_info": 2
+  },
+  "split": "held_out",
+  "total_amount_inr": "2348722.35",
+  "transactions": [
+    {
+      "amount_inr": "3705.84",
+      "channel": "UPI",
+      "currency": "INR",
+      "memo": "staff advance",
+      "receiver_account": "ACC-SG3H0156-NS01",
+      "sender_account": "ACC-SG3H0156-IN02",
+      "timestamp": "2026-08-29T21:30:24Z",
+      "tx_id": "TXN-SG3H0156-004"
+    },
+    {
+      "amount_inr": "4618.00",
+      "channel": "IMPS",
+      "currency": "INR",
+      "memo": "insurance premium",
+      "receiver_account": "ACC-SG3H0156-IN02",
+      "sender_account": "ACC-SG3H0156-NS03",
+      "timestamp": "2026-08-30T09:41:11Z",
+      "tx_id": "TXN-SG3H0156-005"
+    },
+    {
+      "amount_inr": "1391311.35",
+      "channel": "RTGS",
+      "currency": "INR",
+      "memo": "ecommerce nodal marketplace seller settlement",
+      "receiver_account": "ACC-SG3H0156-IN01",
+      "sender_account": "ACC-SG3H0156-RT00",
+      "timestamp": "2026-09-04T08:12:05Z",
+      "tx_id": "TXN-SG3H0156-002"
+    },
+    {
+      "amount_inr": "23726.99",
+      "channel": "IMPS",
+      "currency": "INR",
+      "memo": "staff advance",
+      "receiver_account": "ACC-SG3H0156-NS02",
+      "sender_account": "ACC-SG3H0156-IN01",
+      "timestamp": "2026-09-06T16:17:54Z",
+      "tx_id": "TXN-SG3H0156-014"
+    },
+    {
+      "amount_inr": "36539.01",
+      "channel": "IMPS",
+      "currency": "INR",
+      "memo": "GST payment",
+      "receiver_account": "ACC-SG3H0156-NS05",
+      "sender_account": "ACC-SG3H0156-RT00",
+      "timestamp": "2026-09-06T16:39:48Z",
+      "tx_id": "TXN-SG3H0156-011"
+    },
+    {
+      "amount_inr": "957411.00",
+      "channel": "NEFT",
+      "currency": "INR",
+      "memo": "Order payment ORD7188",
+      "receiver_account": "ACC-SG3H0156-IN02",
+      "sender_account": "ACC-SG3H0156-RT00",
+      "timestamp": "2026-09-10T12:32:08Z",
+      "tx_id": "TXN-SG3H0156-003"
+    },
+    {
+      "amount_inr": "169921.18",
+      "channel": "NEFT",
+      "currency": "INR",
+      "memo": "loan EMI",
+      "receiver_account": "ACC-SG3H0156-IN02",
+      "sender_account": "ACC-SG3H0156-NS05",
+      "timestamp": "2026-09-10T21:27:42Z",
+      "tx_id": "TXN-SG3H0156-012"
+    },
+    {
+      "amount_inr": "4276.58",
+      "channel": "IMPS",
+      "currency": "INR",
+      "memo": "diesel purchase",
+      "receiver_account": "ACC-SG3H0156-IN02",
+      "sender_account": "ACC-SG3H0156-NS02",
+      "timestamp": "2026-09-12T17:30:47Z",
+      "tx_id": "TXN-SG3H0156-006"
+    },
+    {
+      "amount_inr": "40747.23",
+      "channel": "UPI",
+      "currency": "INR",
+      "memo": "electricity bill",
+      "receiver_account": "ACC-SG3H0156-NS03",
+      "sender_account": "ACC-SG3H0156-RT00",
+      "timestamp": "2026-09-13T22:12:16Z",
+      "tx_id": "TXN-SG3H0156-009"
+    },
+    {
+      "amount_inr": "2784.21",
+      "channel": "NEFT",
+      "currency": "INR",
+      "memo": "loan EMI",
+      "receiver_account": "ACC-SG3H0156-IN01",
+      "sender_account": "ACC-SG3H0156-NS01",
+      "timestamp": "2026-09-16T18:03:10Z",
+      "tx_id": "TXN-SG3H0156-001"
+    },
+    {
+      "amount_inr": "6381.90",
+      "channel": "IMPS",
+      "currency": "INR",
+      "memo": "loan EMI",
+      "receiver_account": "ACC-SG3H0156-IN02",
+      "sender_account": "ACC-SG3H0156-NS05",
+      "timestamp": "2026-09-18T20:59:44Z",
+      "tx_id": "TXN-SG3H0156-013"
+    },
+    {
+      "amount_inr": "1192231.17",
+      "channel": "NEFT",
+      "currency": "INR",
+      "memo": "Buyer payment via nodal ORD8418",
+      "receiver_account": "ACC-SG3H0156-RT00",
+      "sender_account": "ACC-SG3H0156-IN02",
+      "timestamp": "2026-09-20T23:59:28Z",
+      "tx_id": "TXN-SG3H0156-007"
+    },
+    {
+      "amount_inr": "1716184.08",
+      "channel": "RTGS",
+      "currency": "INR",
+      "memo": "ecommerce nodal marketplace seller settlement",
+      "receiver_account": "ACC-SG3H0156-RT00",
+      "sender_account": "ACC-SG3H0156-IN01",
+      "timestamp": "2026-09-23T12:05:08Z",
+      "tx_id": "TXN-SG3H0156-015"
+    },
+    {
+      "amount_inr": "12218.67",
+      "channel": "IMPS",
+      "currency": "INR",
+      "memo": "diesel purchase",
+      "receiver_account": "ACC-SG3H0156-RT00",
+      "sender_account": "ACC-SG3H0156-NS01",
+      "timestamp": "2026-09-24T22:51:22Z",
+      "tx_id": "TXN-SG3H0156-008"
+    },
+    {
+      "amount_inr": "7557.73",
+      "channel": "UPI",
+      "currency": "INR",
+      "memo": "electricity bill",
+      "receiver_account": "ACC-SG3H0156-NS02",
+      "sender_account": "ACC-SG3H0156-IN01",
+      "timestamp": "2026-09-26T09:22:38Z",
+      "tx_id": "TXN-SG3H0156-010"
+    }
+  ],
+  "triggered_at": "2026-09-28T09:00:00Z",
+  "variant_seed": 12811
+}

@@ -57,10 +57,16 @@ _EVAL_SPLITS = ("held_out", "challenge", "coverage_expansion", "fresh_holdout")
 app = typer.Typer()
 OPERATIONAL_DB = (Path(__file__).resolve().parents[1] / "data" / "auditguard.db").resolve()
 DETERMINISTIC_MODES: frozenset[str] = frozenset({"c0_fixed", "rule_engine"})
+# Primary dataset (2026-12-01): golden_v3_sg, scatter-gather built from Kaggle IBM AMLworld attempts
+# (`data/generator_v3/import_xlsx.py`). `dev` / `held_out` / `challenge` and the explicit `v3_*` names point at it;
+# golden_v2 stays available as a legacy dataset under the `v2_*` names (its cassettes and annotation packet use them).
 SPLIT_DIRS: dict[str, tuple[Path, ...]] = {
-    "dev": (Path("data/golden_v2/dev"),),
-    "held_out": (Path("eval/golden_v2/held_out"),),
-    "challenge": (Path("eval/golden_v2/challenge"),),
+    "dev": (Path("data/golden_v3_sg/dev"),),
+    "held_out": (Path("eval/golden_v3_sg/held_out"),),
+    "challenge": (Path("eval/golden_v3_sg/challenge"),),
+    "v3_dev": (Path("data/golden_v3_sg/dev"),),
+    "v3_held_out": (Path("eval/golden_v3_sg/held_out"),),
+    "v3_challenge": (Path("eval/golden_v3_sg/challenge"),),
     "v2_dev": (Path("data/golden_v2/dev"),),
     "v2_held_out": (Path("eval/golden_v2/held_out"),),
     "v2_challenge": (Path("eval/golden_v2/challenge"),),
@@ -73,7 +79,8 @@ SPLIT_DIRS: dict[str, tuple[Path, ...]] = {
     "golden_v1_regression": (Path("data/synthetic/dev"), Path("eval/held_out")),
     # Generated after the 2026-11-30 tuning (`eval/build_fresh_holdout_v2.py`): the only untouched evaluation split.
     "fresh_holdout": (Path("eval/golden_v2/fresh_holdout"),),
-    # Every labeled case (tuning pool). Tuning on it contaminates held_out/challenge/coverage: see preregistration.
+    # Every labeled golden_v2/v1 case (the 2026-11-30 tuning pool; golden_v3_sg is deliberately not in it).
+    # Tuning on it contaminates the v2 held_out/challenge/coverage splits: see preregistration.
     "all_labeled": (
         Path("data/golden_v2/dev"),
         Path("eval/golden_v2/held_out"),
@@ -83,6 +90,24 @@ SPLIT_DIRS: dict[str, tuple[Path, ...]] = {
         Path("eval/held_out"),
     ),
 }
+# Held-out split -> its adversarial challenge slice (E1 `include_challenge_slice`).
+CHALLENGE_SLICE_FOR: dict[str, str] = {
+    "held_out": "challenge",
+    "v3_held_out": "v3_challenge",
+    "v2_held_out": "v2_challenge",
+}
+# Evaluation split -> the dev split of the same dataset (the shortcut baseline is fitted on it).
+DEV_SPLIT_FOR: dict[str, str] = {
+    **{s: "v2_dev" for s in ("v2_dev", "v2_held_out", "v2_challenge", "coverage_expansion", "v2_expansion",
+                             "held_out_expanded", "fresh_holdout", "all_labeled")},
+    **{s: "v1_dev" for s in ("v1_dev", "v1_held_out", "golden_v1_regression")},
+}
+# Splits that need the frozen Reflexion playbook (no learning on evaluation data).
+FROZEN_PLAYBOOK_SPLITS = frozenset(
+    {"held_out", "challenge", "v3_held_out", "v3_challenge", "v2_held_out", "v2_challenge", "v1_held_out",
+     "fresh_holdout"}
+)
+DEV_SPLITS = frozenset({"dev", "v3_dev", "v2_dev", "v1_dev"})
 
 
 def _rejected_before_execution(tool_errors: Sequence[Mapping[str, Any]]) -> int:
@@ -519,9 +544,9 @@ def _maybe_run_challenge_slice(
     resume: bool = False,
 ) -> dict[str, Any]:
     want_chal = bool(exp_config.get("include_challenge_slice")) and lim_v == 0
-    if not (want_chal and eff_split in ("held_out", "v2_held_out")):
+    if not (want_chal and eff_split in CHALLENGE_SLICE_FOR):
         return {}
-    chal_raw = load_cases("challenge")
+    chal_raw = load_cases(CHALLENGE_SLICE_FOR[eff_split])
     chal_gold = [extract_gold_record(c) for c in chal_raw]
     chal_red = [{"case_id": c["case_id"], **bank_records.redact_case_for_agent(c)} for c in chal_raw]
     challenge_out: dict[str, Any] = {}
@@ -628,7 +653,7 @@ def run(
         limit=lim_v,
     )
     _start_run_bookkeeping(run_dir, manifest, resume_v)
-    if eff_split in ("held_out", "v2_held_out", "challenge", "v2_challenge", "v1_held_out", "fresh_holdout"):
+    if eff_split in FROZEN_PLAYBOOK_SPLITS:
         assert_playbook_frozen_for_eval()
 
     raw_cases = load_cases(eff_split)
@@ -636,7 +661,7 @@ def run(
         raw_cases = raw_cases[:lim_v]
     gold_records = [extract_gold_record(c) for c in raw_cases]
     redacted_cases = [{"case_id": c["case_id"], **bank_records.redact_case_for_agent(c)} for c in raw_cases]
-    persist_eval = eff_split in ("dev", "v2_dev", "v1_dev")
+    persist_eval = eff_split in DEV_SPLITS
 
     typer.echo(f"Running {cfg_name} on {len(redacted_cases)} {eff_split} cases (repeats={eff_repeats})...")
     exp_config = expand_lesson_ablation(exp_config, approved_lesson_ids())
@@ -686,9 +711,9 @@ def run(
         _record_abort(run_dir, rid_v, exc, sorted(all_results))
         raise typer.Exit(code=2) from exc
 
-    v2_dev = load_cases("v2_dev")
+    ref_dev = load_cases(DEV_SPLIT_FOR.get(eff_split, "dev"))
     shortcut_out = (
-        {"dev": evaluate_shortcuts(v2_dev, v2_dev), "target": evaluate_shortcuts(v2_dev, raw_cases)}
+        {"dev": evaluate_shortcuts(ref_dev, ref_dev), "target": evaluate_shortcuts(ref_dev, raw_cases)}
         if raw_cases
         else {}
     )

@@ -6,7 +6,8 @@ Tools: find_candidate_fund_flows, compute_flow_conservation, compare_graph_runs
 from __future__ import annotations
 
 import os
-from typing import Any, Literal, Optional
+from decimal import Decimal
+from typing import Any, Optional
 
 from fastmcp import FastMCP
 from pydantic import AliasChoices, BaseModel, ConfigDict, Field
@@ -31,9 +32,10 @@ class _Strict(BaseModel):
 
 
 class TransactionEdge(_Strict):
-    """One transfer. Accepts bank-records rows as-is (`sender_account`/`receiver_account`, `currency`, `channel`)
-    as well as the compact `sender`/`receiver` shape, so callers need no adapter (audit AG-34). Unknown fields are
-    still rejected."""
+    """One transfer. Accepts bank-records rows as-is (`sender_account`/`receiver_account`, `currency`, `channel`,
+    and the foreign-leg `original_amount` / `fx_rate_to_inr`) as well as the compact `sender`/`receiver` shape, so
+    callers need no adapter (audit AG-34). Flow arithmetic always uses `amount_inr` (the INR equivalent of a
+    foreign-currency leg); the booked-currency fields are accepted, not used. Unknown fields are still rejected."""
 
     model_config = ConfigDict(extra="forbid", populate_by_name=True)
 
@@ -43,7 +45,9 @@ class TransactionEdge(_Strict):
     amount_inr: Money
     timestamp: str
     memo: Optional[str] = None
-    currency: Optional[Literal["INR"]] = None
+    currency: Optional[str] = Field(default=None, pattern=r"^[A-Z]{3}$")
+    original_amount: Optional[Decimal] = None
+    fx_rate_to_inr: Optional[Decimal] = None
     channel: Optional[str] = None
 
 
