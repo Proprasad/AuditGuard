@@ -1,37 +1,35 @@
 """
-MCP Server: compliance-kb (READ) — Retrieval v2 Engine.
+MCP Server: compliance-kb (READ) — Retrieval v2 Engine over Corpus v2 (regulatory passages + internal SOPs).
 
-Implements 4 distinct, benchmarkable retrieval pipelines over Corpus v2 (>= 150 verifiable
-regulatory passages + separated `source_type: "internal"` SOPs):
-  1. `bm25_only`         : Stopword-filtered Okapi BM25 (`k1=1.5, b=0.75`)
-  2. `dense_only`        : L2-normalized float32 dense semantic SVD embeddings (dim=96) over
-                           word + char 3/4-gram + AML concept features (optional BGE-M3 hook)
-  3. `hybrid_rrf`        : Reciprocal Rank Fusion (`rrf_k` from `PolicyConfig.retrieval`) of BM25 + Dense
-  4. `hybrid_rrf_rerank` : `hybrid_rrf` + calibrated cross-feature lexical/dense/phrase/ID reranker
-
-Includes calibrated abstention for out-of-scope queries (`abstained=True`, `clauses=[]`)
-and optional `source_type` filtering (`"all" | "regulatory" | "internal"`).
-Tools: `search_regulations`, `get_clause_by_id`.
+Pipelines: `bm25_only` (Okapi BM25, k1/b from config); `dense_only` (builtin: LSA, i.e. SVD of word + char 3/4-gram
++ AML concept TF-IDF, blended with a sparse subword cosine; neural: the `retrieval.embedding_model` bi-encoder);
+`hybrid_rrf` (Reciprocal Rank Fusion of both); `hybrid_rrf_rerank` (RRF + the builtin weighted reranker, or the
+cross-encoder under `backend: neural`). Calibrated abstention (`abstained=True`, `clauses=[]`) and `source_type`
+filtering. An unavailable knowledge base or neural backend raises `KnowledgeBaseUnavailable` (code-prefixed MCP
+tool error), never an abstention. Tools: `search_regulations`, `get_clause_by_id`.
 """
 
 from __future__ import annotations
 
 import asyncio
 from collections import Counter
-import json
 import logging
 import math
 import os
-from pathlib import Path
 import re
 from typing import Any, Literal
 
 from fastmcp import FastMCP
+from fastmcp.exceptions import ToolError
 import numpy as np
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from src.config import get_policy
-from src.mcp_servers import neural_retrieval
+from src.knowledge import store as kb_store
+from src.knowledge.store import KnowledgeBaseUnavailable as KnowledgeBaseUnavailable  # re-exported
+from src.mcp_servers import neural_retrieval, retrieval_query
+from src.mcp_servers.neural_retrieval import active_backend as active_backend  # re-exported
+from src.mcp_servers.neural_retrieval import set_backend_override as set_backend_override  # re-exported
 from src.mcp_servers.annotations import READ_ONLY_TOOL
 from src.mcp_servers.retrieval_lexicon import _STOPWORDS, DOMAIN_CONCEPTS
 
@@ -43,20 +41,9 @@ mcp = FastMCP(
 
 RetrievalMode = Literal["hybrid_rrf_rerank", "hybrid_rrf", "bm25_only", "dense_only", "vector_only"]
 SourceFilter = Literal["all", "regulatory", "internal"]
+EvidenceStatus = Literal["sufficient", "partial", "no_relevant_evidence"]
 
 logger = logging.getLogger("auditguard.compliance_kb")
-_BACKEND_OVERRIDE: str | None = None
-_NEURAL_WARNED = False
-
-
-def set_backend_override(backend: str | None) -> None:
-    """Process-level override of `retrieval.backend` (used by `retrieval-bench --backend`)."""
-    global _BACKEND_OVERRIDE
-    _BACKEND_OVERRIDE = backend
-
-
-def _active_backend() -> str:
-    return _BACKEND_OVERRIDE or get_policy().retrieval.backend
 
 
 # Empirically selected default mode (verified by `python -m src.cli retrieval-bench --report` & pytest).
@@ -75,7 +62,7 @@ class SearchRegulationsInput(_Strict):
     top_k: int = Field(default=5, ge=1, le=20)
     decompose: bool = Field(
         default=True,
-        description="If True, decompose compound `;` / `and` queries into sub-queries and merge via RRF",
+        description="If True, search each `;`-separated part of the query too and merge the results via RRF",
     )
     mode: RetrievalMode = DEFAULT_RETRIEVAL_MODE
     source_type: SourceFilter = "all"
@@ -93,6 +80,13 @@ class RegulationClause(_Strict):
     source_url: str = ""
     retrieval_date: str = ""
     human_verified: bool = False
+    # Provenance (RAG contract 2): where the passage comes from and exactly which text was retrieved.
+    clause_number: str = ""
+    doc_id: str = ""
+    doc_version: str = ""
+    locator: str = ""
+    source_format: str = ""
+    content_sha256: str = ""
 
 
 class SearchRegulationsOutput(_Strict):
@@ -102,6 +96,10 @@ class SearchRegulationsOutput(_Strict):
     retrieval_method: str
     abstained: bool = False
     abstain_reason: str = ""
+    # sufficient | partial (some `;` parts found nothing) | no_relevant_evidence (abstained)
+    evidence_status: EvidenceStatus = "sufficient"
+    backend: str = "builtin"
+    kb_version: str = ""
 
 
 class GetClauseInput(_Strict):
@@ -214,7 +212,7 @@ class HybridRegulatoryIndex:
         for idx, tf_map in enumerate(self.doc_tf):
             dl = self.doc_lens[idx]
             total = 0.0
-            for qt in q_toks:
+            for qt in set(q_toks):  # a repeated query word counts once
                 df = self.doc_freqs.get(qt, 0)
                 if df == 0:
                     continue
@@ -342,19 +340,27 @@ class HybridRegulatoryIndex:
         q_toks = _content_tokens(query)
         bm25_all, matched_terms = self.bm25_scores_all(query)
         dense_all = self.dense_scores_all(query)
-        neural = self._neural() if _active_backend() == "neural" else None
+        neural = self._neural() if active_backend() == "neural" else None
         best_bm25_idx = max(allowed, key=lambda i: bm25_all[i])
         top_bm25 = bm25_all[best_bm25_idx]
         top_dense = max((dense_all[i] for i in allowed), default=0.0)
         top_cov = self._top_term_coverage(q_toks, best_bm25_idx)
         abstain, reason = self._should_abstain(mode, top_bm25, top_dense, top_cov, matched_terms, len(q_toks))
-        if abstain:
+        # A query that is mainly a clause reference ("Rule 3 PMLR") is answered by the referenced clauses first and
+        # is not abstained on; references inside longer descriptive queries are left to the normal signals.
+        exact = (
+            [allowed[p] for p in retrieval_query.structured_matches(query, [self.clauses[i] for i in allowed])]
+            if retrieval_query.reference_centric(query)
+            else []
+        )
+        if abstain and not exact:
             return [], True, reason
 
         if mode == "bm25_only":
-            ranked = sorted(allowed, key=lambda i: -bm25_all[i])[:top_k]
+            ranked = sorted(allowed, key=lambda i: -bm25_all[i])
             denom = max(top_bm25, 1e-6)
-            hits = [(i, round(bm25_all[i] / denom, 4)) for i in ranked if bm25_all[i] > 0]
+            scored = [(i, round(bm25_all[i] / denom, 4)) for i in ranked if bm25_all[i] > 0]
+            hits = retrieval_query.promote(scored, exact, top_k)
             return [self.clauses[i].model_copy(update={"relevance_score": s}) for i, s in hits], False, ""
 
         if neural is not None:  # abstention above stays on the calibrated builtin signals
@@ -365,7 +371,8 @@ class HybridRegulatoryIndex:
             return [self.clauses[i].model_copy(update={"relevance_score": s}) for i, s in hits], False, ""
 
         final, empty_reason = self._fuse_and_rank(query, allowed, top_k, mode, bm25_all, dense_all, neural)
-        if empty_reason:
+        final = retrieval_query.promote(final, exact, top_k)
+        if not final:
             return [], True, empty_reason
         return [self.clauses[i].model_copy(update={"relevance_score": s}) for i, s in final], False, ""
 
@@ -406,21 +413,12 @@ class HybridRegulatoryIndex:
         return final, ""
 
     def _neural(self) -> Any:
-        """The cached neural retriever, or None (with one warning) when the [rag] extra is unavailable."""
-        global _NEURAL_WARNED
-        cfg = get_policy().retrieval
+        """The cached neural retriever. Fails loudly instead of silently serving the builtin path."""
         try:
-            return neural_retrieval.get_neural_retriever(
-                [f"{c.title}. {c.text}" for c in self.clauses],
-                cfg.embedding_model,
-                cfg.reranker_model,
-                cfg.embedding_query_prefix,
-            )
+            return neural_retrieval.get_neural_retriever([(c.clause_id, f"{c.title}. {c.text}") for c in self.clauses])
         except neural_retrieval.NeuralBackendUnavailable as exc:
-            if not _NEURAL_WARNED:
-                logger.warning("retrieval.backend=neural unavailable (%s); using the builtin path", exc)
-                _NEURAL_WARNED = True
-            return None
+            logger.error("retrieval backend 'neural' is configured but unavailable: %s", exc)
+            raise KnowledgeBaseUnavailable("KB_BACKEND_UNAVAILABLE", str(exc)) from exc
 
     def search(
         self,
@@ -434,25 +432,21 @@ class HybridRegulatoryIndex:
 
 
 _index_singleton: HybridRegulatoryIndex | None = None
+_index_version: str | None = None
+_index_error: KnowledgeBaseUnavailable | None = None
 
 
 def reset_regulatory_index() -> None:
-    global _index_singleton
-    _index_singleton = None
+    global _index_singleton, _index_version, _index_error
+    _index_singleton, _index_version, _index_error = None, None, None
+    kb_store.clear_caches()
 
 
-def get_regulatory_index() -> HybridRegulatoryIndex:
-    global _index_singleton
-    if _index_singleton is not None:
-        return _index_singleton
-    corpus_path = Path(__file__).resolve().parents[2] / "data" / "regulatory_corpus" / "indian_aml_corpus.jsonl"
+def clauses_from_records(records: list[dict[str, Any]]) -> list[RegulationClause]:
+    """Published passage records → `RegulationClause` (field values exactly as before the store existed)."""
     clauses: list[RegulationClause] = []
-    if corpus_path.exists():
-        for line in corpus_path.read_text(encoding="utf-8").splitlines():
-            line = line.strip()
-            if not line:
-                continue
-            rec = json.loads(line)
+    for rec in records:
+        try:
             clauses.append(
                 RegulationClause(
                     clause_id=str(rec["passage_id"]),
@@ -466,96 +460,115 @@ def get_regulatory_index() -> HybridRegulatoryIndex:
                     source_url=str(rec.get("source_url", "")),
                     retrieval_date=str(rec.get("retrieval_date", "")),
                     human_verified=bool(rec.get("human_verified", False)),
+                    clause_number=str(rec.get("clause_number", "")),
+                    **{k: str(v) for k, v in (rec.get("_provenance") or {}).items()},
                 )
             )
-    _index_singleton = HybridRegulatoryIndex(clauses)
-    return _index_singleton
+        except (KeyError, TypeError, AttributeError, ValidationError) as exc:
+            raise KnowledgeBaseUnavailable("KB_INDEX_INCONSISTENT", f"passage {rec.get('passage_id')}: {exc}") from exc
+    return clauses
+
+
+def _load_index() -> tuple[HybridRegulatoryIndex, KnowledgeBaseUnavailable | None]:
+    """The index over what is served, rebuilt when that can change (new published version, or a new day)."""
+    global _index_singleton, _index_version, _index_error
+    key = kb_store.serving_key()
+    if _index_singleton is not None and key == _index_version:
+        return _index_singleton, _index_error
+    try:
+        _, records = kb_store.load_published_records()
+        index, error = HybridRegulatoryIndex(clauses_from_records(records)), None
+    except KnowledgeBaseUnavailable as exc:
+        if exc.code != "KB_NOT_INITIALISED":
+            raise
+        index, error = HybridRegulatoryIndex([]), exc
+    _index_singleton, _index_version, _index_error = index, kb_store.serving_key(), error
+    return index, error
+
+
+def get_regulatory_index() -> HybridRegulatoryIndex:
+    """The process-wide index (empty when nothing is published; `require_regulatory_index` rejects that)."""
+    return _load_index()[0]
+
+
+def require_regulatory_index() -> HybridRegulatoryIndex:
+    """The index, or `KnowledgeBaseUnavailable` when there is nothing to search (missing or empty corpus)."""
+    idx, error = _load_index()
+    if error is not None:
+        raise error
+    if not idx.clauses:
+        raise KnowledgeBaseUnavailable("KB_EMPTY", "the published knowledge base has no passages")
+    return idx
+
+
+def ensure_ready() -> None:
+    """Fail at server start, not on the first search, when the corpus or the configured backend cannot serve."""
+    idx = require_regulatory_index()
+    if active_backend() == "neural":
+        idx._neural()
 
 
 def _sync_search_regulations(params: SearchRegulationsInput) -> SearchRegulationsOutput:
-    idx = get_regulatory_index()
-    query = params.query
-    use_decomp = params.mode in ("hybrid_rrf_rerank", "hybrid_rrf") and params.decompose and (";" in query)
-    if use_decomp:
-        rrf_k = get_policy().retrieval.rrf_k
-        parts = [p.strip() for p in query.split(";") if len(p.strip()) >= 8][:3]
-        if len(parts) >= 2:
-            rrf_merged: dict[str, float] = {}
-            clause_map: dict[str, RegulationClause] = {}
-            # Always include full-query ranking alongside sub-queries to preserve single-topic recall@1.
-            full_hits, full_abstain, full_reason = idx.search_with_status(
-                query, top_k=max(params.top_k, 8), mode=params.mode, source_type=params.source_type
-            )
-            if full_abstain and all(
-                idx.search_with_status(sq, top_k=3, mode=params.mode, source_type=params.source_type)[1] for sq in parts
-            ):
-                return SearchRegulationsOutput(
-                    status="ok",
-                    clauses=[],
-                    query_used=query,
-                    retrieval_method=f"decomposed+{params.mode}",
-                    abstained=True,
-                    abstain_reason=full_reason,
-                )
-            for rank, c in enumerate(full_hits, start=1):
-                rrf_merged[c.clause_id] = rrf_merged.get(c.clause_id, 0.0) + (1.4 / (rrf_k + rank))
-                clause_map[c.clause_id] = c
-            for sq in parts:
-                sub_hits, sub_abstain, _ = idx.search_with_status(
-                    sq, top_k=max(params.top_k, 6), mode=params.mode, source_type=params.source_type
-                )
-                if sub_abstain:
-                    continue
-                for rank, c in enumerate(sub_hits, start=1):
-                    rrf_merged[c.clause_id] = rrf_merged.get(c.clause_id, 0.0) + (0.8 / (rrf_k + rank))
-                    clause_map[c.clause_id] = c
-            top_ids = sorted(rrf_merged, key=lambda cid: -rrf_merged[cid])[: params.top_k]
-            max_m = max(rrf_merged.values(), default=1.0) or 1.0
-            clauses = [
-                clause_map[cid].model_copy(update={"relevance_score": round(rrf_merged[cid] / max_m, 4)})
-                for cid in top_ids
-            ]
-            return SearchRegulationsOutput(
-                status="ok",
-                clauses=clauses,
-                query_used=query,
-                retrieval_method=f"decomposed+{params.mode}",
-                abstained=len(clauses) == 0,
-                abstain_reason="" if clauses else full_reason,
-            )
-
+    idx = require_regulatory_index()
+    meta = {"backend": active_backend(), "kb_version": kb_store.version_label()}
+    parts = retrieval_query.split_parts(params.query) if params.decompose else []
+    if params.mode in ("hybrid_rrf_rerank", "hybrid_rrf") and len(parts) >= 2:
+        cfg = get_policy().retrieval
+        hits, abstained, reason, empty = retrieval_query.decomposed(
+            params.query,
+            parts,
+            lambda q, k: idx.search_with_status(q, top_k=k, mode=params.mode, source_type=params.source_type),
+            top_k=params.top_k,
+            rrf_k=cfg.rrf_k,
+            full_weight=float(cfg.decomposition_weights.full),
+            part_weight=float(cfg.decomposition_weights.part),
+        )
+        status: EvidenceStatus = "no_relevant_evidence" if abstained else ("partial" if empty else "sufficient")
+        return SearchRegulationsOutput(
+            clauses=[c.model_copy(update={"relevance_score": score}) for c, score in hits],
+            query_used=params.query,
+            retrieval_method=f"decomposed+{params.mode}",
+            abstained=abstained,
+            abstain_reason=reason,
+            evidence_status=status,
+            **meta,
+        )
     clauses, abstained, reason = idx.search_with_status(
-        query, top_k=params.top_k, mode=params.mode, source_type=params.source_type
+        params.query, top_k=params.top_k, mode=params.mode, source_type=params.source_type
     )
     return SearchRegulationsOutput(
-        status="ok",
         clauses=clauses,
-        query_used=query,
+        query_used=params.query,
         retrieval_method=params.mode,
         abstained=abstained,
         abstain_reason=reason,
+        evidence_status="no_relevant_evidence" if abstained else "sufficient",
+        **meta,
     )
 
 
 @mcp.tool(annotations=READ_ONLY_TOOL)
 async def search_regulations(params: SearchRegulationsInput) -> SearchRegulationsOutput:
     """Search the Indian AML/KYC regulatory corpus and internal SOPs with calibrated abstention."""
-    return await asyncio.to_thread(_sync_search_regulations, params)
+    try:
+        return await asyncio.to_thread(_sync_search_regulations, params)
+    except KnowledgeBaseUnavailable as exc:
+        raise ToolError(str(exc)) from exc
 
 
 def _sync_get_clause(clause_id: str) -> dict[str, Any]:
-    idx = get_regulatory_index()
+    try:
+        idx = require_regulatory_index()
+    except KnowledgeBaseUnavailable as exc:
+        return {"status": "error", "error_code": exc.code, "message": str(exc), "clause_id": clause_id}
     for clause in idx.clauses:
         if clause.clause_id == clause_id:
             return {"status": "ok", **clause.model_copy(update={"relevance_score": 1.0}).model_dump()}
-    return {
-        "status": "error",
-        "error_code": "CLAUSE_NOT_FOUND",
-        "message": f"No clause found with ID: {clause_id}",
-        "clause_id": clause_id,
-        "source": "unknown",
-        "relevance_score": 0.0,
-    }
+    history = kb_store.history_error(clause_id)  # superseded, withdrawn, expired or quarantined: not citable
+    if history is not None:
+        return history
+    missing = {"error_code": "CLAUSE_NOT_FOUND", "message": f"No clause found with ID: {clause_id}"}
+    return {"status": "error", **missing, "clause_id": clause_id, "source": "unknown", "relevance_score": 0.0}
 
 
 @mcp.tool(annotations=READ_ONLY_TOOL)
@@ -567,5 +580,6 @@ async def get_clause_by_id(params: GetClauseInput) -> dict[str, Any]:
 if __name__ == "__main__":
     from src.mcp_servers.http_auth import serve_mcp_http
 
+    ensure_ready()
     port = int(os.getenv("MCP_COMPLIANCE_KB_PORT", "8010"))
     serve_mcp_http(mcp, port=port)

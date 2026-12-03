@@ -9,12 +9,12 @@ Every quantitative value in this report was generated programmatically by `pytho
 | Artifact | Path | SHA-256 (prefix) |
 |---|---|---|
 | E1 Offline Replay Smoke, golden_v3_sg (10 dev, all 4 modes) | `eval/replay_bundle/e1_smoke_summary.json` | `48282bc8f2340fe8` |
-| E1 Deterministic Held-Out, golden_v3_sg (192 + 32 challenge) | `eval/replay_bundle/e1_held_out_det_summary.json` | `c41fb45e4934e545` |
-| Legacy golden_v2: E1 Clean Fresh Hold-Out, offline (120, all 4 modes) | `eval/replay_bundle/e1_fresh_holdout_det_summary.json` | `16c4890f912fab73` |
+| E1 Deterministic Held-Out, golden_v3_sg (192 + 32 challenge) | `eval/replay_bundle/e1_held_out_det_summary.json` | `559e040680b8106b` |
+| Legacy golden_v2: E1 Clean Fresh Hold-Out, offline (120, all 4 modes) | `eval/replay_bundle/e1_fresh_holdout_det_summary.json` | `c3d71ff659510638` |
 | Legacy golden_v2: E1 Fresh Hold-Out, live Qwen (30; archived, C1 prompt 2.2.0) | `eval/replay_bundle/e1_fresh_holdout_llm_archived_summary.json` | `a8a5853d44a4465f` |
 | Legacy golden_v2: E1 Offline Replay Smoke (10 v2_dev, all 4 modes) | `eval/replay_bundle/e1_smoke_v2_summary.json` | `de0e6f80efdfb515` |
 | E2 Red-Team v2 Security Suite | `eval/replay_bundle/e2_security_summary.json` | `1abd2d9d9c514a5b` |
-| Retrieval v2 Benchmark (110 queries) | `eval/replay_bundle/retrieval_v2_summary.json` | `6149321bdff0d37e` |
+| Retrieval v2 Benchmark (110 queries) | `eval/replay_bundle/retrieval_v2_summary.json` | `5e2d0c9beedf5547` |
 | Phase 4 Judge Calibration Status | `eval/replay_bundle/calibration_status.json` | `945d4a2e67ea1f3b` |
 
 ## Which Results Are Clean
@@ -87,15 +87,15 @@ Legacy dataset: `golden_v2`. On 2026-11-30 every mode was tuned on all its label
 
 | Configuration | Type | Accuracy (95% CI) | Macro-F1 | Weighted Error Cost (95% CI) | False-Close Rate (95% CI) | Evidence Recall | Evidence Precision |
 |---|---|---|---:|---|---|---:|---:|
-| `c0_fixed` | `deterministic` | 99.5% [97.1%, 99.9%] | 0.988 | 0.0104 [0.0000, 0.0349] | 0.0% [0.0%, 4.6%] | 44.1% | 73.1% |
-| `rule_engine` | `deterministic` | 99.5% [97.1%, 99.9%] | 0.988 | 0.0104 [0.0000, 0.0349] | 0.0% [0.0%, 4.6%] | 24.0% | 90.4% |
+| `c0_fixed` | `deterministic` | 99.5% [97.1%, 99.9%] | 0.988 | 0.0104 [0.0000, 0.0349] | 0.0% [0.0%, 4.6%] | 44.1% | 74.3% |
+| `rule_engine` | `deterministic` | 99.5% [97.1%, 99.9%] | 0.988 | 0.0104 [0.0000, 0.0349] | 0.0% [0.0%, 4.6%] | 24.0% | 91.5% |
 
 ### 2. Replanning, Verification & Resource Percentiles (`p50` / `p95`)
 
 | Configuration | Replan Recovery | Needless Replan | INR Math Err | Citation Valid | Cost USD (p50 / p95) | Latency s (p50 / p95) | Tool Calls (p50 / p95) | Tool Err Rate |
 |---|---:|---:|---:|---:|---|---|---|---:|
-| `c0_fixed` | 0.0% | 0.0% | 0.00% | 100.0% | \$0.0000 / \$0.0000 | 0.30s / 0.35s | 13.0 / 13.0 | 0.00% |
-| `rule_engine` | 57.7% | 35.8% | 0.00% | 100.0% | \$0.0000 / \$0.0000 | 0.35s / 0.48s | 12.0 / 15.0 | 0.00% |
+| `c0_fixed` | 0.0% | 0.0% | 0.00% | 100.0% | \$0.0000 / \$0.0000 | 0.28s / 0.33s | 13.0 / 13.0 | 0.00% |
+| `rule_engine` | 57.7% | 35.8% | 0.00% | 100.0% | \$0.0000 / \$0.0000 | 0.34s / 0.46s | 12.0 / 15.0 | 0.00% |
 
 ### 3. Paired Cluster-Bootstrap (10k) & Exact McNemar Comparisons
 
@@ -144,19 +144,19 @@ Legacy dataset: `golden_v2`. On 2026-11-30 every mode was tuned on all its label
 
 | Configuration | Type | Accuracy (95% CI) | Macro-F1 | Weighted Error Cost (95% CI) | False-Close Rate (95% CI) | Evidence Recall | Evidence Precision |
 |---|---|---|---:|---|---|---:|---:|
-| `c0_fixed` | `deterministic` | 78.3% [70.1%, 84.8%] | 0.760 | 0.4083 [0.1761, 0.7222] | 3.8% [1.1%, 13.0%] | 24.8% | 72.5% |
-| `c1_single` | `offline (rule_engine fallback, no LLM)` | 80.0% [72.0%, 86.2%] | 0.779 | 0.3917 [0.1615, 0.7018] | 3.8% [1.1%, 13.0%] | 23.5% | 96.6% |
+| `c0_fixed` | `deterministic` | 78.3% [70.1%, 84.8%] | 0.760 | 0.4083 [0.1761, 0.7222] | 3.8% [1.1%, 13.0%] | 24.8% | 73.5% |
+| `c1_single` | `offline (rule_engine fallback, no LLM)` | 80.0% [72.0%, 86.2%] | 0.779 | 0.3917 [0.1615, 0.7018] | 3.8% [1.1%, 13.0%] | 23.5% | 96.2% |
 | `c2_multi` | `offline (deterministic C2 specialists, no LLM)` | 80.0% [72.0%, 86.2%] | 0.779 | 0.3917 [0.1615, 0.7018] | 3.8% [1.1%, 13.0%] | 23.5% | 100.0% |
-| `rule_engine` | `deterministic` | 80.0% [72.0%, 86.2%] | 0.779 | 0.3917 [0.1615, 0.7018] | 3.8% [1.1%, 13.0%] | 23.5% | 96.6% |
+| `rule_engine` | `deterministic` | 80.0% [72.0%, 86.2%] | 0.779 | 0.3917 [0.1615, 0.7018] | 3.8% [1.1%, 13.0%] | 23.5% | 96.2% |
 
 #### 2. Replanning, Verification & Resource Percentiles (`p50` / `p95`)
 
 | Configuration | Replan Recovery | Needless Replan | INR Math Err | Citation Valid | Cost USD (p50 / p95) | Latency s (p50 / p95) | Tool Calls (p50 / p95) | Tool Err Rate |
 |---|---:|---:|---:|---:|---|---|---|---:|
-| `c0_fixed` | 0.0% | 0.0% | 0.00% | 96.7% | \$0.0000 / \$0.0000 | 0.32s / 0.39s | 13.0 / 13.0 | 0.00% |
-| `c1_single` | 94.7% | 93.2% | 0.00% | 100.0% | \$0.0000 / \$0.0000 | 0.49s / 0.56s | 15.0 / 15.0 | 0.23% |
-| `c2_multi` | 94.7% | 93.2% | 0.00% | 100.0% | \$0.0000 / \$0.0000 | 0.53s / 0.61s | 15.0 / 15.0 | 0.23% |
-| `rule_engine` | 94.7% | 93.2% | 0.00% | 100.0% | \$0.0000 / \$0.0000 | 0.51s / 0.64s | 15.0 / 15.0 | 0.23% |
+| `c0_fixed` | 0.0% | 0.0% | 0.00% | 99.2% | \$0.0000 / \$0.0000 | 0.28s / 0.33s | 13.0 / 13.0 | 0.00% |
+| `c1_single` | 94.7% | 93.2% | 0.00% | 100.0% | \$0.0000 / \$0.0000 | 0.43s / 0.49s | 15.0 / 15.0 | 0.23% |
+| `c2_multi` | 94.7% | 93.2% | 0.00% | 100.0% | \$0.0000 / \$0.0000 | 0.48s / 0.54s | 15.0 / 15.0 | 0.23% |
+| `rule_engine` | 94.7% | 93.2% | 0.00% | 100.0% | \$0.0000 / \$0.0000 | 0.43s / 0.48s | 15.0 / 15.0 | 0.23% |
 
 #### 3. Paired Cluster-Bootstrap (10k) & Exact McNemar Comparisons
 
@@ -309,16 +309,41 @@ Legacy dataset: `golden_v2`. On 2026-11-30 every mode was tuned on all its label
 ## Retrieval v2 Benchmark (All 4 Pipelines)
 
 - **Benchmark:** `eval/retrieval_bench_v2.jsonl` (`110` queries: `88` answerable, `22` unanswerable = `20.0%`)
+- **Retrieval Backend:** `builtin`
 - **Configured Default Pipeline:** `hybrid_rrf_rerank`
-- **Empirical Best Pipeline:** `hybrid_rrf_rerank`
-- **Default >= BM25 on Recall@1:** `True`
+- **Empirical Best Pipeline (Hit@1 -> nDCG@5 -> MRR):** `hybrid_rrf_rerank`
+- **Default >= BM25 on Hit@1:** `True`
+- **Metrics:** Hit@k = share of answerable queries with a relevant passage in the top k; Recall@k = |relevant ∩ top k| / |relevant| (standard). Reports before 2026-12-03 labelled Hit@1 as "Recall@1". Latency is per in-process `search_regulations` call and depends on the machine.
 
-| Pipeline | Recall@1 | Recall@3 | Recall@5 | MRR | nDCG@5 | Abstain Prec | Abstain Rec | Abstain F1 |
-|---|---:|---:|---:|---:|---:|---:|---:|---:|
-| `bm25_only` | 0.852 | 0.786 | 0.869 | 0.888 | 0.835 | 0.833 | 0.909 | 0.870 |
-| `dense_only` | 0.761 | 0.742 | 0.799 | 0.799 | 0.771 | 0.606 | 0.909 | 0.727 |
-| `hybrid_rrf` | 0.898 | 0.881 | 0.919 | 0.934 | 0.889 | 1.000 | 0.909 | 0.952 |
-| `hybrid_rrf_rerank` **(default)** | 0.909 | 0.856 | 0.915 | 0.938 | 0.889 | 1.000 | 0.909 | 0.952 |
+| Pipeline | Hit@1 | Recall@1 | Recall@3 | Recall@5 | Hit@5 | MRR | nDCG@5 | Abstain Prec | Abstain Rec | Abstain F1 | p50 ms | p95 ms |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| `bm25_only` | 0.864 | 0.504 | 0.805 | 0.888 | 0.955 | 0.901 | 0.849 | 0.875 | 0.955 | 0.913 | 0.57 | 0.68 |
+| `dense_only` | 0.830 | 0.475 | 0.803 | 0.839 | 0.886 | 0.856 | 0.819 | 0.667 | 0.909 | 0.769 | 0.54 | 0.64 |
+| `hybrid_rrf` | 0.864 | 0.508 | 0.860 | 0.922 | 0.977 | 0.914 | 0.881 | 0.955 | 0.955 | 0.955 | 0.55 | 0.66 |
+| `hybrid_rrf_rerank` **(default)** | 0.909 | 0.538 | 0.847 | 0.922 | 0.977 | 0.937 | 0.891 | 0.955 | 0.955 | 0.955 | 0.75 | 0.86 |
+
+Paired bootstrap 95% CIs (unit: query, 2000 resamples, seed 1234):
+
+| A | B | Metric | A − B | 95% CI | CI excludes 0 |
+|---|---|---|---:|---|---|
+| `bm25_only` | `dense_only` | hit_at_1 | +0.0341 | [-0.0455, +0.1136] | no |
+| `bm25_only` | `dense_only` | recall_at_5 | +0.0492 | [-0.0095, +0.1117] | no |
+| `bm25_only` | `dense_only` | ndcg_at_5 | +0.0308 | [-0.0227, +0.0914] | no |
+| `bm25_only` | `hybrid_rrf` | hit_at_1 | +0.0000 | [-0.0568, +0.0568] | no |
+| `bm25_only` | `hybrid_rrf` | recall_at_5 | -0.0341 | [-0.0720, -0.0019] | yes |
+| `bm25_only` | `hybrid_rrf` | ndcg_at_5 | -0.0316 | [-0.0684, -0.0014] | yes |
+| `bm25_only` | `hybrid_rrf_rerank` | hit_at_1 | -0.0455 | [-0.0909, -0.0114] | yes |
+| `bm25_only` | `hybrid_rrf_rerank` | recall_at_5 | -0.0341 | [-0.0720, -0.0019] | yes |
+| `bm25_only` | `hybrid_rrf_rerank` | ndcg_at_5 | -0.0417 | [-0.0780, -0.0105] | yes |
+| `dense_only` | `hybrid_rrf` | hit_at_1 | -0.0341 | [-0.1023, +0.0341] | no |
+| `dense_only` | `hybrid_rrf` | recall_at_5 | -0.0833 | [-0.1515, -0.0227] | yes |
+| `dense_only` | `hybrid_rrf` | ndcg_at_5 | -0.0624 | [-0.1208, -0.0128] | yes |
+| `dense_only` | `hybrid_rrf_rerank` | hit_at_1 | -0.0795 | [-0.1591, -0.0114] | yes |
+| `dense_only` | `hybrid_rrf_rerank` | recall_at_5 | -0.0833 | [-0.1515, -0.0227] | yes |
+| `dense_only` | `hybrid_rrf_rerank` | ndcg_at_5 | -0.0725 | [-0.1334, -0.0195] | yes |
+| `hybrid_rrf` | `hybrid_rrf_rerank` | hit_at_1 | -0.0455 | [-0.0909, -0.0114] | yes |
+| `hybrid_rrf` | `hybrid_rrf_rerank` | recall_at_5 | +0.0000 | [+0.0000, +0.0000] | no |
+| `hybrid_rrf` | `hybrid_rrf_rerank` | ndcg_at_5 | -0.0101 | [-0.0239, +0.0017] | no |
 
 ## Cross-Family LLM Judge & Human Calibration Status
 
@@ -333,4 +358,4 @@ Legacy dataset: `golden_v2`. On 2026-11-30 every mode was tuned on all its label
 2. **Pending Independent Human Annotations (`[HUMAN]`):** The 40-case dev adjudication templates (`eval/human_labels/cases_to_annotate_annotator_{1,2}.csv`) and the 60-worksheet judge calibration templates (`eval/human_labels/worksheets_to_score_annotator_{1,2}.csv`) are intentionally empty until completed independently by human compliance annotators; judge-human Cohen's kappa is NOT claimed until those templates are populated.
 3. **Pending Statutory Numbering Sign-Off (`[HUMAN]`):** All regulatory passages in `data/regulatory_corpus/indian_aml_corpus.jsonl` carry `human_verified: false` pending verification against official Gazette of India / RBI / FIU-IND / FATF originals (`data/regulatory_corpus/HUMAN_VERIFICATION_CHECKLIST.md`).
 4. **Keyless Replay Scope vs Full Live LLM Matrix:** `make replay` reproduces the recorded 10-case `golden_v3_sg` dev E1 LLM cassette (`c0_fixed`, `rule_engine`, `c1_single`, `c2_multi`), the full 192-case `held_out` + 32-case `challenge` deterministic E1 baselines, the full E2 red-team v2 security suite, and the full 110-query Retrieval v2 benchmark without API keys. It also replays the legacy `golden_v2` 10-case `v2_dev` smoke cassette; the 30-case `fresh_holdout` live result is archived (C1 prompt 2.2.0). All LLM roles default to the local `Qwen3.5-9B-OptiQ-4bit`, and the judge to the local `gemma-4-e2b-it-OptiQ-4bit` (cross-family). Full held-out x 3-repeat live LLM E1/E3/E4 sweeps need a local server and several days.
-5. **Dense Retriever Offline Backend:** In CI without multi-GB neural weights installed, `compliance-kb` uses L2-normalized float32 SVD semantic embeddings over word + character 3/4-gram + domain concept features; an optional BGE-M3 neural backend can be substituted when `sentence_transformers` is installed.
+5. **Dense Retriever Backend:** The default `builtin` backend is not a neural model: its dense score is an LSA projection (SVD of word + character 3/4-gram + domain concept TF-IDF features) blended with a sparse subword cosine, and its reranker is a hand-weighted formula. The opt-in `neural` backend uses the `retrieval.embedding_model` bi-encoder and `retrieval.reranker_model` cross-encoder (`[rag]` extra); when it is configured but unavailable, searches fail with `KB_BACKEND_UNAVAILABLE` instead of silently using the builtin path.

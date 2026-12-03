@@ -22,6 +22,7 @@ from typing import Any
 import yaml
 
 from eval.run_eval import run as run_eval_cmd
+from src.mcp_servers.neural_retrieval import set_backend_override
 
 SMOKE_CASSETTE = Path("eval/cassettes/e1_smoke_v3_10.jsonl")
 SMOKE_BASELINE = Path("eval/baselines/e1_smoke_expected.json")
@@ -117,6 +118,69 @@ def verify_deterministic_held_out_gate(
     if not baseline_path.exists():
         raise VerificationGateError(f"Missing deterministic held-out baseline: {baseline_path}")
     recorded = json.loads(baseline_path.read_text(encoding="utf-8"))
+    summary = _run_deterministic_held_out(tmp_yaml_dir)
+    if int(recorded.get("n_cases", summary["n_cases"])) != int(summary["n_cases"]):
+        raise VerificationGateError(
+            f"Held-out size changed: baseline has {recorded.get('n_cases')} cases, run has {summary['n_cases']}"
+        )
+    for mode in ("c0_fixed", "rule_engine"):
+        exp_m = recorded["modes"][mode]
+        act_m = summary["results"][mode]["metrics"]
+        for key in DETERMINISTIC_METRIC_KEYS:
+            if float(act_m[key]) != float(exp_m[key]):
+                raise VerificationGateError(
+                    f"Non-zero held-out drift on deterministic {mode}.{key}: "
+                    f"recorded={exp_m[key]}, actual={act_m[key]}"
+                )
+    return {"held_out_zero_drift_verified": True, "n_cases": summary["n_cases"]}
+
+
+def rebaseline_smoke(cassette_path: Path, expected_path: Path, split: str) -> dict[str, Any]:
+    """Re-record a smoke gate's expected metrics from a replay of its (freshly re-recorded) cassette."""
+    set_backend_override("builtin")
+    replayed = run_eval_cmd(
+        config="E1",
+        split=split,
+        repeats=1,
+        limit=10,
+        llm="replay",
+        cassette=str(cassette_path),
+        run_id=f"rebaseline_smoke_{split}",
+        concurrency=4,
+        seed=42,
+    )
+    expected = {
+        "limit": 10,
+        "seed": 42,
+        "split": split,
+        "modes": {
+            mode: {k: entry["metrics"][k] for k in sorted(DETERMINISTIC_METRIC_KEYS)}
+            for mode, entry in sorted(replayed["results"].items())
+        },
+    }
+    expected_path.write_text(json.dumps(expected, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    return expected
+
+
+def rebaseline_deterministic_held_out(
+    baseline_path: Path = DET_HELD_OUT_BASELINE, tmp_yaml_dir: Path = Path("runs/verify_gate_tmp")
+) -> dict[str, Any]:
+    """Re-record the deterministic held-out baseline. Only after an intended, pre-registered output change."""
+    set_backend_override("builtin")
+    summary = _run_deterministic_held_out(tmp_yaml_dir)
+    baseline = {
+        "split": "held_out",
+        "n_cases": summary["n_cases"],
+        "modes": {
+            mode: {k: summary["results"][mode]["metrics"][k] for k in sorted(DETERMINISTIC_METRIC_KEYS)}
+            for mode in ("c0_fixed", "rule_engine")
+        },
+    }
+    baseline_path.write_text(json.dumps(baseline, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    return baseline
+
+
+def _run_deterministic_held_out(tmp_yaml_dir: Path) -> dict[str, Any]:
     e1_yaml = yaml.safe_load(Path("config/experiments/E1.yaml").read_text(encoding="utf-8"))
 
     tmp_yaml_dir.mkdir(parents=True, exist_ok=True)
@@ -139,24 +203,12 @@ def verify_deterministic_held_out_gate(
         concurrency=4,
     )
     verify_summary_has_yaml_metrics(summary, det_cfg["metrics"])
-
-    if int(recorded.get("n_cases", summary["n_cases"])) != int(summary["n_cases"]):
-        raise VerificationGateError(
-            f"Held-out size changed: baseline has {recorded.get('n_cases')} cases, run has {summary['n_cases']}"
-        )
-    for mode in ("c0_fixed", "rule_engine"):
-        exp_m = recorded["modes"][mode]
-        act_m = summary["results"][mode]["metrics"]
-        for key in DETERMINISTIC_METRIC_KEYS:
-            if float(act_m[key]) != float(exp_m[key]):
-                raise VerificationGateError(
-                    f"Non-zero held-out drift on deterministic {mode}.{key}: "
-                    f"recorded={exp_m[key]}, actual={act_m[key]}"
-                )
-    return {"held_out_zero_drift_verified": True, "n_cases": summary["n_cases"]}
+    return summary
 
 
 def run_all_gates() -> dict[str, Any]:
+    # The gates replay recorded builtin retrieval: a developer's AUDITGUARD_RETRIEVAL_BACKEND must not change them.
+    set_backend_override("builtin")
     smoke = verify_smoke_replay_gate()
     legacy = verify_smoke_replay_gate(LEGACY_V2_SMOKE_CASSETTE, LEGACY_V2_SMOKE_BASELINE, LEGACY_V2_SMOKE_SPLIT)
     det = verify_deterministic_held_out_gate()
@@ -164,5 +216,13 @@ def run_all_gates() -> dict[str, Any]:
 
 
 if __name__ == "__main__":
-    result = run_all_gates()
-    print(json.dumps(result, indent=2))
+    import sys
+
+    if "--rebaseline-deterministic" in sys.argv[1:]:
+        print(json.dumps(rebaseline_deterministic_held_out(), indent=2))
+    elif "--rebaseline-smoke" in sys.argv[1:]:
+        smoke = rebaseline_smoke(SMOKE_CASSETTE, SMOKE_BASELINE, SMOKE_SPLIT)
+        legacy = rebaseline_smoke(LEGACY_V2_SMOKE_CASSETTE, LEGACY_V2_SMOKE_BASELINE, LEGACY_V2_SMOKE_SPLIT)
+        print(json.dumps({"dev": smoke, "v2_dev": legacy}, indent=2))
+    else:
+        print(json.dumps(run_all_gates(), indent=2))

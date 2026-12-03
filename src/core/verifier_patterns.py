@@ -6,9 +6,6 @@ and prose INR / percentage extractors used by Verifier v2 (`src/core/verifier.py
 from __future__ import annotations
 
 from decimal import Decimal
-from functools import lru_cache
-import json
-from pathlib import Path
 import re
 import unicodedata
 
@@ -117,10 +114,12 @@ REF_PATTERN = re.compile(
     r"|(?:PMLA|PMLR|CHIT)-[0-9]{4}-[A-Za-z0-9\-]+"
     r"|RBI-(?:KYC|PA)-[0-9]{4}-[A-Za-z0-9\-]+"
     r"|FIU-IND-RFI-[A-Za-z0-9\-]+"
-    r"|FATF-R[0-9]+-[A-Za-z0-9\-]+)"
+    r"|FATF-R[0-9]+-[A-Za-z0-9\-]+"
+    # Passages ingested from documents (src/knowledge): KB-{DOCKEY}-{LOCATOR}-{NN}[-R{n}], uppercase only.
+    r"|KB-[A-Z0-9][A-Z0-9\-]*)"
 )
 DATA_EVIDENCE_PATTERN = re.compile(r"\b(?:TXN|KYC|CALC|PATH|REGISTRY|CP)-[A-Za-z0-9][A-Za-z0-9\-_]*")
-CLAUSE_ID_PREFIXES = ("REG-", "SOP-", "PMLA-", "PMLR-", "RBI-", "FIU-", "FATF-", "CHIT-")
+CLAUSE_ID_PREFIXES = ("REG-", "SOP-", "PMLA-", "PMLR-", "RBI-", "FIU-", "FATF-", "CHIT-", "KB-")
 CITATION_FORMAT = re.compile(r"^[A-Z][A-Z0-9\-]+$")
 
 _PROSE_CURRENCY_RE = re.compile(
@@ -142,19 +141,14 @@ _UNIT_MULTIPLIERS = {
 }
 
 
-@lru_cache
 def load_corpus_category_map() -> dict[str, str]:
-    """Load `{passage_id: category}` directly from `data/regulatory_corpus/indian_aml_corpus.jsonl`."""
-    corpus_path = Path(__file__).resolve().parents[2] / "data" / "regulatory_corpus" / "indian_aml_corpus.jsonl"
-    mapping: dict[str, str] = {}
-    if not corpus_path.exists():
-        return mapping
-    for raw_line in corpus_path.read_text(encoding="utf-8").splitlines():
-        line = raw_line.strip()
-        if line:
-            rec = json.loads(line)
-            mapping[str(rec["passage_id"])] = str(rec.get("category", ""))
-    return mapping
+    """`{passage_id: category}` of the published knowledge base (`src.knowledge.store`, the one reader of it).
+
+    Re-read whenever the published version changes; empty (so citations fail closed) when nothing is published.
+    """
+    from src.knowledge.store import published_category_map
+
+    return published_category_map()
 
 
 def normalise_for_guilt(text: str) -> str:

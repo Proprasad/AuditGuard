@@ -27,11 +27,53 @@ services:
       timeout: 5s
       retries: 5
 
+  # ---- Vector store: published knowledge for compliance-kb (src/knowledge/store.py) ----
+  qdrant:
+    image: qdrant/qdrant:v1.13.4
+    healthcheck:
+      # The image ships no curl or wget, so probe the HTTP port with bash.
+      test: ["CMD-SHELL", "bash -c ':> /dev/tcp/127.0.0.1/6333' || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 10s
+    volumes:
+      - qdrant_data:/qdrant/storage
+    ports:
+      - "127.0.0.1:6333:6333"
+    restart: unless-stopped
+
+  # One-shot: publish the knowledge base (legacy corpus + data/knowledge/sources) before anything searches it.
+  # Re-running it is a no-op when no source changed: docker compose run --rm kb-init
+  # Neural retrieval (opt-in): set AUDITGUARD_RETRIEVAL_BACKEND=neural and AUDITGUARD_KB_IMAGE_EXTRAS=ui,dev,rag in
+  # .env; the models are downloaded into the hf_cache volume on first use.
+  kb-init:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        EXTRAS: ${AUDITGUARD_KB_IMAGE_EXTRAS:-ui,dev}
+    command: python -m src.cli kb ingest
+    env_file: .env
+    environment:
+      AUDITGUARD_KB_STORE: qdrant
+      QDRANT_URL: http://qdrant:6333
+      AUDITGUARD_RETRIEVAL_BACKEND: ${AUDITGUARD_RETRIEVAL_BACKEND:-builtin}
+    volumes:
+      - ./data/knowledge/sources:/app/data/knowledge/sources:ro
+      - hf_cache:/home/auditguard/.cache/huggingface
+    depends_on:
+      qdrant:
+        condition: service_healthy
+    restart: "no"
+
   # ---- Authenticated FastMCP HTTP Fleet ----
   mcp-compliance-kb:
     build:
       context: .
       dockerfile: Dockerfile
+      args:
+        EXTRAS: ${AUDITGUARD_KB_IMAGE_EXTRAS:-ui,dev}
     command: python -m src.mcp_servers.compliance_kb
     healthcheck:
       test: ["CMD", "python", "-c", "import socket; socket.create_connection(('127.0.0.1', 8010), 3)"]
@@ -40,8 +82,17 @@ services:
       retries: 12
       start_period: 20s
     env_file: .env
+    environment:
+      AUDITGUARD_KB_STORE: qdrant
+      QDRANT_URL: http://qdrant:6333
+      AUDITGUARD_RETRIEVAL_BACKEND: ${AUDITGUARD_RETRIEVAL_BACKEND:-builtin}
+    volumes:
+      - hf_cache:/home/auditguard/.cache/huggingface
     ports:
       - "127.0.0.1:8010:8010"
+    depends_on:
+      kb-init:
+        condition: service_completed_successfully
     restart: unless-stopped
 
   mcp-graph-engine:
@@ -103,11 +154,16 @@ services:
       # Own login limited to INSERT/UPDATE on worksheets, approval_tokens, cases, audit_logs.
       POSTGRES_USER: auditguard_case_writer
       POSTGRES_PASSWORD: ${POSTGRES_CASE_WRITER_PASSWORD:?set POSTGRES_CASE_WRITER_PASSWORD in .env}
+      # The draft verifier checks citations against the published knowledge base.
+      AUDITGUARD_KB_STORE: qdrant
+      QDRANT_URL: http://qdrant:6333
     ports:
       - "127.0.0.1:8013:8013"
     depends_on:
       postgres:
         condition: service_healthy
+      kb-init:
+        condition: service_completed_successfully
     restart: unless-stopped
 
   # ---- Core Application ----
@@ -132,6 +188,9 @@ services:
       MCP_BANK_RECORDS_HOST: mcp-bank-records
       MCP_CASE_ACTIONS_HOST: mcp-case-actions
       LOKI_URL: http://loki:3100
+      # Verifier (prepare/approve) and the workbench KB view read the published knowledge base.
+      AUDITGUARD_KB_STORE: qdrant
+      QDRANT_URL: http://qdrant:6333
     ports:
       - "127.0.0.1:8000:8000"
     depends_on:
@@ -205,3 +264,5 @@ services:
 volumes:
   pg_data:
   grafana_data:
+  qdrant_data:
+  hf_cache:

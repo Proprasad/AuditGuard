@@ -253,10 +253,36 @@ lesson_retrieval:
   min_overlap: 3
 
 retrieval:
+  # Published knowledge (src/knowledge/store.py). store: legacy_file reads the committed JSONL directly (default);
+  # qdrant serves versioned collections behind an alias (AUDITGUARD_KB_STORE overrides; QDRANT_URL selects a server,
+  # otherwise qdrant_location is an embedded single-process store). Ingest with `python -m src.cli kb ingest`.
+  kb:
+    store: "legacy_file"
+    qdrant_location: "data/qdrant_local"
+    alias: "compliance_kb"
+    collection_prefix: "compliance_kb__v"
+    legacy_corpus: "data/regulatory_corpus/indian_aml_corpus.jsonl"
+    source_dirs: ["data/knowledge/sources"]
+    audit_log: "data/kb/ingestion_runs.jsonl"
+    # Extraction limits: a larger or deeper source is rejected, never silently truncated.
+    max_file_mb: 25
+    max_pdf_pages: 1000
+    max_zip_members: 5000
+    max_zip_uncompressed_mb: 200
+    max_rows: 20000
+    max_json_depth: 40
+    # Clause-level chunking: one chunk per numbered clause, else heading-bounded windows (max fits bge's 512 tokens).
+    chunk_target_words: 300
+    chunk_max_words: 350
+    chunk_min_words: 40
+    # rows = table-aware chunks (header repeated); text = rows as plain paragraphs (table-parsing ablation).
+    table_mode: "rows"
   # builtin = hand-built SVD dense + weighted reranker (default, no extra deps);
   # neural  = sentence-transformers bi-encoder + cross-encoder (needs the [rag] extra; falls back to builtin).
   backend: "builtin"
   embedding_model: "BAAI/bge-small-en-v1.5"
+  # Hugging Face commit to pin (empty = latest); it is part of the stored vectors' fingerprint.
+  embedding_revision: ""
   reranker_model: "cross-encoder/ms-marco-MiniLM-L-6-v2"
   embedding_query_prefix: "Represent this sentence for searching relevant passages: "
   # sha256 of compliance_kb DOMAIN_CONCEPTS + stopwords. A test fails if the hand-written synonym table changes
@@ -280,6 +306,10 @@ retrieval:
     bigram: "0.06"
     title: "0.04"
     id_hit: "0.35"
+  # Multi-part (`;`) queries: RRF weight of the full query and of each part (values unchanged from the code).
+  decomposition_weights:
+    full: "1.4"
+    part: "0.8"
   # Length-normalised abstention thresholds (general IR signals; no query-specific rules).
   abstention:
     bm25_min: "10.5"

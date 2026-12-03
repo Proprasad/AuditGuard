@@ -13,5 +13,5 @@ def test_hybrid_retrieval_v2_benchmark_beats_or_ties_bm25() -> None:
     default = summary["results"][DEFAULT_RETRIEVAL_MODE]
 
     assert default["recall_at_5"] >= 0.85
-    assert default["recall_at_1"] >= bm25["recall_at_1"]
+    assert default["hit_at_1"] >= bm25["hit_at_1"]
     assert default["abstain_precision"] >= 0.85

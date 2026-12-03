@@ -853,12 +853,11 @@ def test_default_retrieval_backend_is_builtin() -> None:
     assert r.embedding_model and r.reranker_model
 
 
-def test_neural_backend_falls_back_to_builtin_when_rag_extra_missing(monkeypatch: Any) -> None:
+def test_neural_backend_unavailable_fails_loudly_instead_of_silent_fallback(monkeypatch: Any) -> None:
     from src.mcp_servers import compliance_kb, neural_retrieval
 
     idx = compliance_kb.get_regulatory_index()
     query = "structuring cash deposits below the CTR threshold"
-    builtin = [c.clause_id for c in idx.search(query, top_k=5)]
 
     def unavailable(*_a: Any, **_k: Any) -> Any:
         raise neural_retrieval.NeuralBackendUnavailable("sentence-transformers not installed")
@@ -866,9 +865,14 @@ def test_neural_backend_falls_back_to_builtin_when_rag_extra_missing(monkeypatch
     monkeypatch.setattr(neural_retrieval, "get_neural_retriever", unavailable)
     compliance_kb.set_backend_override("neural")
     try:
-        assert [c.clause_id for c in idx.search(query, top_k=5)] == builtin
+        with pytest.raises(compliance_kb.KnowledgeBaseUnavailable) as err:
+            idx.search(query, top_k=5)
+        assert err.value.code == "KB_BACKEND_UNAVAILABLE"
+        with pytest.raises(compliance_kb.KnowledgeBaseUnavailable):
+            compliance_kb.ensure_ready()
     finally:
         compliance_kb.set_backend_override(None)
+    assert idx.search(query, top_k=5), "builtin backend still serves once the override is cleared"
 
 
 def test_neural_backend_ranks_with_embeddings_and_cross_encoder(monkeypatch: Any) -> None:

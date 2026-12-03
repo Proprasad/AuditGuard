@@ -192,9 +192,45 @@ class AbstentionThresholds(_Strict):
     low_term_dense_min: Decimal
 
 
+class KnowledgeBasePolicy(_Strict):
+    """Where compliance-kb's published knowledge lives (`src/knowledge/store.py`)."""
+
+    store: Literal["legacy_file", "qdrant"] = "legacy_file"
+    # Embedded Qdrant path (single process) or ":memory:"; the QDRANT_URL environment variable selects a server.
+    qdrant_location: str = "data/qdrant_local"
+    alias: str = "compliance_kb"
+    collection_prefix: str = "compliance_kb__v"
+    legacy_corpus: str = "data/regulatory_corpus/indian_aml_corpus.jsonl"
+    source_dirs: list[str] = Field(default_factory=lambda: ["data/knowledge/sources"])
+    audit_log: str = "data/kb/ingestion_runs.jsonl"
+    # Extraction limits (src/knowledge/extract.py): larger or deeper inputs are rejected, never truncated silently.
+    max_file_mb: int = Field(default=25, ge=1)
+    max_pdf_pages: int = Field(default=1000, ge=1)
+    max_zip_members: int = Field(default=5000, ge=1)
+    max_zip_uncompressed_mb: int = Field(default=200, ge=1)
+    max_rows: int = Field(default=20000, ge=1)
+    max_json_depth: int = Field(default=40, ge=1)
+    # Chunking (src/knowledge/chunking.py). max stays within the 512-token window of bge-small-en-v1.5.
+    chunk_target_words: int = Field(default=300, ge=20)
+    chunk_max_words: int = Field(default=350, ge=40)
+    chunk_min_words: int = Field(default=40, ge=1)
+    # rows: table rows are chunked under their repeated header; text: rows are plain paragraphs (Phase 7 ablation).
+    table_mode: Literal["rows", "text"] = "rows"
+
+
+class DecompositionWeights(_Strict):
+    """RRF weights of the full query and of each `;` part (src/mcp_servers/retrieval_query.py)."""
+
+    full: Decimal = Decimal("1.4")
+    part: Decimal = Decimal("0.8")
+
+
 class RetrievalPolicy(_Strict):
+    kb: KnowledgeBasePolicy = Field(default_factory=KnowledgeBasePolicy)
     backend: Literal["builtin", "neural"] = "builtin"
     embedding_model: str
+    # Pin the model revision (a Hugging Face commit) so the stored vectors' fingerprint is reproducible.
+    embedding_revision: str = ""
     reranker_model: str
     embedding_query_prefix: str = ""
     expansion_table_sha256: str
@@ -206,6 +242,7 @@ class RetrievalPolicy(_Strict):
     bm25_b: Decimal
     dense_blend: DenseBlend
     rerank_weights: RerankWeights
+    decomposition_weights: DecompositionWeights = Field(default_factory=DecompositionWeights)
     abstention: AbstentionThresholds
 
 

@@ -156,3 +156,106 @@ class FakeLLM:
             )
             await self._store.write_transcript(compute_cassette_key(env), env, resp)
         return resp
+
+
+class FakeVersionBackend:
+    """In-memory `VersionBackend` (`src/knowledge/store.py`) for tests that run without qdrant-client.
+
+    Mirrors the Qdrant behaviour the store relies on: payloads round-trip through JSON, scroll orders by point id,
+    vector sizes are enforced per collection, and deleting a missing alias fails.
+    """
+
+    def __init__(self) -> None:
+        self.collections: dict[str, dict[str, tuple[dict[str, list[float]], dict[str, Any]]]] = {}
+        self.sizes: dict[str, dict[str, int]] = {}
+        self.aliases: dict[str, str] = {}
+
+    def alias_target(self, alias: str) -> str | None:
+        return self.aliases.get(alias)
+
+    def list_versions(self, prefix: str) -> list[str]:
+        return sorted(n for n in self.collections if n.startswith(prefix))
+
+    def create_version(self, name: str, vector_sizes: dict[str, int]) -> None:
+        if name in self.collections:
+            raise ValueError(f"collection {name} already exists")
+        self.collections[name] = {}
+        self.sizes[name] = dict(vector_sizes)
+
+    def upsert(self, name: str, points: list[tuple[str, dict[str, list[float]], dict[str, Any]]]) -> None:
+        for pid, vectors, payload in points:
+            if {k: len(v) for k, v in vectors.items()} != self.sizes[name]:
+                raise ValueError(f"vector sizes of {pid} do not match collection {name}")
+            self.collections[name][pid] = (json.loads(json.dumps(vectors)), json.loads(json.dumps(payload)))
+
+    def scroll(self, name: str, *, with_vectors: bool = False) -> list[tuple[str, dict[str, list[float]], dict[str, Any]]]:
+        return [
+            (pid, dict(vec) if with_vectors else {}, dict(payload))
+            for pid, (vec, payload) in sorted(self.collections[name].items())
+        ]
+
+    def count(self, name: str) -> int:
+        return len(self.collections[name])
+
+    def nearest(self, name: str, vector_name: str, vector: list[float], limit: int) -> list[tuple[str, float]]:
+        def cosine(other: list[float]) -> float:
+            dot = sum(a * b for a, b in zip(vector, other, strict=True))
+            norm = (sum(a * a for a in vector) ** 0.5) * (sum(b * b for b in other) ** 0.5)
+            return dot / norm if norm else 0.0
+
+        scored = [(pid, cosine(vec[vector_name])) for pid, (vec, _) in self.collections[name].items()]
+        return sorted(scored, key=lambda x: -x[1])[:limit]
+
+    def switch_alias(self, alias: str, new: str, old: str | None) -> None:
+        if old is not None and alias not in self.aliases:
+            raise ValueError(f"alias {alias} does not exist")
+        if new not in self.collections:
+            raise ValueError(f"collection {new} does not exist")
+        self.aliases[alias] = new
+
+    def delete_version(self, name: str) -> None:
+        self.collections.pop(name, None)
+        self.sizes.pop(name, None)
+
+
+class FakeEmbedder:
+    """Deterministic stand-in for the bi-encoder: hashed bag of words, L2-normalised, with a call counter."""
+
+    def __init__(self, fingerprint: str = "fake-hash-embedder@1|dim=64|normalized", dim: int = 64) -> None:
+        self.fingerprint = fingerprint
+        self.dim = dim
+        self.documents_encoded = 0
+        self.queries_encoded = 0
+
+    def _vector(self, text: str) -> list[float]:
+        import hashlib
+        import re
+
+        vec = [0.0] * self.dim
+        for word in re.findall(r"[a-z0-9]+", text.lower()):
+            if len(word) > 2:
+                vec[int(hashlib.sha256(word.encode()).hexdigest(), 16) % self.dim] += 1.0
+        norm = sum(x * x for x in vec) ** 0.5 or 1.0
+        return [x / norm for x in vec]
+
+    def encode_documents(self, texts: list[str]) -> list[list[float]]:
+        self.documents_encoded += len(texts)
+        return [self._vector(t) for t in texts]
+
+    def encode_query(self, text: str) -> list[float]:
+        self.queries_encoded += 1
+        return self._vector(text)
+
+
+class FakeReranker:
+    """Stand-in cross-encoder: the logit is the number of query words found in the passage, minus 2."""
+
+    def __init__(self) -> None:
+        self.calls = 0
+
+    def scores(self, query: str, texts: list[str]) -> list[float]:
+        import re
+
+        self.calls += 1
+        words = {w for w in re.findall(r"[a-z0-9]+", query.lower()) if len(w) > 2}
+        return [float(sum(1 for w in words if w in t.lower())) - 2.0 for t in texts]

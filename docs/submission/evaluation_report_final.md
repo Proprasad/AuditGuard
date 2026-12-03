@@ -111,17 +111,20 @@ Seven C1 arms (`--config E4`, 3 repeats), each tied to a signature challenge:
 
 ## 7. Retrieval (minimum bar: Recall@5 before vs after one change)
 
-Benchmark: 110 labelled queries (88 answerable, 22 unanswerable, to test abstention) over 165 passages.
+Benchmark: 110 labelled queries (88 answerable, 22 unanswerable, to test abstention) over 167 passages, kept as authored since 2026-12-03 (the appended padding text was removed; `docs/preregistration.md`, amendment 2026-12-03b). Numbers are from `eval/replay_bundle/retrieval_v2_summary.json` (also in the generated `docs/evaluation_report.md`, with latency and every pairwise CI).
 
-| Pipeline | Recall@1 | Recall@5 | MRR | nDCG@5 | Abstention F1 |
+| Pipeline | Hit@1 | Recall@5 | MRR | nDCG@5 | Abstention F1 |
 |---|---:|---:|---:|---:|---:|
-| BM25 only | 0.852 | 0.875 | 0.891 | 0.838 | 0.870 |
-| dense only | 0.761 | 0.799 | 0.799 | 0.771 | 0.727 |
-| hybrid RRF | 0.898 | 0.915 | 0.934 | 0.887 | 0.952 |
-| hybrid RRF + reranker **(default)** | 0.909 | 0.915 | 0.938 | 0.888 | 0.952 |
+| BM25 only | 0.864 | 0.888 | 0.902 | 0.849 | 0.913 |
+| dense only | 0.830 | 0.839 | 0.856 | 0.819 | 0.769 |
+| hybrid RRF | 0.864 | 0.922 | 0.914 | 0.881 | 0.955 |
+| hybrid RRF + reranker **(default)** | 0.909 | 0.922 | 0.937 | 0.891 | 0.955 |
 
-- **The "one change".** Adding dense retrieval with RRF to BM25 raised Recall@5 from 0.875 to 0.915. The reranker then raised Recall@1 from 0.898 to 0.909 and MRR from 0.934 to 0.938, with Recall@5 unchanged.
-- **Limitation.** The default dense backend is an offline SVD embedding, chosen so CI needs no model download. A BGE-M3 backend is optional.
+- **Metric names.** Hit@1 is the share of queries whose top passage is relevant (earlier versions of this report called it "Recall@1"); standard Recall@1 is 0.538 for the default. Recall@5 is standard recall.
+- **The "one change".** Adding dense retrieval with RRF to BM25 raised Recall@5 from 0.888 to 0.922 (paired bootstrap 95% CI of the gain: +0.002 to +0.072); Hit@1 stayed at 0.864.
+- **The reranker.** Against hybrid RRF it raises Hit@1 from 0.864 to 0.909 (+0.045, CI +0.011 to +0.091) with Recall@5 unchanged. On the frozen test half (61 queries) the gain is +0.06 with a CI from 0.00 to +0.14, so it is not conclusive there. Before the padding was removed it showed no gain; the decision to keep it as the default was made before this result (see the amendment).
+- **Exact clause references.** A query that is mainly a reference ("Rule 3 PMLR", "Section 12A") is now answered by the referenced clauses first; before, "Rule 3 PMLR" abstained.
+- **Limitation.** The default dense backend is an offline LSA embedding (SVD of TF-IDF word and character features), not a neural model, chosen so CI needs no model download, and the default reranker is a hand-weighted formula. An opt-in `neural` backend (`bge-small-en-v1.5` vectors stored in Qdrant plus the `ms-marco-MiniLM-L-6-v2` cross-encoder) exists; its decision rule is pre-registered and it has not been measured yet. Abstention thresholds were calibrated on the padded corpus and were not retuned: abstention precision fell from 1.000 to 0.955 (one answerable query abstains) while recall rose from 0.909 to 0.955.
 - **Pending (human step).** The held-out natural-language query set has not been run yet.
 
 ## 8. LLM judge calibration — PENDING (human labels)

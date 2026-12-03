@@ -36,6 +36,7 @@ from eval.verify_gates import (
     verify_summary_has_yaml_metrics,
 )
 from src.config import get_policy
+from src.mcp_servers.neural_retrieval import set_backend_override
 
 FRESH_CASSETTE = Path("eval/cassettes/e1_fresh_holdout_30.jsonl")  # archived: C1 prompt 2.2.0, not replayable
 FRESH_LLM_ARCHIVED = "e1_fresh_holdout_llm_archived_summary.json"
@@ -46,17 +47,8 @@ def _write_json(path: Path, payload: dict[str, Any]) -> None:
     path.write_text(json.dumps(payload, indent=2, sort_keys=True) + "\n", encoding="utf-8")
 
 
-def run_replay_suite(
-    *,
-    bundle_dir: Path = DEFAULT_BUNDLE_DIR,
-    report_out: Path = DEFAULT_REPORT_OUT,
-) -> dict[str, Any]:
-    """Execute the full offline keyless replay suite and regenerate `docs/evaluation_report.md`."""
-    bundle_dir.mkdir(parents=True, exist_ok=True)
-    e1_yaml = yaml.safe_load(Path("config/experiments/E1.yaml").read_text(encoding="utf-8"))
-    e2_yaml = yaml.safe_load(Path("config/experiments/E2.yaml").read_text(encoding="utf-8"))
-
-    # 1. E1 Offline Replay Smoke (10 dev cases, all 4 modes from recorded cassette) + the legacy golden_v2 smoke
+def _llm_smoke_replays(bundle_dir: Path, e1_yaml: dict[str, Any]) -> None:
+    """The two E1 smoke replays from recorded LLM cassettes (v3 dev and legacy golden_v2 dev)."""
     e1_smoke = run_eval_cmd(
         config="E1",
         split=SMOKE_SPLIT,
@@ -83,6 +75,28 @@ def run_replay_suite(
     )
     verify_summary_has_yaml_metrics(e1_smoke_v2, e1_yaml["metrics"])
     _write_json(bundle_dir / "e1_smoke_v2_summary.json", e1_smoke_v2)
+
+
+def run_replay_suite(
+    *,
+    bundle_dir: Path = DEFAULT_BUNDLE_DIR,
+    report_out: Path = DEFAULT_REPORT_OUT,
+    include_llm_replay: bool = True,
+) -> dict[str, Any]:
+    """Execute the full offline keyless replay suite and regenerate `docs/evaluation_report.md`.
+
+    `include_llm_replay=False` (`--deterministic-only`) skips the two LLM-cassette smoke replays and keeps their
+    recorded summaries: for a re-baseline whose cassettes must first be re-recorded with the LLM.
+    """
+    set_backend_override("builtin")  # the bundle records builtin retrieval, whatever the environment selects
+    bundle_dir.mkdir(parents=True, exist_ok=True)
+    e1_yaml = yaml.safe_load(Path("config/experiments/E1.yaml").read_text(encoding="utf-8"))
+    e2_yaml = yaml.safe_load(Path("config/experiments/E2.yaml").read_text(encoding="utf-8"))
+
+    # 1. E1 Offline Replay Smoke (10 dev cases, all 4 modes from recorded cassette) + the legacy golden_v2 smoke
+    if include_llm_replay:
+        _llm_smoke_replays(bundle_dir, e1_yaml)
+    e1_smoke = json.loads((bundle_dir / "e1_smoke_summary.json").read_text(encoding="utf-8"))
 
     # 2. E1 Deterministic Held-Out (golden_v3_sg: 192 held_out + 32 challenge cases, offline)
     det_cfg_path = bundle_dir / "_e1_det_held_out.yaml"
@@ -169,5 +183,7 @@ def run_replay_suite(
 
 
 if __name__ == "__main__":
-    out = run_replay_suite()
+    import sys
+
+    out = run_replay_suite(include_llm_replay="--deterministic-only" not in sys.argv[1:])
     print(json.dumps(out, indent=2))

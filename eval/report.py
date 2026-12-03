@@ -22,6 +22,7 @@ from typing import Any
 import typer
 
 from eval.exp_report import render_experiment_report
+from eval.retrieval_eval import RESULTS_HEADER, RESULTS_RULE, paired_comparison_lines, results_row
 
 DEFAULT_BUNDLE_DIR = Path("eval/replay_bundle")
 DEFAULT_REPORT_OUT = Path("docs/evaluation_report.md")
@@ -55,22 +56,29 @@ def _render_retrieval_section(ret: Mapping[str, Any]) -> str:
         f"- **Benchmark:** `{ret['benchmark_path']}` (`{ret['total_queries']}` queries: "
         f"`{ret['n_answerable']}` answerable, `{ret['n_unanswerable']}` unanswerable = "
         f"`{ret['n_unanswerable'] / max(ret['total_queries'], 1):.1%}`)",
+        f"- **Retrieval Backend:** `{ret['backend']}`",
         f"- **Configured Default Pipeline:** `{ret['default_mode']}`",
-        f"- **Empirical Best Pipeline:** `{ret['empirical_best_mode']}`",
-        f"- **Default >= BM25 on Recall@1:** `{ret['default_beats_or_ties_bm25_r1']}`",
+        f"- **Empirical Best Pipeline (Hit@1 -> nDCG@5 -> MRR):** `{ret['empirical_best_mode']}`",
+        f"- **Default >= BM25 on Hit@1:** `{ret['default_beats_or_ties_bm25_r1']}`",
+        "- **Metrics:** Hit@k = share of answerable queries with a relevant passage in the top k; Recall@k = "
+        "|relevant ∩ top k| / |relevant| (standard). Reports before 2026-12-03 labelled Hit@1 as \"Recall@1\". "
+        "Latency is per in-process `search_regulations` call and depends on the machine.",
         "",
-        "| Pipeline | Recall@1 | Recall@3 | Recall@5 | MRR | nDCG@5 | Abstain Prec | Abstain Rec | Abstain F1 |",
-        "|---|---:|---:|---:|---:|---:|---:|---:|---:|",
+        RESULTS_HEADER,
+        RESULTS_RULE,
     ]
     for mode, m in (ret.get("results") or {}).items():
         tag = " **(default)**" if mode == ret.get("default_mode") else ""
-        lines.append(
-            f"| `{mode}`{tag} | {float(m['recall_at_1']):.3f} | {float(m['recall_at_3']):.3f} | "
-            f"{float(m['recall_at_5']):.3f} | {float(m['mrr']):.3f} | {float(m['ndcg_at_5']):.3f} | "
-            f"{float(m['abstain_precision']):.3f} | {float(m['abstain_recall']):.3f} | "
-            f"{float(m['abstain_f1']):.3f} |"
-        )
-    lines.append("")
+        lines.append(results_row(mode, m, tag))
+    boot = ret.get("bootstrap") or {}
+    lines += [
+        "",
+        f"Paired bootstrap 95% CIs (unit: {boot.get('unit', 'query')}, {boot.get('resamples')} resamples, "
+        f"seed {boot.get('seed')}):",
+        "",
+        *paired_comparison_lines(list(ret.get("paired_comparisons") or [])),
+        "",
+    ]
     return "\n".join(lines)
 
 
@@ -156,10 +164,12 @@ def _render_limitations_section() -> str:
             "All LLM roles default to the local `Qwen3.5-9B-OptiQ-4bit`, and the judge to the local "
             "`gemma-4-e2b-it-OptiQ-4bit` (cross-family). Full held-out x 3-repeat live LLM E1/E3/E4 sweeps need "
             "a local server and several days.",
-            "5. **Dense Retriever Offline Backend:** In CI without multi-GB neural weights installed, "
-            "`compliance-kb` uses L2-normalized float32 SVD semantic embeddings over word + character "
-            "3/4-gram + domain concept features; an optional BGE-M3 neural backend can be substituted "
-            "when `sentence_transformers` is installed.",
+            "5. **Dense Retriever Backend:** The default `builtin` backend is not a neural model: its dense "
+            "score is an LSA projection (SVD of word + character 3/4-gram + domain concept TF-IDF features) "
+            "blended with a sparse subword cosine, and its reranker is a hand-weighted formula. The opt-in "
+            "`neural` backend uses the `retrieval.embedding_model` bi-encoder and `retrieval.reranker_model` "
+            "cross-encoder (`[rag]` extra); when it is configured but unavailable, searches fail with "
+            "`KB_BACKEND_UNAVAILABLE` instead of silently using the builtin path.",
             "",
         ]
     )

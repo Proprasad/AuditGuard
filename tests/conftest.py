@@ -71,6 +71,9 @@ def isolated_operational_db(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> 
     assert database.get_sqlite_path().resolve() != OPERATIONAL_DB
     for key, value in TEST_ENV.items():
         monkeypatch.setenv(key, value)
+    # The knowledge store and retrieval backend come from config/models.yaml in tests, not the developer's shell.
+    for key in ("AUDITGUARD_KB_STORE", "QDRANT_URL", "QDRANT_API_KEY", "AUDITGUARD_RETRIEVAL_BACKEND"):
+        monkeypatch.delenv(key, raising=False)
     from src.config import settings
 
     monkeypatch.setattr(settings, "auth_required", True)

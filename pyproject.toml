@@ -15,6 +15,8 @@ dependencies = [
     "pydantic-settings>=2.4.0",
     "networkx>=3.3",
     "numpy>=1.26",  # imported directly by compliance-kb retrieval (was only a transitive dependency)
+    # Published knowledge store (src/knowledge/store.py); the client must match the qdrant image's minor version.
+    "qdrant-client>=1.13,<1.14",
     "fastmcp>=2.0.0",
     "httpx>=0.27.0",
     "prometheus-client>=0.20.0",
@@ -36,9 +38,11 @@ llm = [
     "langchain-openai>=0.2.0",
 ]
 rag = [
-    "qdrant-client>=1.11.0",
-    "rank-bm25>=0.2.2",
     "sentence-transformers>=3.0.0",
+]
+# PDF text layer for knowledge ingestion (src/knowledge/extract.py); every other format uses the standard library.
+kb = [
+    "pypdf>=4.0",
 ]
 ui = [
     "chainlit>=2.0.0",
@@ -57,9 +61,10 @@ dev = [
     "mypy>=1.11.0",
     "types-PyYAML>=6.0.0",
     "openpyxl>=3.1.0",  # data/generator_v3/import_xlsx.py (re-importing the golden_v3_sg handover workbooks)
+    "pypdf>=4.0",  # same as the [kb] extra, so CI runs the PDF ingestion tests
 ]
 full = [
-    "auditguard[llm,rag,ui,observability,dev]",
+    "auditguard[llm,rag,kb,ui,observability,dev]",
 ]
 
 [project.scripts]

@@ -2,8 +2,10 @@
 Deterministic Corpus v2 Builder (`data/regulatory_corpus/build_corpus_v2.py`).
 
 Generates:
-  1. `data/regulatory_corpus/indian_aml_corpus.jsonl` (>= 150 verifiable passages, 100-300 words each,
-     strict separation of `source_type: "regulatory"` vs `source_type: "internal"`).
+  1. `data/regulatory_corpus/indian_aml_corpus.jsonl` (>= 150 verifiable passages, 50-300 words each,
+     strict separation of `source_type: "regulatory"` vs `source_type: "internal"`). Passages are written as
+     authored: nothing is appended to reach a length (until 2026-12-03 short passages were padded with
+     category guidance that was not source text; RAG audit R-02).
   2. `data/regulatory_corpus/HUMAN_VERIFICATION_CHECKLIST.md` for `[HUMAN]` verification of
      statutory section/rule/paragraph numbering against official Gazette / RBI / FIU-IND / FATF originals.
 """
@@ -15,7 +17,6 @@ import json
 from pathlib import Path
 from typing import Any
 
-from data.regulatory_corpus.corpus_enrichment import ensure_chunk_word_range
 from data.regulatory_corpus.corpus_fiu_sop import build_fiu_and_sop_passages
 from data.regulatory_corpus.corpus_pmla import RETRIEVAL_DATE, build_pmla_and_pmlr_passages
 from data.regulatory_corpus.corpus_rbi_fatf import build_rbi_fatf_passages
@@ -25,7 +26,7 @@ CORPUS_PATH = CORPUS_DIR / "indian_aml_corpus.jsonl"
 CHECKLIST_PATH = CORPUS_DIR / "HUMAN_VERIFICATION_CHECKLIST.md"
 
 MIN_PASSAGES = 150
-MIN_WORDS = 100
+MIN_WORDS = 50
 MAX_WORDS = 300
 FORBIDDEN_IDS = frozenset({"PMLA-2002-S13"})  # Reserved negative-test ID in tests/test_verifier_v2.py
 
@@ -37,7 +38,7 @@ def collect_all_passages() -> list[dict[str, Any]]:
         *build_rbi_fatf_passages(),
         *build_fiu_and_sop_passages(),
     ]
-    passages = [ensure_chunk_word_range(rec, MIN_WORDS, MAX_WORDS) for rec in raw_passages]
+    passages = [{**rec, "text": " ".join(str(rec["text"]).split())} for rec in raw_passages]
     seen_ids: set[str] = set()
     errors: list[str] = []
     for rec in passages:

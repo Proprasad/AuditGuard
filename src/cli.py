@@ -11,6 +11,7 @@ Commands:
 from __future__ import annotations
 
 import asyncio
+from collections.abc import Callable
 import json
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Optional, cast
@@ -130,6 +131,10 @@ def retrieval_bench(
     bench: str = typer.Option("eval/retrieval_bench_v2.jsonl", "--bench", help="Path to retrieval benchmark JSONL"),
     out: Optional[str] = typer.Option(None, "--out", help="Optional output path to save Markdown report"),
     backend: Optional[str] = typer.Option(None, "--backend", help="builtin | neural (default: config value)"),
+    split: str = typer.Option("all", "--split", help="all | tune | test (frozen half-split, docs/preregistration.md)"),
+    compare_backends: bool = typer.Option(
+        False, "--compare-backends", help="Neural vs builtin with the pre-registered decision rule (prints JSON)"
+    ),
 ) -> None:
     """Evaluate BM25, dense, hybrid-RRF, and hybrid+reranker on Retrieval Benchmark v2."""
     from eval.retrieval_eval import ALL_PIPELINES, format_retrieval_report, run_retrieval_benchmark
@@ -140,13 +145,21 @@ def retrieval_bench(
         typer.echo("--backend must be builtin or neural")
         raise typer.Exit(code=2)
     set_backend_override(chosen)
+    if split not in ("all", "tune", "test"):
+        typer.echo("--split must be all, tune or test")
+        raise typer.Exit(code=2)
 
     bench_path = Path(bench)
     if not bench_path.exists():
         typer.echo(f"BENCHMARK_NOT_FOUND: {bench_path}")
         raise typer.Exit(code=1)
 
-    summary = run_retrieval_benchmark(bench_path)
+    if compare_backends:
+        from eval.retrieval_eval import compare_backends as run_comparison
+
+        typer.echo(json.dumps(run_comparison(bench_path, split=split), indent=2, sort_keys=True))
+        return
+    summary = run_retrieval_benchmark(bench_path, split=split)
     md = format_retrieval_report(summary)
     out_path = _opt_str(out)
     if out_path:
@@ -188,6 +201,78 @@ def serve(
     validate_startup()
     init_db()
     uvicorn.run("src.api.main:app", host=host, port=port)
+
+
+kb_app = typer.Typer(
+    name="kb", help="Knowledge base for compliance-kb: ingest, status, validate, rollback, gc.", no_args_is_help=True
+)
+app.add_typer(kb_app)
+
+
+def _kb_run(action: Callable[[], dict[str, Any]], *, fail_on_problems: bool = False) -> None:
+    from src.knowledge.store import KnowledgeBaseUnavailable
+
+    try:
+        result = action()
+    except KnowledgeBaseUnavailable as exc:
+        typer.echo(str(exc), err=True)
+        raise typer.Exit(code=1) from exc
+    typer.echo(json.dumps(result, indent=2, sort_keys=True, default=str))
+    if fail_on_problems and result.get("problems"):
+        raise typer.Exit(code=1)
+
+
+@kb_app.command("ingest")
+def kb_ingest() -> None:
+    """Publish every source (legacy corpus + data/knowledge/sources) as a new Qdrant version; no-op if unchanged."""
+    from src.knowledge.ingest import ingest
+
+    _kb_run(lambda: ingest(trigger="cli"))
+
+
+@kb_app.command("status")
+def kb_status() -> None:
+    """Show the configured store and what is published."""
+    from src.knowledge.store import status
+
+    _kb_run(status)
+
+
+@kb_app.command("validate")
+def kb_validate() -> None:
+    """Re-check the published knowledge (citation-ID rules; for Qdrant, counts, hashes, vectors, self-test)."""
+    from src.knowledge.ingest import validate_published
+
+    _kb_run(validate_published, fail_on_problems=True)
+
+
+@kb_app.command("reindex")
+def kb_reindex() -> None:
+    """Publish a fresh version even if nothing changed, re-embedding every point (after a model change)."""
+    from src.knowledge.ingest import ingest
+
+    _kb_run(lambda: ingest(trigger="reindex", force=True))
+
+
+@kb_app.command("rollback")
+def kb_rollback(
+    to: Optional[str] = typer.Option(None, "--to", help="Version to publish (default: the newest older one)"),
+) -> None:
+    """Re-publish an older kept version of the knowledge base (atomic alias switch, audited)."""
+    from src.knowledge.ingest import rollback_published
+
+    target = _opt_str(to)
+    _kb_run(lambda: rollback_published(target))
+
+
+@kb_app.command("gc")
+def kb_gc(
+    keep: int = typer.Option(3, "--keep", min=1, help="Newest versions to keep (the published one always is)"),
+) -> None:
+    """Delete old knowledge-base versions."""
+    from src.knowledge.ingest import gc_versions
+
+    _kb_run(lambda: gc_versions(keep))
 
 
 if __name__ == "__main__":

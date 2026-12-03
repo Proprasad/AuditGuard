@@ -17,11 +17,14 @@ COPY eval ./eval
 COPY config ./config
 COPY scripts ./scripts
 
-# Install Python dependencies (including Chainlit UI + dev checks)
-RUN pip install --no-cache-dir -e ".[ui,dev]"
+# Install Python dependencies (including Chainlit UI + dev checks). Add `rag` for the neural retrieval backend
+# (docker-compose.yml passes AUDITGUARD_KB_IMAGE_EXTRAS to the services that search or ingest).
+ARG EXTRAS=ui,dev
+RUN pip install --no-cache-dir -e ".[${EXTRAS}]"
 
-# Create non-root user
-RUN useradd -m -u 1000 auditguard && chown -R auditguard:auditguard /app
+# Create non-root user (the model cache exists in the image so the hf_cache volume inherits its owner)
+RUN useradd -m -u 1000 auditguard && mkdir -p /home/auditguard/.cache/huggingface \
+    && chown -R auditguard:auditguard /app /home/auditguard/.cache
 USER auditguard
 
 EXPOSE 8000 8001 8010 8011 8012 8013
