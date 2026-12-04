@@ -17,7 +17,8 @@ from data.regulatory_corpus.corpus_pmla import _reg
 
 RBI_KYC_URL = "https://www.rbi.org.in/Scripts/BS_ViewMasDirections.aspx?id=11566"
 RBI_PA_URL = "https://www.rbi.org.in/Scripts/NotificationUser.aspx?Id=11822"
-CHIT_URL = "https://www.indiacode.nic.in/handle/123456789/1798"
+# India Code record of the Chit Funds Act, 1982 (Act No. 40 of 1982, Act ID 198240); handle 1798 was a different record.
+CHIT_URL = "https://www.indiacode.nic.in/handle/123456789/1797"
 FATF_URL = "https://www.fatf-gafi.org/en/publications/Fatfrecommendations/Fatf-recommendations.html"
 
 

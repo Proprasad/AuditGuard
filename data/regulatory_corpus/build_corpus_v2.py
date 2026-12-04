@@ -65,6 +65,21 @@ def collect_all_passages() -> list[dict[str, Any]]:
     return passages
 
 
+# Source links checked on 2026-12-04 (HTTP status and page identity). Rendered under the checklist table.
+SOURCE_NOTES: tuple[str, ...] = (
+    "PMLA 2002 (India Code handle 2036), RBI KYC Master Direction (id=11566; RBI now shows it updated as on "
+    "14 Aug 2025) and RBI PA/PG Guidelines 2020 (Id=11822) resolve to the named documents.",
+    "FATF Recommendations: the canonical FATF page; it serves a bot challenge to scripted clients, so open it in a "
+    "browser.",
+    "Chit Funds Act, 1982: corrected to India Code handle 1797 (Act No. 40 of 1982); handle 1798 was another record.",
+    "PML (Maintenance of Records) Rules, 2005: corrected to FIU-IND's Rules page (per-rule anchors, links the Rules "
+    "PDF); the earlier files/Act_and_Rules/PML_Rules_2005.pdf path did not exist.",
+    "FIU-IND banking Red Flag Indicators: FIU-IND issues these to reporting entities and no public copy was found; "
+    "the earlier files/Compliance_and_Reporting/Alert_Indicators.pdf path did not exist. The 20 FIU-IND-RFI-BA "
+    "passages are paraphrases linked to the FIU-IND home page until a reviewer supplies the issued document.",
+)
+
+
 def _render_checklist(passages: list[dict[str, Any]]) -> str:
     by_doc: dict[str, list[dict[str, Any]]] = {}
     for p in passages:
@@ -90,7 +105,7 @@ def _render_checklist(passages: list[dict[str, Any]]) -> str:
         url = items[0]["source_url"]
         sample_refs = ", ".join(dict.fromkeys(str(i["clause_number"]).split("(")[0].strip() for i in items[:4]))
         lines.append(f"| {doc} | {len(items)} | {url} | {sample_refs} | `[ ] PENDING` |")
-    lines.append("")
+    lines += ["", "## Source link notes", "", *(f"- {note}" for note in SOURCE_NOTES), ""]
     return "\n".join(lines)
 
 

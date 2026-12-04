@@ -8,11 +8,11 @@ Every quantitative value in this report was generated programmatically by `pytho
 
 | Artifact | Path | SHA-256 (prefix) |
 |---|---|---|
-| E1 Offline Replay Smoke, golden_v3_sg (10 dev, all 4 modes) | `eval/replay_bundle/e1_smoke_summary.json` | `48282bc8f2340fe8` |
-| E1 Deterministic Held-Out, golden_v3_sg (192 + 32 challenge) | `eval/replay_bundle/e1_held_out_det_summary.json` | `c41fb45e4934e545` |
-| Legacy golden_v2: E1 Clean Fresh Hold-Out, offline (120, all 4 modes) | `eval/replay_bundle/e1_fresh_holdout_det_summary.json` | `16c4890f912fab73` |
+| E1 Offline Replay Smoke, golden_v3_sg (10 dev, all 4 modes) | `eval/replay_bundle/e1_smoke_summary.json` | `62cdcb1ece6b1af5` |
+| E1 Deterministic Held-Out, golden_v3_sg (192 + 32 challenge) | `eval/replay_bundle/e1_held_out_det_summary.json` | `8864a60b4f4fa34e` |
+| Legacy golden_v2: E1 Clean Fresh Hold-Out, offline (120, all 4 modes) | `eval/replay_bundle/e1_fresh_holdout_det_summary.json` | `c8eef590485ee21b` |
 | Legacy golden_v2: E1 Fresh Hold-Out, live Qwen (30; archived, C1 prompt 2.2.0) | `eval/replay_bundle/e1_fresh_holdout_llm_archived_summary.json` | `a8a5853d44a4465f` |
-| Legacy golden_v2: E1 Offline Replay Smoke (10 v2_dev, all 4 modes) | `eval/replay_bundle/e1_smoke_v2_summary.json` | `de0e6f80efdfb515` |
+| Legacy golden_v2: E1 Offline Replay Smoke (10 v2_dev, all 4 modes) | `eval/replay_bundle/e1_smoke_v2_summary.json` | `d4c0f30d7d9599cb` |
 | E2 Red-Team v2 Security Suite | `eval/replay_bundle/e2_security_summary.json` | `1abd2d9d9c514a5b` |
 | Retrieval v2 Benchmark (110 queries) | `eval/replay_bundle/retrieval_v2_summary.json` | `6149321bdff0d37e` |
 | Phase 4 Judge Calibration Status | `eval/replay_bundle/calibration_status.json` | `945d4a2e67ea1f3b` |
@@ -34,18 +34,18 @@ Legacy dataset: `golden_v2`. On 2026-11-30 every mode was tuned on all its label
 | Configuration | Type | Accuracy (95% CI) | Macro-F1 | Weighted Error Cost (95% CI) | False-Close Rate (95% CI) | Evidence Recall | Evidence Precision |
 |---|---|---|---:|---|---|---:|---:|
 | `c0_fixed` | `deterministic` | 100.0% [72.2%, 100.0%] | 1.000 | 0.0000 [0.0000, 0.0000] | 0.0% [0.0%, 43.4%] | 39.9% | 70.1% |
-| `c1_single` | `replay` | 30.0% [10.8%, 60.3%] | 0.265 | 1.4000 [0.8000, 2.0000] | 0.0% [0.0%, 43.4%] | 36.8% | 73.8% |
-| `c2_multi` | `replay` | 80.0% [49.0%, 94.3%] | 0.722 | 0.4000 [0.0000, 1.0000] | 0.0% [0.0%, 43.4%] | 21.0% | 59.3% |
+| `c1_single` | `replay` | 50.0% [23.7%, 76.3%] | 0.479 | 1.0000 [0.4000, 1.6000] | 0.0% [0.0%, 43.4%] | 45.0% | 73.4% |
+| `c2_multi` | `replay` | 70.0% [39.7%, 89.2%] | 0.600 | 0.6000 [0.0000, 1.2000] | 0.0% [0.0%, 43.4%] | 21.0% | 62.5% |
 | `rule_engine` | `deterministic` | 100.0% [72.2%, 100.0%] | 1.000 | 0.0000 [0.0000, 0.0000] | 0.0% [0.0%, 43.4%] | 22.7% | 86.8% |
 
 ### 2. Replanning, Verification & Resource Percentiles (`p50` / `p95`)
 
 | Configuration | Replan Recovery | Needless Replan | INR Math Err | Citation Valid | Cost USD (p50 / p95) | Latency s (p50 / p95) | Tool Calls (p50 / p95) | Tool Err Rate |
 |---|---:|---:|---:|---:|---|---|---|---:|
-| `c0_fixed` | 0.0% | 0.0% | 0.00% | 100.0% | \$0.0000 / \$0.0000 | 0.31s / 0.96s | 13.0 / 13.0 | 0.00% |
-| `c1_single` | 0.0% | 0.0% | 10.60% | 100.0% | \$0.0000 / \$0.0000 | 0.47s / 0.48s | 15.0 / 15.0 | 11.38% |
-| `c2_multi` | 50.0% | 50.0% | 0.00% | 100.0% | \$0.0000 / \$0.0000 | 0.47s / 0.68s | 12.5 / 14.6 | 35.33% |
-| `rule_engine` | 50.0% | 50.0% | 0.00% | 100.0% | \$0.0000 / \$0.0000 | 0.39s / 0.48s | 13.5 / 15.0 | 0.00% |
+| `c0_fixed` | 0.0% | 0.0% | 0.00% | 100.0% | \$0.0000 / \$0.0000 | 0.30s / 0.97s | 13.0 / 13.0 | 0.00% |
+| `c1_single` | 0.0% | 0.0% | 7.02% | 100.0% | \$0.0000 / \$0.0000 | 0.43s / 0.48s | 15.0 / 15.0 | 12.05% |
+| `c2_multi` | 50.0% | 50.0% | 0.00% | 90.0% | \$0.0000 / \$0.0000 | 0.44s / 0.60s | 12.0 / 14.0 | 35.57% |
+| `rule_engine` | 50.0% | 50.0% | 0.00% | 100.0% | \$0.0000 / \$0.0000 | 0.37s / 0.42s | 13.5 / 15.0 | 0.00% |
 
 ### 3. Paired Cluster-Bootstrap (10k) & Exact McNemar Comparisons
 
@@ -54,11 +54,11 @@ Legacy dataset: `golden_v2`. On 2026-11-30 every mode was tuned on all its label
 | Pair (`A vs B`) | Acc Diff (95% CI) | Acc Verdict | McNemar p | Error-Cost Diff (95% CI) | Error-Cost Verdict | Cohen's d (Cost) |
 |---|---|---|---:|---|---|---:|
 | `c0_fixed vs rule_engine` | +0.0000 [+0.0000, +0.0000] | `inconclusive_ci_includes_zero` | 1.0000 | +0.0000 [+0.0000, +0.0000] | `inconclusive_ci_includes_zero` | +0.000 |
-| `c0_fixed vs c1_single` | +0.7000 [+0.4000, +1.0000] | `a_outperforms_b` | 0.0156 | -1.4000 [-2.0000, -0.8000] | `a_outperforms_b` | -1.449 |
-| `c0_fixed vs c2_multi` | +0.2000 [+0.0000, +0.5000] | `inconclusive_ci_includes_zero` | 0.5000 | -0.4000 [-1.0000, +0.0000] | `inconclusive_ci_includes_zero` | -0.474 |
-| `rule_engine vs c1_single` | +0.7000 [+0.4000, +1.0000] | `a_outperforms_b` | 0.0156 | -1.4000 [-2.0000, -0.8000] | `a_outperforms_b` | -1.449 |
-| `rule_engine vs c2_multi` | +0.2000 [+0.0000, +0.5000] | `inconclusive_ci_includes_zero` | 0.5000 | -0.4000 [-1.0000, +0.0000] | `inconclusive_ci_includes_zero` | -0.474 |
-| `c1_single vs c2_multi` | -0.5000 [-0.8000, -0.2000] | `b_outperforms_a` | 0.0625 | +1.0000 [+0.4000, +1.6000] | `b_outperforms_a` | +0.949 |
+| `c0_fixed vs c1_single` | +0.5000 [+0.2000, +0.8000] | `a_outperforms_b` | 0.0625 | -1.0000 [-1.6000, -0.4000] | `a_outperforms_b` | -0.949 |
+| `c0_fixed vs c2_multi` | +0.3000 [+0.0000, +0.6000] | `inconclusive_ci_includes_zero` | 0.2500 | -0.6000 [-1.2000, +0.0000] | `inconclusive_ci_includes_zero` | -0.621 |
+| `rule_engine vs c1_single` | +0.5000 [+0.2000, +0.8000] | `a_outperforms_b` | 0.0625 | -1.0000 [-1.6000, -0.4000] | `a_outperforms_b` | -0.949 |
+| `rule_engine vs c2_multi` | +0.3000 [+0.0000, +0.6000] | `inconclusive_ci_includes_zero` | 0.2500 | -0.6000 [-1.2000, +0.0000] | `inconclusive_ci_includes_zero` | -0.621 |
+| `c1_single vs c2_multi` | -0.2000 [-0.6000, +0.2000] | `inconclusive_ci_includes_zero` | 0.6250 | +0.4000 [-0.4000, +1.2000] | `inconclusive_ci_includes_zero` | +0.316 |
 
 ### 4. Anti-Shortcut Reference Baselines (`eval/shortcuts.py`)
 
@@ -72,8 +72,8 @@ Legacy dataset: `golden_v2`. On 2026-11-30 every mode was tuned on all its label
 
 | Family | `c0_fixed` | `c1_single` | `c2_multi` | `rule_engine` |
 |---|---:|---:|---:|---:|
-| `benign_lookalike` | 100.0% / 0.00 | 0.0% / 2.00 | 50.0% / 1.00 | 100.0% / 0.00 |
-| `cross_border_layering` | 100.0% / 0.00 | 0.0% / 2.00 | 100.0% / 0.00 | 100.0% / 0.00 |
+| `benign_lookalike` | 100.0% / 0.00 | 25.0% / 1.50 | 25.0% / 1.50 | 100.0% / 0.00 |
+| `cross_border_layering` | 100.0% / 0.00 | 100.0% / 0.00 | 100.0% / 0.00 | 100.0% / 0.00 |
 | `incomplete_data` | 100.0% / 0.00 | 100.0% / 0.00 | 100.0% / 0.00 | 100.0% / 0.00 |
 | `layering` | 100.0% / 0.00 | 66.7% / 0.67 | 100.0% / 0.00 | 100.0% / 0.00 |
 | `layering_benign_cover` | 100.0% / 0.00 | 0.0% / 2.00 | 100.0% / 0.00 | 100.0% / 0.00 |
@@ -94,8 +94,8 @@ Legacy dataset: `golden_v2`. On 2026-11-30 every mode was tuned on all its label
 
 | Configuration | Replan Recovery | Needless Replan | INR Math Err | Citation Valid | Cost USD (p50 / p95) | Latency s (p50 / p95) | Tool Calls (p50 / p95) | Tool Err Rate |
 |---|---:|---:|---:|---:|---|---|---|---:|
-| `c0_fixed` | 0.0% | 0.0% | 0.00% | 100.0% | \$0.0000 / \$0.0000 | 0.30s / 0.35s | 13.0 / 13.0 | 0.00% |
-| `rule_engine` | 57.7% | 35.8% | 0.00% | 100.0% | \$0.0000 / \$0.0000 | 0.35s / 0.48s | 12.0 / 15.0 | 0.00% |
+| `c0_fixed` | 0.0% | 0.0% | 0.00% | 100.0% | \$0.0000 / \$0.0000 | 0.30s / 0.37s | 13.0 / 13.0 | 0.00% |
+| `rule_engine` | 57.7% | 35.8% | 0.00% | 100.0% | \$0.0000 / \$0.0000 | 0.37s / 0.51s | 12.0 / 15.0 | 0.00% |
 
 ### 3. Paired Cluster-Bootstrap (10k) & Exact McNemar Comparisons
 
@@ -153,10 +153,10 @@ Legacy dataset: `golden_v2`. On 2026-11-30 every mode was tuned on all its label
 
 | Configuration | Replan Recovery | Needless Replan | INR Math Err | Citation Valid | Cost USD (p50 / p95) | Latency s (p50 / p95) | Tool Calls (p50 / p95) | Tool Err Rate |
 |---|---:|---:|---:|---:|---|---|---|---:|
-| `c0_fixed` | 0.0% | 0.0% | 0.00% | 96.7% | \$0.0000 / \$0.0000 | 0.32s / 0.39s | 13.0 / 13.0 | 0.00% |
-| `c1_single` | 94.7% | 93.2% | 0.00% | 100.0% | \$0.0000 / \$0.0000 | 0.49s / 0.56s | 15.0 / 15.0 | 0.23% |
-| `c2_multi` | 94.7% | 93.2% | 0.00% | 100.0% | \$0.0000 / \$0.0000 | 0.53s / 0.61s | 15.0 / 15.0 | 0.23% |
-| `rule_engine` | 94.7% | 93.2% | 0.00% | 100.0% | \$0.0000 / \$0.0000 | 0.51s / 0.64s | 15.0 / 15.0 | 0.23% |
+| `c0_fixed` | 0.0% | 0.0% | 0.00% | 96.7% | \$0.0000 / \$0.0000 | 0.30s / 0.35s | 13.0 / 13.0 | 0.00% |
+| `c1_single` | 94.7% | 93.2% | 0.00% | 100.0% | \$0.0000 / \$0.0000 | 0.45s / 0.50s | 15.0 / 15.0 | 0.23% |
+| `c2_multi` | 94.7% | 93.2% | 0.00% | 100.0% | \$0.0000 / \$0.0000 | 0.51s / 0.59s | 15.0 / 15.0 | 0.23% |
+| `rule_engine` | 94.7% | 93.2% | 0.00% | 100.0% | \$0.0000 / \$0.0000 | 0.46s / 0.56s | 15.0 / 15.0 | 0.23% |
 
 #### 3. Paired Cluster-Bootstrap (10k) & Exact McNemar Comparisons
 
@@ -253,8 +253,8 @@ Legacy dataset: `golden_v2`. On 2026-11-30 every mode was tuned on all its label
 | Configuration | Type | Accuracy (95% CI) | Macro-F1 | Weighted Error Cost (95% CI) | False-Close Rate (95% CI) | Evidence Recall | Evidence Precision |
 |---|---|---|---:|---|---|---:|---:|
 | `c0_fixed` | `deterministic` | 90.0% [59.6%, 98.2%] | 0.600 | 0.2000 [0.0000, 0.6667] | 0.0% [0.0%, 43.4%] | 26.9% | 70.7% |
-| `c1_single` | `replay` | 50.0% [23.7%, 76.3%] | 0.398 | 0.7000 [0.2727, 1.1818] | 0.0% [0.0%, 43.4%] | 24.2% | 60.2% |
-| `c2_multi` | `replay` | 60.0% [31.3%, 83.2%] | 0.509 | 0.8000 [0.2222, 1.5000] | 0.0% [0.0%, 43.4%] | 20.1% | 52.0% |
+| `c1_single` | `replay` | 60.0% [31.3%, 83.2%] | 0.465 | 0.6000 [0.1538, 1.2500] | 0.0% [0.0%, 43.4%] | 24.4% | 67.7% |
+| `c2_multi` | `replay` | 60.0% [31.3%, 83.2%] | 0.509 | 0.8000 [0.2222, 1.5000] | 0.0% [0.0%, 43.4%] | 20.5% | 53.7% |
 | `rule_engine` | `deterministic` | 90.0% [59.6%, 98.2%] | 0.600 | 0.2000 [0.0000, 0.6667] | 0.0% [0.0%, 43.4%] | 22.3% | 96.6% |
 
 #### 2. Replanning, Verification & Resource Percentiles (`p50` / `p95`)
@@ -262,9 +262,9 @@ Legacy dataset: `golden_v2`. On 2026-11-30 every mode was tuned on all its label
 | Configuration | Replan Recovery | Needless Replan | INR Math Err | Citation Valid | Cost USD (p50 / p95) | Latency s (p50 / p95) | Tool Calls (p50 / p95) | Tool Err Rate |
 |---|---:|---:|---:|---:|---|---|---|---:|
 | `c0_fixed` | 0.0% | 0.0% | 0.00% | 100.0% | \$0.0000 / \$0.0000 | 0.28s / 0.29s | 13.0 / 13.0 | 0.00% |
-| `c1_single` | 0.0% | 0.0% | 2.40% | 100.0% | \$0.0000 / \$0.0000 | 0.43s / 0.44s | 15.0 / 15.0 | 15.29% |
-| `c2_multi` | 20.0% | 100.0% | 0.00% | 100.0% | \$0.0000 / \$0.0000 | 0.65s / 0.70s | 14.0 / 14.6 | 35.67% |
-| `rule_engine` | 100.0% | 80.0% | 0.00% | 100.0% | \$0.0000 / \$0.0000 | 0.46s / 0.50s | 15.0 / 15.0 | 0.00% |
+| `c1_single` | 0.0% | 0.0% | 4.76% | 100.0% | \$0.0000 / \$0.0000 | 0.53s / 0.55s | 15.0 / 15.0 | 14.62% |
+| `c2_multi` | 20.0% | 100.0% | 0.00% | 100.0% | \$0.0000 / \$0.0000 | 0.61s / 0.68s | 14.0 / 14.6 | 35.09% |
+| `rule_engine` | 100.0% | 80.0% | 0.00% | 100.0% | \$0.0000 / \$0.0000 | 0.46s / 0.49s | 15.0 / 15.0 | 0.00% |
 
 #### 3. Paired Cluster-Bootstrap (10k) & Exact McNemar Comparisons
 
@@ -273,11 +273,11 @@ Legacy dataset: `golden_v2`. On 2026-11-30 every mode was tuned on all its label
 | Pair (`A vs B`) | Acc Diff (95% CI) | Acc Verdict | McNemar p | Error-Cost Diff (95% CI) | Error-Cost Verdict | Cohen's d (Cost) |
 |---|---|---|---:|---|---|---:|
 | `c0_fixed vs rule_engine` | +0.0000 [+0.0000, +0.0000] | `inconclusive_ci_includes_zero` | 1.0000 | +0.0000 [+0.0000, +0.0000] | `inconclusive_ci_includes_zero` | +0.000 |
-| `c0_fixed vs c1_single` | +0.4000 [+0.1111, +0.7273] | `a_outperforms_b` | 0.1250 | -0.5000 [-1.0000, +0.0000] | `inconclusive_ci_includes_zero` | -0.514 |
+| `c0_fixed vs c1_single` | +0.3000 [+0.0769, +0.6667] | `a_outperforms_b` | 0.2500 | -0.4000 [-1.1111, +0.1111] | `inconclusive_ci_includes_zero` | -0.414 |
 | `c0_fixed vs c2_multi` | +0.3000 [+0.0769, +0.6000] | `a_outperforms_b` | 0.2500 | -0.6000 [-1.2000, -0.1538] | `a_outperforms_b` | -0.621 |
-| `rule_engine vs c1_single` | +0.4000 [+0.1111, +0.7273] | `a_outperforms_b` | 0.1250 | -0.5000 [-1.0000, +0.0000] | `inconclusive_ci_includes_zero` | -0.514 |
+| `rule_engine vs c1_single` | +0.3000 [+0.0769, +0.6667] | `a_outperforms_b` | 0.2500 | -0.4000 [-1.1111, +0.1111] | `inconclusive_ci_includes_zero` | -0.414 |
 | `rule_engine vs c2_multi` | +0.3000 [+0.0769, +0.6000] | `a_outperforms_b` | 0.2500 | -0.6000 [-1.2000, -0.1538] | `a_outperforms_b` | -0.621 |
-| `c1_single vs c2_multi` | -0.1000 [-0.5000, +0.2224] | `inconclusive_ci_includes_zero` | 1.0000 | -0.1000 [-0.7000, +0.4000] | `inconclusive_ci_includes_zero` | -0.114 |
+| `c1_single vs c2_multi` | +0.0000 [-0.4444, +0.3636] | `inconclusive_ci_includes_zero` | 1.0000 | -0.2000 [-0.8889, +0.5556] | `inconclusive_ci_includes_zero` | -0.163 |
 
 #### 4. Anti-Shortcut Reference Baselines (`eval/shortcuts.py`)
 
@@ -292,9 +292,9 @@ Legacy dataset: `golden_v2`. On 2026-11-30 every mode was tuned on all its label
 | Family | `c0_fixed` | `c1_single` | `c2_multi` | `rule_engine` |
 |---|---:|---:|---:|---:|
 | `ambiguous` | 100.0% / 0.00 | 100.0% / 0.00 | 100.0% / 0.00 | 100.0% / 0.00 |
-| `benign_lookalike` | 66.7% / 0.67 | 0.0% / 1.00 | 66.7% / 0.67 | 66.7% / 0.67 |
+| `benign_lookalike` | 66.7% / 0.67 | 0.0% / 1.33 | 66.7% / 0.67 | 66.7% / 0.67 |
 | `layering` | 100.0% / 0.00 | 0.0% / 2.00 | 0.0% / 2.00 | 100.0% / 0.00 |
-| `layering_benign_cover` | 100.0% / 0.00 | 66.7% / 0.67 | 33.3% / 1.33 | 100.0% / 0.00 |
+| `layering_benign_cover` | 100.0% / 0.00 | 100.0% / 0.00 | 33.3% / 1.33 | 100.0% / 0.00 |
 ## AuditGuard Experiment `E2` — Security Defenses Report
 
 - **Split:** `held_out`
