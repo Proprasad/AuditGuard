@@ -33,7 +33,7 @@ if [[ ! -f .env ]]; then
 fi
 
 # A port is busy if something accepts connections on it. Connecting works even when the listener belongs to another
-# user (lsof cannot see those, e.g. a system PostgreSQL install running as `postgres`).
+# user (lsof cannot see those, e.g. a system service running as another account).
 port_busy() {  # port
   (exec 3<>"/dev/tcp/127.0.0.1/$1") 2>/dev/null
 }
@@ -92,27 +92,10 @@ foreign_busy() {  # port, own-ports list
   port_busy "$1" && ! grep -qx "$1" <<<"$2"
 }
 
-# Fail early with a clear message instead of a half-started stack. If host port 5432 is taken (often a local
-# PostgreSQL install) and no POSTGRES_HOST_PORT is set, pick a free port and save it to .env so every later
-# `make start`, `make stop` and plain `docker compose` call agrees on it.
+# Fail early with a clear message instead of a half-started stack.
 preflight_ports() {
-  local own env_pg pg new busy=()
+  local own busy=()
   own="$(own_ports)"
-  env_pg="$(grep -E '^POSTGRES_HOST_PORT=' .env | tail -n 1 | cut -d= -f2- || true)"
-  pg="${POSTGRES_HOST_PORT:-${env_pg:-5432}}"
-  if foreign_busy "$pg" "$own"; then
-    if [[ -n "${POSTGRES_HOST_PORT:-}${env_pg}" ]]; then
-      echo "POSTGRES_HOST_PORT=$pg is already in use by another process; choose a free port." >&2
-      exit 1
-    fi
-    new=55432
-    while foreign_busy "$new" "$own"; do new=$((new + 1)); done
-    echo "Host port 5432 is already in use (often a local PostgreSQL install)."
-    echo "Publishing the stack's Postgres on 127.0.0.1:$new instead, and saving POSTGRES_HOST_PORT=$new to .env."
-    printf '\n# Host port for the Compose Postgres; 5432 was taken (written by scripts/start.sh)\nPOSTGRES_HOST_PORT=%s\n' \
-      "$new" >>.env
-    export POSTGRES_HOST_PORT="$new"
-  fi
   for p in "${COMPOSE_HOST_PORTS[@]}"; do
     if foreign_busy "$p" "$own"; then busy+=("$p"); fi
   done
@@ -143,7 +126,7 @@ start_compose() {
     [[ "$health" == "healthy" ]] || sleep 3
   done
   docker compose ps
-  echo "AuditGuard (compose project auditguard-v3) is up (Postgres on 127.0.0.1:${POSTGRES_HOST_PORT:-5432}):"
+  echo "AuditGuard (compose project auditguard-v3) is up (SQLite DB in the auditguard_db volume):"
   echo "  Workbench:  http://127.0.0.1:8000/      API docs: http://127.0.0.1:8000/api/docs"
   echo "  Chainlit:   http://127.0.0.1:8001/      Grafana:  http://127.0.0.1:3001/   Prometheus: http://127.0.0.1:9090/"
 }

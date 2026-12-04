@@ -1,9 +1,9 @@
 """
-AuditGuard Relational Persistence Layer (Dual Backend: SQLite Local Default + PostgreSQL via `psycopg`).
+AuditGuard Relational Persistence Layer (SQLite).
 
 Provides privilege-separated connections:
-  - `get_ro_db()`     : read-only (`?mode=ro` + `PRAGMA query_only` in SQLite; `READ ONLY` + `statement_timeout` in PG)
-  - `get_scoped_db()` : table-scoped writer (`set_authorizer` in SQLite; write-target guard in PG)
+  - `get_ro_db()`     : read-only (`?mode=ro` URI + `PRAGMA query_only` + a progress-handler timeout)
+  - `get_scoped_db()` : table-scoped writer (`set_authorizer` denies writes outside the allow-list and all DDL)
   - `get_db()`        : general transactional connection for startup/checkpoints/admin flags
 """
 
@@ -18,14 +18,12 @@ from pathlib import Path
 import sqlite3
 import threading
 import time
-from typing import Any, Optional, Union
+from typing import Any, Optional
 
-from src.config import settings
 from src.core.canonical import dumps_json
-from src.db.postgres_backend import PostgresCompatConnection, postgres_ddl
 from src.db.seeder import seed_from_directories, upsert_case_into_db
 
-DbConn = Union[sqlite3.Connection, PostgresCompatConnection]
+DbConn = sqlite3.Connection
 AuditObserver = Callable[[dict[str, Any]], None]
 
 _DB_LOCK = threading.RLock()
@@ -150,13 +148,6 @@ def utc_now_iso() -> str:
     return datetime.now(timezone.utc).isoformat()
 
 
-def use_postgres_active() -> bool:
-    env_val = os.getenv("USE_POSTGRES")
-    if env_val is not None:
-        return env_val.strip().lower() in ("1", "true", "yes", "on")
-    return bool(settings.use_postgres)
-
-
 def get_sqlite_path() -> Path:
     custom = os.getenv("SQLITE_DB_PATH")
     path = Path(custom) if custom else _DEFAULT_SQLITE_PATH
@@ -171,17 +162,6 @@ def reset_db_init() -> None:
 
 @contextmanager
 def get_db() -> Iterator[DbConn]:
-    if use_postgres_active():
-        pg = PostgresCompatConnection(settings.sync_database_url, timeout_s=15.0)
-        try:
-            yield pg
-            pg.commit()
-        except Exception:
-            pg.rollback()
-            raise
-        finally:
-            pg.close()
-        return
     with _DB_LOCK:
         conn = sqlite3.connect(str(get_sqlite_path()), timeout=15.0)
         conn.row_factory = sqlite3.Row
@@ -266,26 +246,11 @@ def _seed_banks(conn: DbConn) -> None:
 
 
 def init_db(force: bool = False) -> Path:
-    if use_postgres_active():
-        key = f"postgres://{settings.postgres_host}:{settings.postgres_port}/{settings.postgres_db}"
-        if key not in _initialized_targets or force:
-            with get_db() as conn:
-                # Restricted service logins (bank-records RO, case-actions writer) cannot run DDL; the API's owner
-                # login creates and seeds the schema (audit AG-33).
-                row = conn.execute("SELECT has_schema_privilege(current_user, 'public', 'CREATE')").fetchone()
-                if row is not None and bool(row[0]):
-                    conn.executescript(postgres_ddl())
-                    _seed_banks(conn)
-            _initialized_targets.add(key)
-        return Path(settings.postgres_db)
-
     db_path = get_sqlite_path()
     key = str(db_path.resolve())
     if key in _initialized_targets and not force:
         return db_path
     with get_db() as conn:
-        if not isinstance(conn, sqlite3.Connection):
-            raise TypeError("expected sqlite3.Connection when USE_POSTGRES is disabled")
         _migrate_sqlite(conn)
         _ensure_screening_columns(conn)
         conn.executescript(SQLITE_DDL)
@@ -315,13 +280,6 @@ def ensure_dev_alerts_seeded() -> int:
 @contextmanager
 def get_ro_db(timeout_s: float = 5.0) -> Iterator[DbConn]:
     init_db()
-    if use_postgres_active():
-        pg = PostgresCompatConnection(settings.sync_database_url, read_only=True, timeout_s=timeout_s)
-        try:
-            yield pg
-        finally:
-            pg.close()
-        return
     uri = get_sqlite_path().resolve().as_uri() + "?mode=ro"
     conn = sqlite3.connect(uri, uri=True, timeout=timeout_s)
     conn.row_factory = sqlite3.Row
@@ -346,18 +304,6 @@ _DDL_ACTIONS = {
 def get_scoped_db(allowed_write_tables: Iterable[str]) -> Iterator[DbConn]:
     init_db()
     allowed = frozenset(allowed_write_tables)
-    if use_postgres_active():
-        pg = PostgresCompatConnection(settings.sync_database_url, allowed_write_tables=allowed, timeout_s=15.0)
-        try:
-            yield pg
-            pg.commit()
-        except Exception:
-            pg.rollback()
-            raise
-        finally:
-            pg.close()
-        return
-
     def authorizer(
         action: int, arg1: Optional[str], _arg2: Optional[str], _db: Optional[str], _src: Optional[str]
     ) -> int:
@@ -541,6 +487,5 @@ __all__ = [
     "save_checkpoint",
     "seed_operational_db",
     "upsert_case_into_db",
-    "use_postgres_active",
     "utc_now_iso",
 ]

@@ -558,72 +558,24 @@ def test_start_stop_scripts_are_executable_and_documented() -> None:
         assert f"\n{target}" in makefile, target
 
 
-# --------------------------------------------------------------------------- AG-33 Postgres service logins
+# --------------------------------------------------------------------------- SQLite-only persistence
 
 
-def test_restricted_service_logins_skip_schema_ddl(monkeypatch: Any) -> None:
-    from contextlib import contextmanager
-
-    from src.db import database
-
-    calls: list[str] = []
-
-    class FakePg:
-        def __init__(self, can_create: bool) -> None:
-            self.can_create = can_create
-
-        def execute(self, sql: str, _params: Any = ()) -> Any:
-            calls.append(sql)
-            row = (self.can_create,)
-            return type("Cur", (), {"fetchone": staticmethod(lambda: row)})()
-
-        def executescript(self, _sql: str) -> None:
-            calls.append("DDL")
-
-        def executemany(self, _sql: str, _rows: Any) -> None:
-            calls.append("SEED")
-
-    for can_create, expect_ddl in ((False, False), (True, True)):
-        calls.clear()
-        fake = FakePg(can_create)
-
-        @contextmanager
-        def fake_db(fake: FakePg = fake) -> Any:
-            yield fake
-
-        monkeypatch.setattr(database, "use_postgres_active", lambda: True)
-        monkeypatch.setattr(database, "get_db", fake_db)
-        database.init_db(force=True)
-        assert any("has_schema_privilege" in c for c in calls)
-        assert ("DDL" in calls and "SEED" in calls) is expect_ddl
-
-
-def test_compose_gives_mcp_data_services_their_own_restricted_logins() -> None:
+def test_compose_data_services_share_one_sqlite_volume_without_postgres() -> None:
     from pathlib import Path
 
     import yaml
 
-    svc = yaml.safe_load(Path("docker-compose.yml").read_text(encoding="utf-8"))["services"]
-    cw, ro = svc["mcp-case-actions"]["environment"], svc["mcp-bank-records"]["environment"]
-    assert cw["POSTGRES_USER"] == "auditguard_case_writer"
-    assert "POSTGRES_CASE_WRITER_PASSWORD" in cw["POSTGRES_PASSWORD"]
-    assert ro["POSTGRES_USER"] == "auditguard_ro" and "POSTGRES_RO_PASSWORD" in ro["POSTGRES_PASSWORD"]
-    pg = svc["postgres"]
-    assert any("init_db_roles.sh" in v for v in pg["volumes"])
-    assert {"POSTGRES_RO_PASSWORD", "POSTGRES_CASE_WRITER_PASSWORD"} <= set(pg["environment"])
-    env_example = Path(".env.example").read_text(encoding="utf-8")
-    init_env = Path("scripts/init_env.py").read_text(encoding="utf-8")
-    for key in ("POSTGRES_RO_PASSWORD", "POSTGRES_CASE_WRITER_PASSWORD"):
-        assert f"{key}=CHANGE_ME" in env_example and f'"{key}"' in init_env
-    roles_sh = Path("scripts/init_db_roles.sh").read_text(encoding="utf-8")
-    assert "LOGIN PASSWORD" in roles_sh
-    ddl = Path("scripts/init_db.sql").read_text(encoding="utf-8")
-    assert "REVOKE ALL ON revoked_tokens FROM auditguard_case_writer" in ddl
-    assert ddl.index("REVOKE ALL ON users FROM auditguard_ro, auditguard_case_writer") > ddl.index(
-        "GRANT SELECT ON ALL TABLES"
-    ), (
-        "the REVOKE must follow the blanket GRANT, because init_db.sql is re-run at every owner start-up"
-    )
+    compose = yaml.safe_load(Path("docker-compose.yml").read_text(encoding="utf-8"))
+    svc = compose["services"]
+    assert "postgres" not in svc
+    for name in ("api", "mcp-bank-records", "mcp-case-actions"):
+        assert svc[name]["environment"]["SQLITE_DB_PATH"] == "/app/var/auditguard.db", name
+        assert "auditguard_db:/app/var" in svc[name]["volumes"], name
+        assert not any(k.startswith(("POSTGRES_", "USE_POSTGRES")) for k in svc[name]["environment"]), name
+    assert "auditguard_db" in compose["volumes"]
+    for path in (".env.example", "scripts/init_env.py", "docker-compose.yml", "pyproject.toml"):
+        assert "postgres" not in Path(path).read_text(encoding="utf-8").lower(), path
 
 
 # --------------------------------------------------------------------------- AG-28 stale running threads

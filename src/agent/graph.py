@@ -6,7 +6,7 @@ Topology:
                                                                    \\--(otherwise)--> draft -> human_gate (interrupt)
                                                                    --(approve + token)--> commit_disposition -> END
 
-* Durable checkpointing: `AsyncSqliteSaver` locally / `AsyncPostgresSaver` when `USE_POSTGRES=true`.
+* Durable checkpointing: `AsyncSqliteSaver` on `data/auditguard.langgraph.sqlite` (next to the operational DB).
 * Native `interrupt()` pauses the run at `human_gate`; resuming with an `approval_token` executes `commit_disposition`
   through `GuardedToolbox` (`has_human_approval_token=True`). The bearer token is passed out-of-band (a context
   variable), never through graph state or the resume value, so the checkpoint history never holds it. If
@@ -41,7 +41,7 @@ from src.agent.llm_client import is_live_llm_active
 from src.agent.loop import run_c1_agent_loop
 from src.agent.nodes import RunContext
 from src.agent.tooling import GuardedToolbox
-from src.config import get_policy, settings
+from src.config import get_policy
 from src.core.policy import PolicyConfig
 from src.db.database import get_sqlite_path, load_checkpoint, save_checkpoint, utc_now_iso
 from src.llm.client import LLMClient, LLMClientProtocol
@@ -136,25 +136,18 @@ def _saver_lock(db_str: str) -> asyncio.Lock:
 
 @asynccontextmanager
 async def open_saver() -> AsyncIterator[Any]:
-    if settings.use_postgres:
-        from langgraph.checkpoint.postgres.aio import AsyncPostgresSaver
+    import aiosqlite
+    from langgraph.checkpoint.sqlite.aio import AsyncSqliteSaver
 
-        async with AsyncPostgresSaver.from_conn_string(settings.sync_database_url) as saver:
-            await saver.setup()
-            yield saver
-    else:
-        import aiosqlite
-        from langgraph.checkpoint.sqlite.aio import AsyncSqliteSaver
-
-        db_file = checkpoint_db_path()
-        db_str = str(db_file.resolve())
-        db_file.parent.mkdir(parents=True, exist_ok=True)
-        async with aiosqlite.connect(db_str, timeout=30.0) as conn:
-            await conn.execute("PRAGMA busy_timeout = 30000;")
-            sq_saver = AsyncSqliteSaver(conn)
-            sq_saver.lock = _saver_lock(db_str)
-            await sq_saver.setup()  # idempotent (CREATE TABLE IF NOT EXISTS), serialised by the shared lock
-            yield sq_saver
+    db_file = checkpoint_db_path()
+    db_str = str(db_file.resolve())
+    db_file.parent.mkdir(parents=True, exist_ok=True)
+    async with aiosqlite.connect(db_str, timeout=30.0) as conn:
+        await conn.execute("PRAGMA busy_timeout = 30000;")
+        sq_saver = AsyncSqliteSaver(conn)
+        sq_saver.lock = _saver_lock(db_str)
+        await sq_saver.setup()  # idempotent (CREATE TABLE IF NOT EXISTS), serialised by the shared lock
+        yield sq_saver
 
 
 NodeFn = Callable[[InvestigationState, RunContext], Awaitable[dict[str, Any]]]
@@ -370,7 +363,7 @@ def _resolve_llm_client(ctx: RunContext) -> Optional[LLMClientProtocol]:
 
 
 async def _preresolve_llm_switch(ctx: RunContext) -> None:
-    """Read the runtime LLM switch (a synchronous SQLite/Postgres lookup) in a worker thread, not on the loop."""
+    """Read the runtime LLM switch (a synchronous SQLite lookup) in a worker thread, not on the loop."""
     if ctx.live_llm_active is None and ctx.allow_llm and ctx.llm_client is None and not ctx.force_deterministic:
         ctx.live_llm_active = await asyncio.to_thread(is_live_llm_active)
 

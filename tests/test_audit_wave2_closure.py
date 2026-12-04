@@ -10,7 +10,7 @@ Verifies all 8 newly mandated security, distributed-runtime, schema, and coverag
      `PlanProposal` (`focus_accounts`, `clause_ids`) & unconsolidated `get_counterparty_history`.
   4. Crash-resume preserving `total_tokens_used` & `critique_retries_used`, plus pre-reserved LLM cost cap.
   5. Unprefixed prose currency (`rupees`, `lakhs`, `crores`) verification + `ws.compute_hash() == ws.payload_hash`.
-  6. PostgreSQL `translate_sql` + `CompatRow` + write-scope authorizer unit tests + telemetry-based Reflexion rules.
+  6. SQLite write-scope authorizer unit tests + telemetry-based Reflexion rules.
   7. Strict `extra="forbid"` on `TokenRequest`, `LlmConfigUpdateRequest`, `GuardrailResult`, `HookDecision`.
   8. CLI (`src/cli.py`) `CliRunner` and Chainlit UI (`src/ui/app.py`) handler coverage.
 """
@@ -47,8 +47,7 @@ from src.cli import app as cli_app
 from src.config import get_hmac_secret, get_policy, settings
 from src.core.verifier import verify_worksheet
 from src.db import case_repo
-from src.db.database import append_audit_log, save_checkpoint
-from src.db.postgres_backend import CompatRow, enforce_write_scope, translate_sql
+from src.db.database import append_audit_log, get_scoped_db, save_checkpoint
 from src.guardrails.guardrails import GuardrailResult
 from src.guardrails.hooks import HookDecision
 from src.mcp_servers.client import call_mcp_tool
@@ -357,29 +356,12 @@ async def test_w2_05_prose_amounts_and_canonical_hash_parity(client: Any, auth: 
     assert rehydrated.compute_hash() == edit.json()["payload_hash"]
 
 
-def test_w2_06_postgres_translator_write_guard_and_telemetry_reflexion() -> None:
-    sql_upsert, ret_u = translate_sql(
-        "INSERT OR REPLACE INTO system_flags (flag_key, flag_value) VALUES (?, '?literal?')"
-    )
-    assert ret_u is None
-    assert "ON CONFLICT (flag_key) DO UPDATE SET flag_value = EXCLUDED.flag_value" in sql_upsert
-    assert "%s, '?literal?'" in sql_upsert
-
-    sql_ignore, _ = translate_sql("INSERT OR IGNORE INTO banks (bank_id, bank_name, ifsc_prefix) VALUES (?, ?, ?)")
-    assert "ON CONFLICT (bank_id) DO NOTHING" in sql_ignore
-
-    sql_audit, ret_col = translate_sql("INSERT INTO audit_logs (thread_id, event_type) VALUES (?, ?)")
-    assert ret_col == "log_id" and "RETURNING log_id" in sql_audit
-
-    row = CompatRow(["case_id", "disposition"], ("CASE-1", "escalate_str"))
-    assert row["case_id"] == "CASE-1" and row[1] == "escalate_str" and dict(row)["disposition"] == "escalate_str"
-
+def test_w2_06_sqlite_write_guard_and_telemetry_reflexion() -> None:
     allowed = frozenset({"worksheets", "cases", "approval_tokens", "audit_logs"})
-    enforce_write_scope("INSERT INTO cases (case_id) VALUES ('1')", allowed)
-    with pytest.raises(sqlite3.DatabaseError):
-        enforce_write_scope("DELETE FROM transactions", allowed)
-    with pytest.raises(sqlite3.DatabaseError):
-        enforce_write_scope("DROP TABLE banks", allowed)
+    for q in ("DELETE FROM transactions", "DROP TABLE banks"):
+        with pytest.raises(sqlite3.DatabaseError):
+            with get_scoped_db(allowed) as conn:
+                conn.execute(q)
 
     # Telemetry-derived Reflexion lesson (no `category` field needed!)
     lesson = generate_candidate_lesson(

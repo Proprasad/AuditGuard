@@ -23,26 +23,14 @@ import sqlite3
 from typing import Any
 
 from src.agent.graph import checkpoint_db_path
-from src.config import settings
 from src.core.canonical import dumps_json
-from src.db.database import DbConn, append_audit_log, get_db, init_db, use_postgres_active, utc_now_iso
+from src.db.database import DbConn, append_audit_log, get_db, init_db, utc_now_iso
 from src.memory.store import memory_store
 
 logger = logging.getLogger("auditguard.erasure")
 
 
-def _db_errors() -> tuple[type[BaseException], ...]:
-    errors: list[type[BaseException]] = [sqlite3.Error, OSError]
-    try:
-        import psycopg
-
-        errors.append(psycopg.Error)
-    except ImportError:  # pragma: no cover - psycopg is a core dependency; SQLite-only installs still work
-        pass
-    return tuple(errors)
-
-
-_DB_ERRORS = _db_errors()
+_DB_ERRORS: tuple[type[BaseException], ...] = (sqlite3.Error, OSError)
 
 
 class ErasureBlocked(RuntimeError):
@@ -84,36 +72,9 @@ def _update_many(conn: DbConn, sql: str, marker: str, keys: list[str]) -> int:
     return total
 
 
-def _delete_pg_saver_table(pg_conn: Any, tbl: str, threads: list[str]) -> int:
-    with pg_conn.cursor() as cur:
-        exists = cur.execute(
-            "SELECT 1 FROM information_schema.tables WHERE table_schema = 'public' AND table_name = %s",
-            (tbl,),
-        ).fetchone()
-        if not exists:
-            return 0
-        removed = 0
-        for tid in threads:
-            cur.execute(f"DELETE FROM {tbl} WHERE thread_id = %s", (tid,))  # noqa: S608
-            removed += int(cur.rowcount or 0)
-        return removed
-
-
-def _purge_postgres_saver(threads: list[str]) -> int:
-    import psycopg
-
-    saver_tables = ("checkpoint_writes", "checkpoint_blobs", "checkpoints")
-    with psycopg.connect(settings.sync_database_url) as pg_conn:
-        removed = sum(_delete_pg_saver_table(pg_conn, t, threads) for t in saver_tables)
-        pg_conn.commit()
-    return removed
-
-
 def _purge_langgraph_saver(threads: list[str]) -> int:
     if not threads:
         return 0
-    if use_postgres_active():
-        return _purge_postgres_saver(threads)
     saver_path = checkpoint_db_path()
     if not saver_path.exists():
         return 0

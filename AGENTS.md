@@ -15,14 +15,14 @@ AuditGuard never autonomously files STRs or freezes accounts; every committed ca
 ### Detected Technology Stack
 - **Language & Runtime:** Python `>=3.10` (`pyproject.toml` targets `py310`; CI and `Dockerfile` run Python `3.11`).
 - **Backend API & CLI:** FastAPI (`>=0.115.0`), Uvicorn (`>=0.30.0`), Pydantic v2 (`>=2.8.0`), Pydantic Settings (`>=2.4.0`), Typer (`>=0.12.0`).
-- **Agent Orchestration:** LangGraph (`>=0.2.60`) compiled `StateGraph` with native `interrupt()` human gating, `langgraph-checkpoint-sqlite`, `langgraph-checkpoint-postgres`, `langchain-core` (`>=0.3.0`).
+- **Agent Orchestration:** LangGraph (`>=0.2.60`) compiled `StateGraph` with native `interrupt()` human gating, `langgraph-checkpoint-sqlite`, `langchain-core` (`>=0.3.0`).
 - **LLM Client & Replay:** Async `httpx` (`>=0.27.0`) OpenRouter / OpenAI-compatible client (`src/llm/client.py`) with SHA-256 keyed JSONL cassette record/replay (`src/llm/replay.py`) and exact `Decimal` token cost accounting (`src/llm/cost.py`).
 - **Graph & Quantitative Core:** NetworkX (`>=3.3`, `nx.MultiDiGraph`) and Python `decimal.Decimal` (`src/core/graph_math.py`, `src/core/canonical.py`).
 - **Tool Protocol (MCP):** FastMCP (`>=2.0.0`) exposing 4 least-privilege servers (`compliance-kb`, `graph-engine`, `bank-records`, `case-actions`) over `inprocess` (local dev/tests) or authenticated `http` transport (Docker fleet / live E2E).
 - **Frontend / Web UI:**
   - **Primary Analyst Web Workbench:** Static vanilla HTML5, CSS3, and ES Modules served by FastAPI at `/` and `/static` (`src/ui/static/`). There is **no Node.js, npm, TypeScript, or frontend build pipeline**.
   - **Optional Chat UI:** Chainlit (`>=2.0.0`, `src/ui/app.py`, port `8001`, optional `[ui]` extra).
-- **Persistence:** SQLite (`data/auditguard.db` + `data/auditguard.langgraph.sqlite` via `aiosqlite`) by default; PostgreSQL 16 (`psycopg[binary,pool]>=3.2.0`) when `USE_POSTGRES=true` (`docker-compose.yml`).
+- **Persistence:** SQLite only (`data/auditguard.db` + `data/auditguard.langgraph.sqlite` via `aiosqlite`). In `docker-compose.yml` the API, bank-records and case-actions containers share one SQLite file on the `auditguard_db` volume (`SQLITE_DB_PATH=/app/var/auditguard.db`). There is no PostgreSQL backend.
 - **Retrieval (RAG):** In-process Retrieval v2 (`src/mcp_servers/compliance_kb.py`) over `data/regulatory_corpus/indian_aml_corpus.jsonl` (167 passages) combining BM25, deterministic float32 SVD dense embeddings, Reciprocal Rank Fusion (RRF), and reranking with calibrated abstention. Optional `[rag]` extras (`qdrant-client`, `rank-bm25`, `sentence-transformers`) are not required for default local or CI execution.
 - **Observability:** Prometheus metrics at `/metrics` (`prometheus-client`), non-blocking Grafana Loki log shipping (`src/observability/loki_shipper.py`) with PII/secret redaction (`src/observability/redaction.py`), and Grafana dashboards (`monitoring/`).
 
@@ -45,7 +45,7 @@ AuditGuard never autonomously files STRs or freezes accounts; every committed ca
 - `pyproject.toml`: Package metadata, dependencies, optional extras (`llm`, `rag`, `ui`, `observability`, `dev`, `full`), Ruff, Mypy, and Pytest configuration.
 - `Makefile`: Standard CI and evaluation targets (`verify`, `replay`, `report`, `data`, `eval-e1`..`eval-e4`).
 - `.github/workflows/ci.yml`: GitHub Actions workflow running Python 3.11, dataset generation, and `make verify`.
-- `Dockerfile` & `docker-compose.yml`: Multi-service container stack (PostgreSQL 16, 4 HTTP FastMCP servers, FastAPI API, Chainlit UI, Loki, Prometheus, Grafana).
+- `Dockerfile` & `docker-compose.yml`: Multi-service container stack (shared SQLite volume, 4 HTTP FastMCP servers, FastAPI API, Chainlit UI, Loki, Prometheus, Grafana).
 - `.env.example`: Environment template (use `python scripts/init_env.py` to generate strong local secrets in `.env`).
 - `config/`:
   - `config/models.yaml`: Single source of truth for `allowed_models`, role defaults, pricing, budgets, timeouts, graph parameter bounds, scoring weights, and retrieval settings.
@@ -58,7 +58,7 @@ AuditGuard never autonomously files STRs or freezes accounts; every committed ca
 - `src/config.py`: `Settings` (`BaseSettings`), `get_policy()` (`PolicyConfig` loader), fail-fast `validate_startup()`.
 - `src/models.py`: Strict Pydantic v2 domain models (`StrictModel`, `Alert`, `FundFlowPath`, `DispositionWorksheet`, `InvestigationState`, API request/response schemas).
 - `src/agent/`:
-  - `graph.py`: Compiled LangGraph `StateGraph` definitions, `AsyncSqliteSaver`/`AsyncPostgresSaver`, `human_gate`, `commit_disposition`, `run_graph`, `resume_gate`, `resume_and_commit_gate`.
+  - `graph.py`: Compiled LangGraph `StateGraph` definitions, `AsyncSqliteSaver`, `human_gate`, `commit_disposition`, `run_graph`, `resume_gate`, `resume_and_commit_gate`.
   - `loop.py`, `loop_context.py`, `c2_loop.py`, `c2_stages.py`: Real LLM tool-calling loops for `c1_single` and `c2_multi` (alert message + scoped subject history, observation-gated lessons, untrusted tool envelopes, live context trimming).
   - `hypothesis_eval.py` & `critique.py`: competing-hypothesis evaluation and the independent critic.
   - `c1_single.py`, `c2_multi.py`, `c0_fixed.py`, `rule_engine.py`: Top-level entry functions per agent mode.
@@ -69,7 +69,7 @@ AuditGuard never autonomously files STRs or freezes accounts; every committed ca
 - `src/guardrails/`: `hooks.py` (RBAC tool allow-lists, pre/post MCP hooks, LLM-boundary `<untrusted_data>` envelope), `guardrails.py` (prompt-injection, tipping-off & PII defenses). The verifier lives in `src/core/verifier.py`.
 - `src/mcp_servers/`: 4 FastMCP servers (`bank_records.py`, `graph_engine.py`, `compliance_kb.py`, `case_actions.py`), `client.py` (inprocess/HTTP dispatcher), `http_auth.py`.
 - `src/api/`: Thin HTTP layer — `main.py` (FastAPI app, lifespan, middleware, static mount), `auth.py` (JWT & revocation), `users.py`, `ratelimit.py`, `metrics.py`, `deps.py`, `routes/{ui,data,investigations}.py`, `services/{runner,approval,threads,erasure}.py`.
-- `src/db/`: `database.py` (SQLite/PostgreSQL schema, checkpoints, events, audit logs), `case_repo.py`, `read_repo.py`, `seeder.py`, `postgres_backend.py`.
+- `src/db/`: `database.py` (SQLite schema and migrations, read-only / table-scoped connections, checkpoints, events, audit logs), `case_repo.py`, `read_repo.py`, `seeder.py`.
 - `src/memory/store.py` & `src/reflexion/loop.py`: Episode/lesson storage and Reflexion loop.
 - `src/observability/`: `loki_shipper.py` and `redaction.py`.
 - `src/ui/`:
@@ -79,7 +79,7 @@ AuditGuard never autonomously files STRs or freezes accounts; every committed ca
 ### Data, Evaluation, Scripts, Tests & Docs
 - `data/`: Synthetic data generators (`synthetic_generator.py`, `generator_v2/`), the golden_v3_sg workbook importer (`generator_v3/import_xlsx.py`), the primary dev dataset (`data/golden_v3_sg/dev/`, 96 scatter-gather cases from Kaggle IBM AMLworld attempts; seeded into the UI DB), the legacy dev dataset (`data/golden_v2/dev/`), regulatory corpus (`data/regulatory_corpus/`), and local SQLite operational DB (`data/auditguard.db`, gitignored/runtime).
 - `eval/`: Offline evaluation harness (`run_eval.py`, `verify_gates.py`, `run_replay_suite.py`, `report.py`, `retrieval_eval.py`, `red_team_runner.py`, `judge.py`, `calibration.py`), cassettes (`eval/cassettes/`), baselines (`eval/baselines/`), replay bundle (`eval/replay_bundle/`), and physically isolated held-out/challenge splits (primary `eval/golden_v3_sg/{held_out,challenge}/`; legacy `eval/golden_v2/{held_out,challenge,coverage_expansion,fresh_holdout}/`, `eval/held_out/`). `eval.run_eval` splits `dev`/`held_out`/`challenge` (and `v3_*`) read golden_v3_sg; `v2_*` read golden_v2.
-- `scripts/`: `init_env.py`, `start_local.ps1`, `verify_live_e2e.py`, `purge_operational_db.py`, `build_frozen_playbook.py`, `init_db.sql`.
+- `scripts/`: `init_env.py`, `start_local.ps1`, `verify_live_e2e.py`, `purge_operational_db.py`, `build_frozen_playbook.py`, `start.sh` / `stop.sh`.
 - `tests/`: Pytest unit, API/SSE integration, MCP transport, security, verifier, detector, retrieval, reporting, and frontend DOM-contract tests (`conftest.py` enforces isolated temporary SQLite DB per test).
 - `docs/`: Architecture, threat model, memory policy, preregistration, auto-generated `evaluation_report.md`, implementation guide.
 

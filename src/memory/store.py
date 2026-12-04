@@ -2,7 +2,7 @@
 Short-Term & Long-Term Memory Layer (Durable SQL Persistence + Isolated Test Store Support)
 - Short-term: Rolling 12-message window + deterministic tool-output summary
 - Long-term: Namespace-isolated store (`entity_profiles`, `case_episodes`, `reflexion_playbook`)
-  persisted in SQLite/PostgreSQL when `persist=True` (default for global singleton),
+  persisted in SQLite when `persist=True` (default for global singleton),
   or isolated in-memory when instantiated directly in unit tests (`LongTermMemoryStore(persist=False)`).
 - Forget API: `forget_customer(customer_id)` wipes profiles & episodes on demand.
 """
@@ -111,7 +111,7 @@ def trim_live_context(messages: list[dict[str, Any]], window: int) -> list[dict[
 class LongTermMemoryStore:
     """
     Namespace-isolated long-term memory store.
-    `persist=True` stores records durably in the SQLite/PostgreSQL database;
+    `persist=True` stores records durably in the SQLite database;
     `persist=False` (default for fresh test instances) keeps isolated per-instance state.
     """
 

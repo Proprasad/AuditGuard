@@ -5,7 +5,6 @@ WORKDIR /app
 # Install system dependencies
 RUN apt-get update && apt-get install -y \
     gcc \
-    libpq-dev \
     curl \
     && rm -rf /var/lib/apt/lists/*
 
@@ -21,7 +20,8 @@ COPY scripts ./scripts
 RUN pip install --no-cache-dir -e ".[ui,dev]"
 
 # Create non-root user
-RUN useradd -m -u 1000 auditguard && chown -R auditguard:auditguard /app
+# /app/var holds the SQLite DB (a named volume in docker-compose); created here so the volume is owned by the app user
+RUN useradd -m -u 1000 auditguard && mkdir -p /app/var && chown -R auditguard:auditguard /app
 USER auditguard
 
 EXPOSE 8000 8001 8010 8011 8012 8013

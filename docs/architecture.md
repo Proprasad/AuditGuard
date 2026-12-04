@@ -11,7 +11,7 @@ flowchart TB
     Analyst["AML Compliance Analyst / Reviewer"] --> UI["Analyst Web Workbench (GET /) / Chainlit UI (:8001)"]
     UI --> API["FastAPI Gateway (:8000)<br/>PBKDF2 Login · HS256 JWT RBAC · Sliding-Window Rate Limit · Read-Only SSE"]
     API --> IG["Input Guardrails<br/>(Unicode/Hinglish Injection Block · Extended PII Scrubbing)"]
-    IG --> LG["Compiled LangGraph StateGraph (c0_fixed | rule_engine | c1_single | c2_multi)<br/>AsyncSqliteSaver / AsyncPostgresSaver · recursion_limit · interrupt()"]
+    IG --> LG["Compiled LangGraph StateGraph (c0_fixed | rule_engine | c1_single | c2_multi)<br/>AsyncSqliteSaver · recursion_limit · interrupt()"]
 
     subgraph LLM["Async LLM & Replay Layer (src/llm/)"]
         OR["OpenRouterClient (httpx.AsyncClient)<br/>OpenAI Tool Calling · Transcript JSONL Logging"]
@@ -30,7 +30,7 @@ flowchart TB
 
     LG --> PC & CR & VF
 
-    subgraph Persistence["Relational & Memory Store (SQLite WAL | PostgreSQL)"]
+    subgraph Persistence["Relational & Memory Store (SQLite WAL)"]
         CP["Checkpoints & Durable Events<br/>(thread_checkpoints · investigation_events · .langgraph.sqlite)"]
         OP["Read-Only Operational Tables (?mode=ro)<br/>(banks · customers · commercial_registry · accounts · transactions · alerts)"]
         CM["Write-Scoped Case Repo (SQL Authorizer)<br/>(worksheets · approval_tokens · cases · audit_logs)"]
@@ -84,7 +84,7 @@ sequenceDiagram
     participant LLM as OpenRouterClient / CassetteStore
     participant MCP as FastMCP Fleet (fastmcp.Client)
     participant Ver as Verifier v2 (Fail-Closed)
-    participant DB as SQLite WAL / PostgreSQL
+    participant DB as SQLite WAL
 
     Analyst->>API: POST /api/v1/auth/token (username, password)
     API-->>Analyst: HS256 Bearer JWT (sub, role, jti)

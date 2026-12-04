@@ -60,12 +60,6 @@ class Settings(BaseSettings):
 
     # Persistence
     sqlite_db_path: str = "data/auditguard.db"
-    use_postgres: bool = False
-    postgres_host: str = "localhost"
-    postgres_port: int = 5432
-    postgres_db: str = "auditguard"
-    postgres_user: str = "auditguard"
-    postgres_password: Optional[SecretStr] = None
 
     # API & auth
     api_host: str = "127.0.0.1"
@@ -98,11 +92,6 @@ class Settings(BaseSettings):
     @property
     def is_dev(self) -> bool:
         return self.app_env in DEV_ENVS
-
-    @property
-    def sync_database_url(self) -> str:
-        pw = self.postgres_password.get_secret_value() if self.postgres_password else ""
-        return f"postgresql://{self.postgres_user}:{pw}@{self.postgres_host}:{self.postgres_port}/{self.postgres_db}"
 
     @property
     def resolved_llm_api_key(self) -> str:
@@ -155,8 +144,6 @@ def validate_startup(cfg: Optional[Settings] = None) -> list[str]:
             problems.append(f"{name} is missing or insecure (>=32 random chars required)")
     if not cfg.auth_required:
         problems.append("AUTH_REQUIRED=false is not permitted")
-    if cfg.use_postgres and (not cfg.postgres_password or _insecure(cfg.postgres_password.get_secret_value())):
-        problems.append("POSTGRES_PASSWORD is missing or insecure while USE_POSTGRES=true")
     if problems and not cfg.is_dev:
         raise StartupConfigError(f"Refusing to start with APP_ENV={cfg.app_env}: " + "; ".join(problems))
     return problems if cfg.is_dev else []

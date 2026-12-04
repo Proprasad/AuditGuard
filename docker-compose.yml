@@ -2,31 +2,10 @@
 # collides with another local Compose project (e.g. one also called `auditguard`). Start/stop: scripts/start.sh / stop.sh.
 name: auditguard-v3
 # Published ports bind to 127.0.0.1 only (nothing is exposed to the LAN). Containers talk over the compose network.
+# Persistence is SQLite: the API, bank-records and case-actions share one database file on the `auditguard_db` volume
+# (SQLITE_DB_PATH); bank-records opens it read-only and case-actions through the table-scoped writer.
 
 services:
-  # ---- Relational & Checkpoint Persistence ----
-  postgres:
-    image: postgres:16.10-alpine
-    restart: unless-stopped
-    environment:
-      POSTGRES_DB: auditguard
-      POSTGRES_USER: auditguard
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env (python scripts/init_env.py)}
-      # Passwords for the two restricted service logins, applied on first boot by init_db_roles.sh.
-      POSTGRES_RO_PASSWORD: ${POSTGRES_RO_PASSWORD:?set POSTGRES_RO_PASSWORD in .env (python scripts/init_env.py)}
-      POSTGRES_CASE_WRITER_PASSWORD: ${POSTGRES_CASE_WRITER_PASSWORD:?set POSTGRES_CASE_WRITER_PASSWORD in .env}
-    ports:
-      - "127.0.0.1:${POSTGRES_HOST_PORT:-5432}:5432"
-    volumes:
-      - pg_data:/var/lib/postgresql/data
-      - ./scripts/init_db.sql:/docker-entrypoint-initdb.d/init.sql
-      - ./scripts/init_db_roles.sh:/docker-entrypoint-initdb.d/zz_roles.sh:ro
-    healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U auditguard"]
-      interval: 5s
-      timeout: 5s
-      retries: 5
-
   # ---- Authenticated FastMCP HTTP Fleet ----
   mcp-compliance-kb:
     build:
@@ -73,16 +52,11 @@ services:
       start_period: 20s
     env_file: .env
     environment:
-      USE_POSTGRES: "true"
-      POSTGRES_HOST: postgres
-      # Own read-only login: this container never holds the superuser credentials.
-      POSTGRES_USER: auditguard_ro
-      POSTGRES_PASSWORD: ${POSTGRES_RO_PASSWORD:?set POSTGRES_RO_PASSWORD in .env}
+      SQLITE_DB_PATH: /app/var/auditguard.db
+    volumes:
+      - auditguard_db:/app/var
     ports:
       - "127.0.0.1:8012:8012"
-    depends_on:
-      postgres:
-        condition: service_healthy
     restart: unless-stopped
 
   mcp-case-actions:
@@ -98,16 +72,11 @@ services:
       start_period: 20s
     env_file: .env
     environment:
-      USE_POSTGRES: "true"
-      POSTGRES_HOST: postgres
-      # Own login limited to INSERT/UPDATE on worksheets, approval_tokens, cases, audit_logs.
-      POSTGRES_USER: auditguard_case_writer
-      POSTGRES_PASSWORD: ${POSTGRES_CASE_WRITER_PASSWORD:?set POSTGRES_CASE_WRITER_PASSWORD in .env}
+      SQLITE_DB_PATH: /app/var/auditguard.db
+    volumes:
+      - auditguard_db:/app/var
     ports:
       - "127.0.0.1:8013:8013"
-    depends_on:
-      postgres:
-        condition: service_healthy
     restart: unless-stopped
 
   # ---- Core Application ----
@@ -124,19 +93,18 @@ services:
       start_period: 30s
     env_file: .env
     environment:
-      USE_POSTGRES: "true"
-      POSTGRES_HOST: postgres
+      SQLITE_DB_PATH: /app/var/auditguard.db
       MCP_TRANSPORT: http
       MCP_COMPLIANCE_KB_HOST: mcp-compliance-kb
       MCP_GRAPH_ENGINE_HOST: mcp-graph-engine
       MCP_BANK_RECORDS_HOST: mcp-bank-records
       MCP_CASE_ACTIONS_HOST: mcp-case-actions
       LOKI_URL: http://loki:3100
+    volumes:
+      - auditguard_db:/app/var
     ports:
       - "127.0.0.1:8000:8000"
     depends_on:
-      postgres:
-        condition: service_healthy
       mcp-compliance-kb:
         condition: service_healthy
       mcp-graph-engine:
@@ -203,5 +171,5 @@ services:
     restart: unless-stopped
 
 volumes:
-  pg_data:
+  auditguard_db:
   grafana_data:

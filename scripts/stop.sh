@@ -2,7 +2,7 @@
 # Stop AuditGuard.
 #
 #   scripts/stop.sh             stop the Docker Compose stack (project "auditguard-v3"); data volumes are kept
-#   scripts/stop.sh --volumes   also delete the stack's volumes (Postgres and Grafana data). Irreversible.
+#   scripts/stop.sh --volumes   also delete the stack's volumes (SQLite operational DB and Grafana data). Irreversible.
 #   scripts/stop.sh --local     stop the local-mode API started by scripts/start.sh --local
 set -euo pipefail
 

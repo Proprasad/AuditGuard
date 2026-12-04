@@ -1,7 +1,7 @@
 # AuditGuard Memory Retention, Consent & Deletion Policy
 
 ## 1. Short-Term Memory
-- **Mechanism:** LangGraph `InvestigationState` checkpointed per `thread_id` (PostgreSQL checkpointer in Docker/production).
+- **Mechanism:** LangGraph `InvestigationState` checkpointed per `thread_id` (`AsyncSqliteSaver` on `data/auditguard.langgraph.sqlite`).
 - **Context Trimming:**
   - **Checkpointed state:** `trim_messages_with_summary()` keeps the most recent **12 messages** (`memory.short_term_window_messages`) and folds older turns into a deterministic `rolling_summary`.
   - **Live LLM context:** before every C1 and C2-specialist `chat()` call, `trim_live_context()` trims the conversation once it exceeds `memory.live_context_window_messages` (**40**).
@@ -9,7 +9,7 @@
     - Tool-call pairs are never split.
     - Evicted turns become one summary message wrapped as `<untrusted_data>`, because it quotes tool output.
 
-## 2. Long-Term Memory (`LongTermMemoryStore` — SQLite WAL / PostgreSQL)
+## 2. Long-Term Memory (`LongTermMemoryStore` — SQLite WAL)
 - **What is saved:**
   1. `entity_profiles`: Synthetic customer prior alert metadata and human review summary.
   2. `case_episodes`: Closed case disposition, reviewer identity, and canonical SHA-256 payload hash.
