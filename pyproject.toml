@@ -29,8 +29,9 @@ dependencies = [
     # MCP tool invocation in src/mcp_servers/client.py (0.3.2 verified with mcp 1.30 / langchain-core 1.8)
     "langchain-mcp-adapters>=0.3.2,<0.4",
     # Traces for every run, node, LLM and tool call (audit area 10); exporting them needs the [observability] extra
-    "opentelemetry-api>=1.26.0",
-    "opentelemetry-sdk>=1.26.0",
+    # <1.46: that release made get_logger() keyword-only, and FastAPI 0.165 calls it positionally on every request
+    "opentelemetry-api>=1.26.0,<1.46",
+    "opentelemetry-sdk>=1.26.0,<1.46",
 ]
 
 [project.optional-dependencies]
@@ -53,7 +54,7 @@ ui = [
 observability = [
     # OTLP/HTTP span export to the self-hosted Langfuse (docker-compose.tracing.yml); Langfuse ingests OTel
     # natively, so its Python SDK is not needed.
-    "opentelemetry-exporter-otlp-proto-http>=1.26.0",
+    "opentelemetry-exporter-otlp-proto-http>=1.26.0,<1.46",
 ]
 dev = [
     "pytest>=8.3.0",
