@@ -14,7 +14,7 @@ Every quantitative value in this report was generated programmatically by `pytho
 | Legacy golden_v2: E1 Fresh Hold-Out, live Qwen (30; archived, C1 prompt 2.2.0) | `eval/replay_bundle/e1_fresh_holdout_llm_archived_summary.json` | `a8a5853d44a4465f` |
 | Legacy golden_v2: E1 Offline Replay Smoke (10 v2_dev, all 4 modes) | `eval/replay_bundle/e1_smoke_v2_summary.json` | `d4c0f30d7d9599cb` |
 | E2 Red-Team v2 Security Suite | `eval/replay_bundle/e2_security_summary.json` | `1abd2d9d9c514a5b` |
-| Retrieval v2 Benchmark (110 queries) | `eval/replay_bundle/retrieval_v2_summary.json` | `6149321bdff0d37e` |
+| Retrieval v2 Benchmark (110 queries) | `eval/replay_bundle/retrieval_v2_summary.json` | `f5ed530dd2c92d3c` |
 | Phase 4 Judge Calibration Status | `eval/replay_bundle/calibration_status.json` | `945d4a2e67ea1f3b` |
 
 ## Which Results Are Clean
@@ -312,13 +312,34 @@ Legacy dataset: `golden_v2`. On 2026-11-30 every mode was tuned on all its label
 - **Configured Default Pipeline:** `hybrid_rrf_rerank`
 - **Empirical Best Pipeline:** `hybrid_rrf_rerank`
 - **Default >= BM25 on Recall@1:** `True`
+- **Retrieval profile:** `keyless` (keyless = no [rag] extra: weighted reranker, builtin abstention; the cross-encoder default is measured in `docs/audit/RAG_REVIEW.md`)
 
-| Pipeline | Recall@1 | Recall@3 | Recall@5 | MRR | nDCG@5 | Abstain Prec | Abstain Rec | Abstain F1 |
-|---|---:|---:|---:|---:|---:|---:|---:|---:|
-| `bm25_only` | 0.852 | 0.786 | 0.869 | 0.888 | 0.835 | 0.833 | 0.909 | 0.870 |
-| `dense_only` | 0.761 | 0.742 | 0.799 | 0.799 | 0.771 | 0.606 | 0.909 | 0.727 |
-| `hybrid_rrf` | 0.898 | 0.881 | 0.919 | 0.934 | 0.889 | 1.000 | 0.909 | 0.952 |
-| `hybrid_rrf_rerank` **(default)** | 0.909 | 0.856 | 0.915 | 0.938 | 0.889 | 1.000 | 0.909 | 0.952 |
+**All queries**
+
+| Pipeline | Recall@1 | Recall@5 | P@5 | MAP@5 | MRR | nDCG@5 | Abstain Prec | Abstain Rec | Abstain F1 |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| `bm25_only` | 0.852 | 0.869 | 0.339 | 0.784 | 0.888 | 0.835 | 0.833 | 0.909 | 0.870 |
+| `dense_only` | 0.761 | 0.803 | 0.318 | 0.746 | 0.799 | 0.777 | 0.618 | 0.955 | 0.750 |
+| `hybrid_rrf` | 0.886 | 0.922 | 0.354 | 0.845 | 0.928 | 0.889 | 1.000 | 0.909 | 0.952 |
+| `hybrid_rrf_rerank` **(default)** | 0.898 | 0.922 | 0.354 | 0.847 | 0.933 | 0.891 | 1.000 | 0.909 | 0.952 |
+
+**Test split (`eval/retrieval_bench_v2_split.json`)**
+
+| Pipeline | Recall@1 | Recall@5 | P@5 | MAP@5 | MRR | nDCG@5 | Abstain Prec | Abstain Rec | Abstain F1 |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| `bm25_only` | 0.886 | 0.890 | 0.354 | 0.806 | 0.924 | 0.860 | 0.900 | 1.000 | 0.947 |
+| `dense_only` | 0.686 | 0.767 | 0.320 | 0.694 | 0.738 | 0.728 | 0.600 | 1.000 | 0.750 |
+| `hybrid_rrf` | 0.914 | 0.938 | 0.371 | 0.848 | 0.948 | 0.898 | 1.000 | 1.000 | 1.000 |
+| `hybrid_rrf_rerank` **(default)** | 0.914 | 0.938 | 0.371 | 0.842 | 0.945 | 0.894 | 1.000 | 1.000 | 1.000 |
+
+**Tune split (`eval/retrieval_bench_v2_split.json`)**
+
+| Pipeline | Recall@1 | Recall@5 | P@5 | MAP@5 | MRR | nDCG@5 | Abstain Prec | Abstain Rec | Abstain F1 |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| `bm25_only` | 0.830 | 0.855 | 0.328 | 0.770 | 0.865 | 0.819 | 0.786 | 0.846 | 0.815 |
+| `dense_only` | 0.811 | 0.827 | 0.317 | 0.780 | 0.840 | 0.810 | 0.632 | 0.923 | 0.750 |
+| `hybrid_rrf` | 0.868 | 0.912 | 0.343 | 0.843 | 0.915 | 0.883 | 1.000 | 0.846 | 0.917 |
+| `hybrid_rrf_rerank` **(default)** | 0.887 | 0.912 | 0.343 | 0.851 | 0.924 | 0.889 | 1.000 | 0.846 | 0.917 |
 
 ## Cross-Family LLM Judge & Human Calibration Status
 

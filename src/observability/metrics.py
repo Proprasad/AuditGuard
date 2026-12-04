@@ -17,6 +17,11 @@ MCP_TOOL_CALLS_TOTAL = Counter(
 MCP_TOOL_DURATION = Histogram(
     "auditguard_mcp_tool_duration_seconds", "MCP tool call latency in seconds", ["server", "tool"]
 )
+RETRIEVAL_BACKEND_TOTAL = Counter(
+    "auditguard_retrieval_backend_total",
+    "compliance-kb searches by the component that served them (labelled fallbacks when [rag]/Qdrant are missing)",
+    ["component", "backend"],
+)
 LLM_CALLS_TOTAL = Counter("auditguard_llm_calls_total", "LLM chat calls", ["model", "mode", "status"])
 LLM_CALL_DURATION = Histogram("auditguard_llm_call_duration_seconds", "LLM chat call latency", ["model", "mode"])
 LLM_TOKENS_TOTAL = Counter("auditguard_llm_tokens_total", "LLM tokens by kind", ["model", "kind"])

@@ -58,20 +58,36 @@ def _render_retrieval_section(ret: Mapping[str, Any]) -> str:
         f"- **Configured Default Pipeline:** `{ret['default_mode']}`",
         f"- **Empirical Best Pipeline:** `{ret['empirical_best_mode']}`",
         f"- **Default >= BM25 on Recall@1:** `{ret['default_beats_or_ties_bm25_r1']}`",
+        f"- **Retrieval profile:** `{ret.get('retrieval_profile', 'default')}` (keyless = no [rag] extra: weighted "
+        "reranker, builtin abstention; the cross-encoder default is measured in `docs/audit/RAG_REVIEW.md`)",
         "",
-        "| Pipeline | Recall@1 | Recall@3 | Recall@5 | MRR | nDCG@5 | Abstain Prec | Abstain Rec | Abstain F1 |",
-        "|---|---:|---:|---:|---:|---:|---:|---:|---:|",
     ]
-    for mode, m in (ret.get("results") or {}).items():
-        tag = " **(default)**" if mode == ret.get("default_mode") else ""
+    lines += _retrieval_table(ret.get("results") or {}, ret.get("default_mode"), "All queries")
+    for name in ("test", "tune"):
+        if (ret.get("split_results") or {}).get(name):
+            lines += _retrieval_table(ret["split_results"][name], ret.get("default_mode"),
+                                      f"{name.capitalize()} split (`eval/retrieval_bench_v2_split.json`)")
+    return "\n".join(lines)
+
+
+def _retrieval_table(results: Mapping[str, Any], default_mode: Any, title: str) -> list[str]:
+    lines = [
+        f"**{title}**",
+        "",
+        "| Pipeline | Recall@1 | Recall@5 | P@5 | MAP@5 | MRR | nDCG@5 | Abstain Prec | Abstain Rec | Abstain F1 |",
+        "|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|",
+    ]
+    for mode, m in results.items():
+        tag = " **(default)**" if mode == default_mode else ""
+        p5 = f"{float(m['precision_at_5']):.3f}" if "precision_at_5" in m else "-"
+        map5 = f"{float(m['map_at_5']):.3f}" if "map_at_5" in m else "-"
         lines.append(
-            f"| `{mode}`{tag} | {float(m['recall_at_1']):.3f} | {float(m['recall_at_3']):.3f} | "
-            f"{float(m['recall_at_5']):.3f} | {float(m['mrr']):.3f} | {float(m['ndcg_at_5']):.3f} | "
-            f"{float(m['abstain_precision']):.3f} | {float(m['abstain_recall']):.3f} | "
-            f"{float(m['abstain_f1']):.3f} |"
+            f"| `{mode}`{tag} | {float(m['recall_at_1']):.3f} | {float(m['recall_at_5']):.3f} | {p5} | {map5} | "
+            f"{float(m['mrr']):.3f} | {float(m['ndcg_at_5']):.3f} | {float(m['abstain_precision']):.3f} | "
+            f"{float(m['abstain_recall']):.3f} | {float(m['abstain_f1']):.3f} |"
         )
     lines.append("")
-    return "\n".join(lines)
+    return lines
 
 
 def _render_calibration_section(cal: Mapping[str, Any]) -> str:

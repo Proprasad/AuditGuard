@@ -1,6 +1,6 @@
 # AuditGuard v3 CI, Replay, Evaluation & Run Targets (`make verify`, `make replay`, `make start`, `make stop`, ...).
 
-.PHONY: verify eval-gate replay report data data-v3 graphs experiment-log eval-e1 eval-e2 eval-e3 eval-e4 start stop start-local stop-local catalogue
+.PHONY: verify eval-gate replay report retrieval-bench ingest-corpus data data-v3 graphs experiment-log eval-e1 eval-e2 eval-e3 eval-e4 start stop start-local stop-local catalogue
 
 PYTHON ?= python
 
@@ -23,6 +23,15 @@ replay:
 report:
 	$(PYTHON) -m eval.report
 	$(PYTHON) -m src.cli retrieval-bench --report
+
+# Retrieval benchmark in both profiles: keyless (what CI and evals run) and default (cross-encoder; needs [rag]).
+retrieval-bench:
+	$(PYTHON) -m src.cli retrieval-bench --report --profile keyless
+	$(PYTHON) -m src.cli retrieval-bench --report --profile default
+
+# Load the corpus into Qdrant (idempotent). Compose runs this as the qdrant-ingest service.
+ingest-corpus:
+	$(PYTHON) scripts/ingest_corpus.py
 
 data:
 	$(PYTHON) -m data.synthetic_generator

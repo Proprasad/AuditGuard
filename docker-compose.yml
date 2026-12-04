@@ -6,6 +6,33 @@ name: auditguard-v3
 # (SQLITE_DB_PATH); bank-records opens it read-only and case-actions through the table-scoped writer.
 
 services:
+  # ---- Vector store for compliance-kb's dense arm (RAG review D7) ----
+  # Host port 6334 (6333 is often taken by another local Qdrant); containers use qdrant:6333.
+  qdrant:
+    image: qdrant/qdrant:v1.20.0
+    ports:
+      - "127.0.0.1:6334:6333"
+    volumes:
+      - qdrant_data:/qdrant/storage
+    healthcheck:
+      test: ["CMD", "bash", "-c", ":> /dev/tcp/127.0.0.1/6333"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+    restart: unless-stopped
+
+  # One-shot, idempotent corpus ingestion (points keyed by passage_id; content-addressed collection name).
+  qdrant-ingest:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    command: python scripts/ingest_corpus.py --url http://qdrant:6333
+    env_file: .env
+    depends_on:
+      qdrant:
+        condition: service_healthy
+    restart: "no"
+
   # ---- Authenticated FastMCP HTTP Fleet ----
   mcp-compliance-kb:
     build:
@@ -19,8 +46,14 @@ services:
       retries: 12
       start_period: 20s
     env_file: .env
+    environment:
+      RETRIEVAL_VECTOR_STORE: qdrant
+      QDRANT_URL: http://qdrant:6333
     ports:
       - "127.0.0.1:8010:8010"
+    depends_on:
+      qdrant-ingest:
+        condition: service_completed_successfully
     restart: unless-stopped
 
   mcp-graph-engine:
@@ -171,5 +204,6 @@ services:
     restart: unless-stopped
 
 volumes:
+  qdrant_data:
   auditguard_db:
   grafana_data:

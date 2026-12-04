@@ -16,13 +16,17 @@ COPY eval ./eval
 COPY config ./config
 COPY scripts ./scripts
 
-# Install Python dependencies (including Chainlit UI + dev checks)
-RUN pip install --no-cache-dir -e ".[ui,dev]"
+# Install Python dependencies (Chainlit UI, dev checks, and the [rag] extra for compliance-kb's cross-encoder and
+# Qdrant client; CPU-only torch wheels)
+RUN pip install --no-cache-dir --extra-index-url https://download.pytorch.org/whl/cpu -e ".[ui,dev,rag]"
 
 # Create non-root user
 # /app/var holds the SQLite DB (a named volume in docker-compose); created here so the volume is owned by the app user
 RUN useradd -m -u 1000 auditguard && mkdir -p /app/var && chown -R auditguard:auditguard /app
 USER auditguard
+
+# Bake the default reranker into the image so containers never download models at runtime
+RUN python -c "from sentence_transformers import CrossEncoder; CrossEncoder('cross-encoder/ms-marco-MiniLM-L-6-v2')"
 
 EXPOSE 8000 8001 8010 8011 8012 8013
 

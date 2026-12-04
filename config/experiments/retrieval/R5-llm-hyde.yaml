@@ -1,0 +1,13 @@
+id: R5-llm-hyde
+group: R5
+base: current
+description: 'HyDE: the LLM writes a hypothetical regulatory passage; its retrieval
+  is RRF-fused with the original query''s. Default profile (cross-encoder); abstention
+  from the original query.'
+mode: hybrid_rrf_rerank
+decompose: true
+top_k: 5
+retrieval: {}
+query_llm:
+  arm: hyde
+  cassette: eval/cassettes/retrieval_r5_queries.jsonl

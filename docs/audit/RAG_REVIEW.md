@@ -289,3 +289,88 @@ None of it changes the shipped pipeline:
 **Every default change alters what agents retrieve, so the C1/C2 smoke cassettes must be re-recorded once more after Wave 2** (local Qwen, about 2.5–3 h).
 
 Wave 1 stops here, waiting for approval of D1–D8.
+
+## 10. Waves 2 and 3: implemented defaults, tests and evidence (2026-12-04)
+
+### Decisions
+
+On 2026-12-04 the user approved D1 (MiniLM-L-6), D2, D4, D7 and D3/D5/D6/D8, and chose that evaluations pin a keyless profile. Final status:
+
+| Item | Status | Evidence |
+|---|---|---|
+| D1 reranker | **Shipped.** `reranker: cross-encoder/ms-marco-MiniLM-L-6-v2`, `rerank_shortlist: 30`, `abstention_signal: reranker`, `reranker_abstain_min: 0.13`. | On test: R@5 0.976, nDCG@5 0.911, MRR 0.929, R@1 0.857, abstention F1 1.000, p95 153 ms (`runs/rag_review/wave2/W2.json`). On all 110 queries: R@5 0.951, abstention F1 1.000. |
+| D1 fallback weights refit on tune | **Not adopted.** | The refit (bm25 0.25 → 0.12, dense 0.20 → 0.24) raised tune nDCG@5 by +0.005 (CI [+0.0004, +0.010]), but test nDCG@5 was +0.004 with CI [−0.002, +0.012], MRR −0.001 and R@5 unchanged, so it fails the decision rule (`eval/retrieval_weights_refit.py`, `runs/rag_review/wave2/weights_refit.json`). |
+| D2 synonym table off | **Shipped.** `use_domain_concepts: false`. | Keyless test R@5 0.919 → 0.938. C0 and the rule engine are unchanged on all 96 dev cases (100%, no disposition changed). Held-out deterministic accuracy and false-close rate are unchanged; C0 evidence precision 0.7306 → 0.7344, so `eval/baselines/deterministic_held_out.json` was rebuilt for that one value. |
+| D4 keep 1-digit tokens | **Not shipped** (`keep_short_number_tokens: false`). | It had no effect on the benchmark, but the agents' templated regulatory queries carry amounts and day counts. With 1-digit tokens, CASE-SG3-0020 and CASE-SG3-0021 (dev) retrieved `PMLR-2005-R8-P02` instead of the benign corroboration clause `RBI-KYC-2016-P35-P04`, and the rule engine moved from close_benign to request_info. |
+| D4-narrow (digits only after rule/section/para/clause/chapter/recommendation) | **Not shipped** (`section_number_words: []`). | Benchmark test nDCG@5 +0.0003 [−0.003, +0.004], but the rule engine fell to 92.7% on the 96 dev cases, with 8 dispositions changed (`runs/rag_review/wave2/W2_section_digits.json`, `runs/rag_review/wave2/dev_det.py`). Digit tokens of any kind hurt agent retrieval on this corpus. |
+| D3, D5, D6, D8 | As proposed. | Builtin LSA dense arm; `;` decomposition only; builtin thresholds in the keyless profile; the unmeasured decomposition gap is disclosed (§9). |
+| D7 vector store | **Shipped.** | See *Vector store* below. |
+| Profiles | **Shipped.** | See *Profiles* below. |
+| `as_of_date` filter | **Shipped** (approved 2026-12-04). | Optional `as_of_date` (YYYY-MM-DD) on `SearchRegulationsInput`, default none, so existing calls are unchanged; passages with a later `effective_date` are excluded on every path, decomposition included. The contract models moved to `src/mcp_servers/retrieval_models.py` (re-exported; schemas otherwise byte-identical). Agents do not pass it yet. |
+| R5 LLM query arms (HyDE, multi-query, step-back) | **Measured, not adopted.** | Local Qwen3.5-9B, 330 generations recorded once (`eval/cassettes/retrieval_r5_queries.jsonl`, prompts `config/prompts/retrieval_query_arms.yaml` 1.0.0), replayed. Each generated input is retrieved with the default pipeline and RRF-fused with the original; abstention comes from the original. On test against the default: HyDE nDCG@5 −0.053 [−0.099, −0.010]; multi-query −0.081 [−0.132, −0.032]; step-back −0.036 [−0.086, +0.012]. Fusion dilutes the cross-encoder's ranking, and every search would add an LLM call (`runs/rag_review/wave2/R5_llm.json`). |
+| R7 agent top-k | **Deferred.** | It needs a smoke re-record per arm. |
+
+### Vector store
+
+- **Compose:** `docker-compose.yml` has a `qdrant` service (v1.20.0, 127.0.0.1:6334, `qdrant_data` volume, bash TCP healthcheck) and a one-shot `qdrant-ingest` job. `mcp-compliance-kb` waits for the job to finish and runs with `RETRIEVAL_VECTOR_STORE=qdrant`.
+- **Code:**
+  - `src/mcp_servers/vector_store.py` handles content-addressed collections, points keyed by `uuid5(passage_id)` and stale-point deletion.
+  - `scripts/ingest_corpus.py` (or `make ingest-corpus`) loads the corpus; re-running it is idempotent.
+  - When Qdrant is down, search falls back to NumPy with one warning, counted as `auditguard_retrieval_backend_total{component="vector_store",backend="numpy-fallback"}`.
+- **End-to-end check** (temporary container): ingestion was idempotent (second run `created: false`, 167 upserted in place, 0 stale). Qdrant results equalled NumPy on 110/110 queries in both profiles. With Qdrant stopped, the fallback gave the same results on 110/110 and was counted.
+- **Image:** the Dockerfile installs `[rag]` with CPU-only torch and bakes the cross-encoder into the image. Built 2026-12-04: the `mcp-compliance-kb` image is 3.09 GB (1.3 GB before; +1.8 GB for torch, sentence-transformers and the model).
+- **Compose check:** `docker compose up -d mcp-compliance-kb` brought up `qdrant` (healthy), ran `qdrant-ingest` (collection created, 167 points, exit 0) and started `compliance-kb` (healthy). Over authenticated streamable HTTP, an in-domain query returned cross-encoder scores (0.999) and an off-topic query abstained. Qdrant logged one `points/query` per search, and `compliance-kb` logged no fallback.
+
+### Profiles
+
+- **Default:** the cross-encoder runs when the `[rag]` extra is installed.
+- **`RETRIEVAL_PROFILE=keyless`:** applies the `retrieval.keyless_profile` overlay (weighted reranker, builtin abstention, NumPy search).
+- **Pinned users:** `run_eval`, the replay suite and the test suite pin the keyless profile, and the run manifest records `retrieval_profile`.
+- **Fallback labelling:** without `[rag]`, the default profile falls back to exactly the keyless ranking, with one warning and `auditguard_retrieval_backend_total{component="reranker",backend="weighted-fallback"}`.
+- **CLI:** `make retrieval-bench` prints both profiles.
+
+### Wave 3 tests
+
+The tests live in `tests/test_rag_wave3.py`, `tests/test_vector_store.py` and `tests/test_retrieval_experiments.py`. They cover:
+- BM25 equals `rank-bm25` with Lucene IDF;
+- RRF ranks start at 1 (`rrf_k=0` does not divide by zero);
+- queries and passages share one normalised space, and each passage retrieves itself;
+- the query prefix goes on queries only, and the passage prefix on passages only;
+- the cross-encoder scores only the RRF shortlist;
+- the labelled fallbacks for a missing `[rag]` extra and for unreachable Qdrant;
+- ingestion idempotency and Qdrant parity;
+- adversarial cases: an injection string in a retrieved passage stays inside one escaped `<untrusted_data>` envelope, and both a forged passage ID and a real passage not retrieved in this run are rejected by Verifier v2.
+
+The `;` decomposition is not covered by the benchmark (no query contains `;`), and HyDE was not built.
+
+### Pending: smoke cassettes
+
+D2 changes what agents retrieve, so the C1/C2 smoke cassettes (v3 and v2) no longer replay. `verify_smoke_replay_gate` fails until they are re-recorded. The user asked not to run the recording in this wave. Re-record command (local Qwen, concurrency 1, about 2.5–3 h):
+
+```bash
+python -m eval.run_eval --config E1 --split dev    --repeats 1 --limit 10 --llm record --cassette eval/cassettes/e1_smoke_v3_10.jsonl.new --concurrency 1 --seed 42
+python -m eval.run_eval --config E1 --split v2_dev --repeats 1 --limit 10 --llm record --cassette eval/cassettes/e1_smoke_10.jsonl.new --concurrency 1 --seed 42
+```
+
+Then move the `.new` files into place, rebuild `eval/baselines/e1_smoke_expected*.json` from a replay, and run `make replay`.
+
+### Held-out NL check (run once on 2026-12-04 with the user's approval; aggregates only, no row read)
+
+The frozen default pipeline (cross-encoder) was run once:
+
+```bash
+python -m src.cli retrieval-bench --bench eval/retrieval_held_out_nl.jsonl --report --profile default --out runs/rag_review/held_out_nl_report.md
+```
+
+| Pipeline (28 answerable queries) | R@1 | R@5 | MRR | nDCG@5 |
+|---|---:|---:|---:|---:|
+| bm25_only | 0.107 | 0.107 | 0.119 | 0.104 |
+| dense_only | 0.036 | 0.071 | 0.062 | 0.059 |
+| hybrid_rrf | 0.107 | 0.125 | 0.131 | 0.115 |
+| **hybrid_rrf_rerank (default)** | 0.143 | 0.161 | 0.157 | 0.143 |
+
+Aggregate diagnostics:
+- **Label mismatch:** only 15 of the 40 labelled passage IDs exist in the current 167-passage corpus, and 13 of the 28 queries have any valid label. The file predates corpus v2's passage IDs, so it needs re-labelling against the current corpus (a human task: labelling means reading the held-out rows).
+- **Restricted to the 13 queries with valid labels:** R@1 0.308, R@5 0.423, and 2 abstentions.
+- **Abstention:** the default abstained on 5 of the 28 answerable queries.
+- **Reading:** even on valid labels, recall on unseen natural phrasing is far below the benchmark test split (0.976). The benchmark queries were written by the corpus authors and the pipeline was tuned on them; this held-out set measures generalisation and shows a large gap. With n = 13, the estimate is wide, but the gap is not noise.

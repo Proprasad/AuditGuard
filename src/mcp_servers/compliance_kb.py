@@ -1,17 +1,12 @@
 """
-MCP Server: compliance-kb (READ) — Retrieval v2 Engine.
+MCP Server: compliance-kb (READ). Tools: `search_regulations`, `get_clause_by_id`. Settings: `config/models.yaml ->
+retrieval` (RAG review: docs/audit/RAG_REVIEW.md).
 
-Implements 4 distinct, benchmarkable retrieval pipelines over Corpus v2 (>= 150 verifiable
-regulatory passages + separated `source_type: "internal"` SOPs):
-  1. `bm25_only`         : Stopword-filtered Okapi BM25 (`k1=1.5, b=0.75`)
-  2. `dense_only`        : L2-normalized float32 dense semantic SVD embeddings (dim=96) over
-                           word + char 3/4-gram + AML concept features (optional BGE-M3 hook)
-  3. `hybrid_rrf`        : Reciprocal Rank Fusion (`rrf_k` from `PolicyConfig.retrieval`) of BM25 + Dense
-  4. `hybrid_rrf_rerank` : `hybrid_rrf` + calibrated cross-feature lexical/dense/phrase/ID reranker
-
-Includes calibrated abstention for out-of-scope queries (`abstained=True`, `clauses=[]`)
-and optional `source_type` filtering (`"all" | "regulatory" | "internal"`).
-Tools: `search_regulations`, `get_clause_by_id`.
+Pipelines: `bm25_only` (Okapi BM25), `dense_only` (LSA: SVD over TF-IDF + sub-word n-grams, or a bi-encoder),
+`hybrid_rrf` (Reciprocal Rank Fusion of both) and `hybrid_rrf_rerank` (default: the RRF shortlist re-ranked by a
+cross-encoder, abstaining on a low cross-encoder score; without the [rag] extra the weighted feature reranker and the
+calibrated BM25/dense/coverage abstention run instead, labelled in `auditguard_retrieval_backend_total`). Dense
+candidates come from Qdrant when `retrieval.vector_store: qdrant`, else from in-process NumPy exact search.
 """
 
 from __future__ import annotations
@@ -23,15 +18,25 @@ import logging
 import math
 import os
 from pathlib import Path
-from typing import Any, Literal
+from typing import Any
 
 from fastmcp import FastMCP
 import numpy as np
-from pydantic import BaseModel, ConfigDict, Field
 
 from src.mcp_servers import neural_retrieval
 from src.mcp_servers.annotations import READ_ONLY_TOOL
 from src.mcp_servers.retrieval_lexicon import _STOPWORDS, DOMAIN_CONCEPTS
+from src.mcp_servers.retrieval_models import (
+    DEFAULT_RETRIEVAL_MODE,
+    GetClauseInput,
+    RegulationClause,
+    RetrievalMode,
+    SearchRegulationsInput,
+    SearchRegulationsOutput,
+    SourceFilter,
+)
+from src.mcp_servers.vector_store import qdrant_candidates
+from src.observability.metrics import RETRIEVAL_BACKEND_TOTAL
 from src.mcp_servers.retrieval_text import (
     content_tokens,
     dense_features,
@@ -48,8 +53,6 @@ mcp = FastMCP(
     "Supports BM25, dense semantic vectors, hybrid RRF, reranking, abstention, and source filtering.",
 )
 
-RetrievalMode = Literal["hybrid_rrf_rerank", "hybrid_rrf", "bm25_only", "dense_only", "vector_only"]
-SourceFilter = Literal["all", "regulatory", "internal"]
 
 logger = logging.getLogger("auditguard.compliance_kb")
 _BACKEND_OVERRIDE: str | None = None
@@ -76,58 +79,11 @@ def _neural_models() -> tuple[str | None, str | None]:
     return encoder, reranker
 
 
-# Empirically selected default mode (verified by `python -m src.cli retrieval-bench --report` & pytest).
-DEFAULT_RETRIEVAL_MODE: RetrievalMode = "hybrid_rrf_rerank"
-
-
-# Abstention thresholds, BM25 parameters and blend/rerank weights live in `config/models.yaml` (`retrieval`).
-
-
-class _Strict(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-
-class SearchRegulationsInput(_Strict):
-    query: str = Field(description="Case-specific AML/KYC regulatory or SOP query")
-    top_k: int = Field(default=5, ge=1, le=20)
-    decompose: bool = Field(
-        default=True,
-        description="If True, decompose compound `;` / `and` queries into sub-queries and merge via RRF",
-    )
-    mode: RetrievalMode = DEFAULT_RETRIEVAL_MODE
-    source_type: SourceFilter = "all"
-
-
-class RegulationClause(_Strict):
-    clause_id: str
-    source: str
-    title: str
-    text: str
-    relevance_score: float
-    effective_date: str = ""
-    category: str = ""
-    source_type: str = "regulatory"
-    source_url: str = ""
-    retrieval_date: str = ""
-    human_verified: bool = False
-
-
-class SearchRegulationsOutput(_Strict):
-    status: str = "ok"
-    clauses: list[RegulationClause]
-    query_used: str
-    retrieval_method: str
-    abstained: bool = False
-    abstain_reason: str = ""
-
-
-class GetClauseInput(_Strict):
-    clause_id: str = Field(description="Exact passage identifier (e.g. PMLA-2002-S12-P01, FIU-IND-RFI-BA-01)")
-
-
-_content_tokens = content_tokens  # tokenisation and features: src/mcp_servers/retrieval_text.py
-_dense_features = dense_features
-__all__ = ["DOMAIN_CONCEPTS", "_STOPWORDS", "set_retrieval_override"]
+_content_tokens, _dense_features = content_tokens, dense_features  # see src/mcp_servers/retrieval_text.py
+__all__ = [
+    "DEFAULT_RETRIEVAL_MODE", "DOMAIN_CONCEPTS", "GetClauseInput", "RegulationClause", "RetrievalMode",
+    "SearchRegulationsInput", "SearchRegulationsOutput", "SourceFilter", "_STOPWORDS", "set_retrieval_override",
+]
 
 
 class HybridRegulatoryIndex:
@@ -182,8 +138,14 @@ class HybridRegulatoryIndex:
         self.doc_dense_matrix = dense_docs / d_norms  # (N, k) L2-normalized float32 embeddings
         self.tfidf_unit = tfidf_unit
 
-    def _allowed_indices(self, source_type: SourceFilter, query: str = "") -> list[int]:
-        base = [i for i, c in enumerate(self.clauses) if source_type == "all" or c.source_type == source_type]
+    def _allowed_indices(
+        self, source_type: SourceFilter, query: str = "", as_of_date: str | None = None
+    ) -> list[int]:
+        base = [
+            i for i, c in enumerate(self.clauses)
+            if (source_type == "all" or c.source_type == source_type)
+            and (as_of_date is None or not c.effective_date or c.effective_date[:10] <= as_of_date)
+        ]
         families = doc_family_filter(query)
         narrowed = [i for i in base if self.clauses[i].clause_id.startswith(families)] if families else []
         return narrowed or base  # a filter that matches nothing falls back to the unfiltered set
@@ -331,10 +293,11 @@ class HybridRegulatoryIndex:
         top_k: int = 5,
         mode: str = DEFAULT_RETRIEVAL_MODE,
         source_type: SourceFilter = "all",
+        as_of_date: str | None = None,
     ) -> tuple[list[RegulationClause], bool, str]:
-        allowed = self._allowed_indices(source_type, query)
+        allowed = self._allowed_indices(source_type, query, as_of_date)
         if not allowed:
-            return [], True, f"No passages available for source_type={source_type!r}."
+            return [], True, f"No passages available for source_type={source_type!r}, as_of_date={as_of_date!r}."
         q_toks = _content_tokens(query)
         bm25_all, matched_terms = self.bm25_scores_all(query)
         dense_all = self.dense_scores_all(query)
@@ -359,6 +322,11 @@ class HybridRegulatoryIndex:
 
         if neural is not None and neural.has_encoder:  # abstention above stays on the calibrated builtin signals
             dense_all = neural.dense_scores_all(query)
+        stored = qdrant_candidates(self, query, max(top_k, retrieval_settings().top_k_dense), source_type)
+        if stored is not None:  # dense candidates from the vector store (same IDs as NumPy exact search: RAG R8)
+            dense_all = [0.0] * len(self.clauses)
+            for pos, score in stored:
+                dense_all[pos] = score
         if mode in ("dense_only", "vector_only"):
             ranked = sorted(allowed, key=lambda i: -dense_all[i])[:top_k]
             hits = [(i, round(max(0.0, dense_all[i]), 4)) for i in ranked if dense_all[i] > 0]
@@ -413,11 +381,14 @@ class HybridRegulatoryIndex:
         top_cands = sorted(rrf_scores, key=lambda i: -rrf_scores[i])[:pool_limit]
         if mode == "hybrid_rrf" or (ret_cfg.reranker == "none" and _active_backend() != "neural"):
             max_r = max(rrf_scores.values(), default=1.0) or 1.0
-            final = [(i, round(rrf_scores[i] / max_r, 4)) for i in top_cands[:top_k]]
+            final, used = [(i, round(rrf_scores[i] / max_r, 4)) for i in top_cands[:top_k]], "rrf"
         elif neural is not None and neural.has_reranker:
-            final = neural.rerank(query, top_cands)[:top_k]
+            final, used = neural.rerank(query, top_cands)[:top_k], "cross-encoder"
         else:
             final = self._rerank_candidates(query, top_cands, rrf_scores, bm25_all, dense_all)[:top_k]
+            configured = ret_cfg.reranker == "weighted" and _active_backend() != "neural"
+            used = "weighted" if configured else "weighted-fallback"
+        RETRIEVAL_BACKEND_TOTAL.labels(component="reranker", backend=used).inc()
         return final, ""
 
     def _neural(self) -> Any:
@@ -512,10 +483,14 @@ def _sync_search_regulations(params: SearchRegulationsInput) -> SearchRegulation
             clause_map: dict[str, RegulationClause] = {}
             # Always include full-query ranking alongside sub-queries to preserve single-topic recall@1.
             full_hits, full_abstain, full_reason = idx.search_with_status(
-                query, top_k=max(params.top_k, dec.full_query_top_k), mode=params.mode, source_type=params.source_type
+                query, top_k=max(params.top_k, dec.full_query_top_k), mode=params.mode,
+                source_type=params.source_type, as_of_date=params.as_of_date,
             )
             if full_abstain and all(
-                idx.search_with_status(sq, top_k=3, mode=params.mode, source_type=params.source_type)[1] for sq in parts
+                idx.search_with_status(
+                    sq, top_k=3, mode=params.mode, source_type=params.source_type, as_of_date=params.as_of_date
+                )[1]
+                for sq in parts
             ):
                 return SearchRegulationsOutput(
                     status="ok",
@@ -530,7 +505,8 @@ def _sync_search_regulations(params: SearchRegulationsInput) -> SearchRegulation
                 clause_map[c.clause_id] = c
             for sq in parts:
                 sub_hits, sub_abstain, _ = idx.search_with_status(
-                    sq, top_k=max(params.top_k, dec.sub_query_top_k), mode=params.mode, source_type=params.source_type
+                    sq, top_k=max(params.top_k, dec.sub_query_top_k), mode=params.mode,
+                    source_type=params.source_type, as_of_date=params.as_of_date,
                 )
                 if sub_abstain:
                     continue
@@ -553,7 +529,7 @@ def _sync_search_regulations(params: SearchRegulationsInput) -> SearchRegulation
             )
 
     clauses, abstained, reason = idx.search_with_status(
-        query, top_k=params.top_k, mode=params.mode, source_type=params.source_type
+        query, top_k=params.top_k, mode=params.mode, source_type=params.source_type, as_of_date=params.as_of_date
     )
     return SearchRegulationsOutput(
         status="ok",

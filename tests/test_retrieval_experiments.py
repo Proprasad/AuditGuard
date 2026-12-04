@@ -39,31 +39,38 @@ def _search(query: str, mode: str = "hybrid_rrf_rerank") -> list[str]:
     return [c.clause_id for c in out.clauses]
 
 
-def test_shipped_knob_defaults_match_the_code_defaults() -> None:
+def test_wave2_defaults_keyless_profile_and_wave1_base() -> None:
     r = get_policy().retrieval
-    assert (r.dense_encoder, r.reranker, r.rerank_shortlist, r.abstention_signal) == ("builtin", "weighted", 15,
-                                                                                      "builtin")
-    assert (r.dense_dim, r.dense_feature_weight, r.use_domain_concepts, r.keep_short_number_tokens) == (96, 2, True,
-                                                                                                         False)
-    assert r.query_filter == "none" and r.decomposition.separators == (";",)
-    assert r.rerank_shortlist == r.top_k_final * 3, "the shortlist replaced max(top_k, top_k_final * 3)"
+    assert (r.reranker, r.rerank_shortlist, r.abstention_signal, str(r.reranker_abstain_min)) == (
+        "cross-encoder/ms-marco-MiniLM-L-6-v2", 30, "reranker", "0.13")
+    assert (r.use_domain_concepts, r.keep_short_number_tokens, r.vector_store) == (False, False, "numpy"), \
+        "D2 shipped; D4 not shipped (it changed rule-engine retrieval on dev cases)"
+    assert r.dense_encoder == "builtin" and r.decomposition.separators == (";",)
+    keyless = retrieval_settings()  # tests run RETRIEVAL_PROFILE=keyless (conftest), like evals and CI
+    assert (keyless.reranker, keyless.abstention_signal, keyless.vector_store) == ("weighted", "builtin", "numpy")
+    assert keyless.use_domain_concepts is False, "D2 applies to the keyless profile too"
+    old = arm_policy({}, base="wave1")
+    assert (old.reranker, old.rerank_shortlist, old.use_domain_concepts, old.keep_short_number_tokens) == (
+        "weighted", 15, True, False)
 
 
 def test_override_is_isolated_and_rebuilds_the_index() -> None:
     q = "customer due diligence for politically exposed persons"
     before = _search(q)
+    assert before
     first_index = kb.get_regulatory_index()
     set_retrieval_override(arm_policy({"bm25_k1": "0.9", "bm25_b": "0.5", "use_domain_concepts": False}))
     assert retrieval_settings().bm25_k1 == get_policy().retrieval.bm25_k1.__class__("0.9")
     assert kb.get_regulatory_index() is not first_index
     set_retrieval_override(None)
-    assert retrieval_settings() is get_policy().retrieval
+    assert retrieval_settings().reranker == "weighted", "back to the pinned keyless profile"
     assert _search(q) == before
 
 
 def test_reranker_none_is_plain_rrf_order() -> None:
-    q = "record keeping obligations for reporting entities"
+    q = "structuring cash deposits below the reporting threshold"
     rrf = _search(q, mode="hybrid_rrf")
+    assert rrf, "an in-domain query that reaches ranking"
     set_retrieval_override(arm_policy({"reranker": "none"}))
     assert _search(q, mode="hybrid_rrf_rerank") == rrf
 

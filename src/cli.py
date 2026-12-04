@@ -10,6 +10,8 @@ Commands:
 
 from __future__ import annotations
 
+import os
+
 import asyncio
 import json
 from pathlib import Path
@@ -130,11 +132,17 @@ def retrieval_bench(
     bench: str = typer.Option("eval/retrieval_bench_v2.jsonl", "--bench", help="Path to retrieval benchmark JSONL"),
     out: Optional[str] = typer.Option(None, "--out", help="Optional output path to save Markdown report"),
     backend: Optional[str] = typer.Option(None, "--backend", help="builtin | neural (default: config value)"),
+    profile: str = typer.Option("default", "--profile", help="default (cross-encoder if [rag]) | keyless"),
 ) -> None:
     """Evaluate BM25, dense, hybrid-RRF, and hybrid+reranker on Retrieval Benchmark v2."""
     from eval.retrieval_eval import ALL_PIPELINES, format_retrieval_report, run_retrieval_benchmark
     from src.mcp_servers.compliance_kb import set_backend_override
 
+    chosen_profile = _opt_str(profile) or "default"
+    if chosen_profile not in ("default", "keyless"):
+        typer.echo("--profile must be default or keyless")
+        raise typer.Exit(code=2)
+    os.environ["RETRIEVAL_PROFILE"] = chosen_profile
     chosen = _opt_str(backend)
     if chosen is not None and chosen not in ("builtin", "neural"):
         typer.echo("--backend must be builtin or neural")

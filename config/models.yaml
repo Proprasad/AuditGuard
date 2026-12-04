@@ -294,15 +294,20 @@ retrieval:
   # Experiment knobs (docs/audit/RAG_REVIEW.md, Wave 1). These values reproduce the pipeline measured before the
   # knobs existed; arm configs under config/experiments/retrieval/ override them via
   # `python -m eval.retrieval_eval --pipeline-config`.
+  # Wave 2 defaults approved 2026-12-04 (RAG_REVIEW.md §9-10): MiniLM-L-6 cross-encoder on a 30-candidate RRF
+  # shortlist, abstaining when its top score < 0.13 (midpoint of the tune-split margin 0.037-0.222); synonym table
+  # off (D2). D4 (keep 1-digit tokens) is NOT shipped: it made the rule engine's agent queries (which carry amounts
+  # and day counts) retrieve PMLR-2005-R8-P02 instead of the benign corroboration clause on two dev cases.
+  # Without the [rag] extra the keyless profile below applies.
   dense_encoder: "builtin"
   embedding_doc_prefix: ""
-  reranker: "weighted"
-  rerank_shortlist: 15
-  abstention_signal: "builtin"
-  reranker_abstain_min: "0"
+  reranker: "cross-encoder/ms-marco-MiniLM-L-6-v2"
+  rerank_shortlist: 30
+  abstention_signal: "reranker"
+  reranker_abstain_min: "0.13"
   dense_dim: 96
   dense_feature_weight: 2
-  use_domain_concepts: true
+  use_domain_concepts: false
   keep_short_number_tokens: false
   query_filter: "none"
   doc_family_triggers:
@@ -321,6 +326,16 @@ retrieval:
     sub_query_weight: "0.8"
     full_query_top_k: 8
     sub_query_top_k: 6
+  vector_store: "numpy"  # "qdrant" in docker-compose (RETRIEVAL_VECTOR_STORE); NumPy exact search offline / in CI
+  qdrant_collection_prefix: "compliance_kb"
+  qdrant_hnsw_ef: 256
+  # What runs without the [rag] extra (and what evals, replay and tests pin via RETRIEVAL_PROFILE=keyless).
+  keyless_profile:
+    backend: "builtin"
+    dense_encoder: "builtin"
+    reranker: "weighted"
+    abstention_signal: "builtin"
+    vector_store: "numpy"
 
 agent_limits:
   c1_max_turns: 12

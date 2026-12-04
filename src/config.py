@@ -60,6 +60,7 @@ class Settings(BaseSettings):
 
     # Persistence
     sqlite_db_path: str = "data/auditguard.db"
+    qdrant_url: str = "http://127.0.0.1:6334"  # compliance-kb vector store when retrieval.vector_store = qdrant
 
     # API & auth
     api_host: str = "127.0.0.1"

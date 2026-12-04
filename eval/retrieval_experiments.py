@@ -5,6 +5,7 @@ One YAML file per arm (`config/experiments/retrieval/*.yaml`):
 
     id: R2-bge-small-hybrid
     group: R2
+    base: wave1                 # current (default) | wave1 (settings shipped before the Wave 2 defaults)
     description: bge-small-en-v1.5 bi-encoder inside hybrid RRF
     mode: hybrid_rrf            # bm25_only | dense_only | hybrid_rrf | hybrid_rrf_rerank
     decompose: true
@@ -53,6 +54,19 @@ def load_split() -> dict[str, set[str]]:
     return {"tune": tune, "test": test, "all": tune | test}
 
 
+# Retrieval settings shipped before the Wave 2 defaults (2026-12-04). Wave 1 arms (`base: wave1`) merge onto these, so
+# their recorded results stay reproducible after config/models.yaml changed.
+WAVE1_BASE: dict[str, Any] = {
+    "reranker": "weighted",
+    "rerank_shortlist": 15,
+    "abstention_signal": "builtin",
+    "reranker_abstain_min": "0",
+    "use_domain_concepts": True,
+    "keep_short_number_tokens": False,
+    "vector_store": "numpy",
+}
+
+
 def load_arm(path: Path) -> dict[str, Any]:
     arm = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
     arm.setdefault("id", path.stem)
@@ -60,6 +74,9 @@ def load_arm(path: Path) -> dict[str, Any]:
     arm.setdefault("decompose", True)
     arm.setdefault("top_k", K)
     arm.setdefault("retrieval", {})
+    arm.setdefault("base", "current")
+    if arm["base"] not in ("current", "wave1"):
+        raise ValueError(f"{path}: base must be 'current' or 'wave1'")
     arm["config_path"] = str(path)
     return arm
 
@@ -71,9 +88,12 @@ def _deep_merge(base: dict[str, Any], over: dict[str, Any]) -> dict[str, Any]:
     return out
 
 
-def arm_policy(overrides: dict[str, Any]) -> RetrievalPolicy:
-    base = get_policy().retrieval.model_dump(mode="json")
-    return RetrievalPolicy.model_validate(_deep_merge(base, overrides))
+def arm_policy(overrides: dict[str, Any], base: str = "current") -> RetrievalPolicy:
+    """`config/models.yaml -> retrieval` (or its pre-Wave-2 values for `base: wave1`) with `overrides` deep-merged."""
+    merged = get_policy().retrieval.model_dump(mode="json")
+    if base == "wave1":
+        merged = _deep_merge(merged, WAVE1_BASE)
+    return RetrievalPolicy.model_validate(_deep_merge(merged, overrides))
 
 
 def _query_metrics(ret: list[str], exp: set[str]) -> dict[str, float]:
@@ -97,9 +117,33 @@ def _query_metrics(ret: list[str], exp: set[str]) -> dict[str, float]:
     }
 
 
+def _query_llm_variants(arm: dict[str, Any], queries: list[dict[str, Any]]) -> Optional[dict[str, list[str]]]:
+    """R5 arms (`query_llm: {arm: hyde|multi_query|step_back, cassette: ...}`): replayed LLM retrieval inputs."""
+    spec = arm.get("query_llm")
+    if not spec:
+        return None
+    from eval.retrieval_query_llm import load_all_variants
+
+    return load_all_variants("replay", str(spec["cassette"]), [str(q["query"]) for q in queries])[str(spec["arm"])]
+
+
+def _search_one(
+    arm: dict[str, Any], q: dict[str, Any], variants: Optional[dict[str, list[str]]]
+) -> tuple[list[str], list[float], bool]:
+    if variants is not None:
+        from eval.retrieval_query_llm import fused_search
+
+        return fused_search(str(q["query"]), variants.get(str(q["query"]), []), top_k=arm["top_k"], mode=arm["mode"])
+    res = kb._sync_search_regulations(
+        kb.SearchRegulationsInput(query=str(q["query"]), top_k=arm["top_k"], decompose=arm["decompose"],
+                                  mode=arm["mode"])
+    )
+    return [c.clause_id for c in res.clauses], [c.relevance_score for c in res.clauses], bool(res.abstained)
+
+
 def run_arm(arm: dict[str, Any], queries: list[dict[str, Any]]) -> dict[str, Any]:
     """Run one arm over every benchmark query; returns per-query rows plus load/latency/memory facts."""
-    set_retrieval_override(arm_policy(arm["retrieval"]))
+    set_retrieval_override(arm_policy(arm["retrieval"], arm.get("base", "current")))
     try:
         t0 = time.perf_counter()
         kb._sync_search_regulations(
@@ -107,19 +151,15 @@ def run_arm(arm: dict[str, Any], queries: list[dict[str, Any]]) -> dict[str, Any
         )
         load_s = time.perf_counter() - t0  # index build + model load + first query
         rows: dict[str, dict[str, Any]] = {}
+        variants = _query_llm_variants(arm, queries)
         for q in queries:
             t1 = time.perf_counter()
-            res = kb._sync_search_regulations(
-                kb.SearchRegulationsInput(
-                    query=str(q["query"]), top_k=arm["top_k"], decompose=arm["decompose"], mode=arm["mode"]
-                )
-            )
+            ret, scores, abstained = _search_one(arm, q, variants)
             ms = (time.perf_counter() - t1) * 1000
-            ret = [c.clause_id for c in res.clauses]
             exp = {str(e) for e in q.get("expected_ids", [])}
             row: dict[str, Any] = {
-                "type": q["query_type"], "unanswerable": not exp, "abstained": bool(res.abstained or not ret),
-                "ms": round(ms, 3), "returned": ret, "scores": [c.relevance_score for c in res.clauses],
+                "type": q["query_type"], "unanswerable": not exp, "abstained": bool(abstained or not ret),
+                "ms": round(ms, 3), "returned": ret, "scores": scores,
             }
             if exp:
                 row.update(_query_metrics(ret, exp))

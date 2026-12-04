@@ -18,6 +18,7 @@ Reproduces the entire AuditGuard v3 evaluation bundle without any live API keys:
 from __future__ import annotations
 
 import json
+import os
 from pathlib import Path
 import tempfile
 from typing import Any
@@ -52,6 +53,7 @@ def run_replay_suite(
     report_out: Path = DEFAULT_REPORT_OUT,
 ) -> dict[str, Any]:
     """Execute the full offline keyless replay suite and regenerate `docs/evaluation_report.md`."""
+    os.environ.setdefault("RETRIEVAL_PROFILE", "keyless")  # the retrieval benchmark too: no optional models
     bundle_dir.mkdir(parents=True, exist_ok=True)
     e1_yaml = yaml.safe_load(Path("config/experiments/E1.yaml").read_text(encoding="utf-8"))
     e2_yaml = yaml.safe_load(Path("config/experiments/E2.yaml").read_text(encoding="utf-8"))

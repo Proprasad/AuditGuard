@@ -43,7 +43,7 @@ flowchart TB
     LG --> Hooks["Pre-Tool Hooks (Per-Agent RBAC · Policy Bounds · BudgetLedger)<br/>Post-Tool Hooks (Extended PII Masking · Injection Withholding)<br/>LLM boundary: every tool result in one XML-escaped untrusted_data envelope"]
 
     subgraph MCP["4 Typed FastMCP Servers via LangChain MCP Adapters (In-Memory | Streamable HTTP /mcp)"]
-        S1["compliance-kb (READ — Retrieval v2)<br/>165 Passages (145 Reg + 20 Internal SOP) · BM25 + Dense SVD + RRF + Reranker + Abstention"]
+        S1["compliance-kb (READ — Retrieval v2)<br/>167 Passages (147 Reg + 20 Internal SOP) · BM25 + LSA dense (Qdrant or NumPy) + RRF + MiniLM-L-6 cross-encoder + abstention (keyless fallback: weighted reranker)"]
         S2["graph-engine (COMPUTE)<br/>nx.MultiDiGraph + Aggregate-Root Decimal Conservation & Run Diff"]
         S3["bank-records (READ-ONLY)<br/>?mode=ro + query_only + 5s Deadline (<=200 rows) + Counterparty History"]
         S4["case-actions (WRITE - GATED)<br/>Idempotent Draft + Server Verifier + Single-Use HMAC Commit"]

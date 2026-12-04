@@ -19,6 +19,10 @@ import pytest
 # `.env`) before the application caches its policy. Tests that need a specific model pin it themselves.
 for _model_override in ("OPENAI_MODEL", "OPENAI_STRONG_MODEL", "OPENAI_SPECIALIST_MODEL", "JUDGE_MODEL"):
     os.environ[_model_override] = ""
+# Retrieval runs the keyless profile (weighted reranker, builtin abstention, NumPy search) in every environment, so
+# results do not depend on whether the optional [rag] extra or its models are installed (as in CI). Tests of the
+# cross-encoder / Qdrant paths install their own retrieval override.
+os.environ["RETRIEVAL_PROFILE"] = "keyless"
 
 OPERATIONAL_DB = (Path(__file__).resolve().parents[1] / "data" / "auditguard.db").resolve()
 # Recorded when conftest is imported - i.e. BEFORE test-module collection imports the application.

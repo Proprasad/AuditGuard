@@ -1,8 +1,9 @@
 """
 Text features and per-process retrieval settings for compliance-kb.
 
-* `retrieval_settings()` is `config/models.yaml -> retrieval`, unless an experiment harness installed an override with
-  `set_retrieval_override` (`python -m eval.retrieval_eval --pipeline-config ...`, RAG review Wave 1).
+* `retrieval_settings()` is `config/models.yaml -> retrieval`; with `RETRIEVAL_PROFILE=keyless` (evaluations, replay,
+  tests) its `keyless_profile` overlay applies. An experiment harness override (`set_retrieval_override`,
+  `python -m eval.retrieval_eval --pipeline-config ...`) takes precedence over both.
 * Tokenisation, sub-word n-grams, domain-concept expansion and the dense feature bag, all driven by those settings.
 * `doc_family_filter`: query words that name a document family (RBI, FIU-IND, PMLA, ...) restrict retrieval to it.
 """
@@ -11,19 +12,38 @@ from __future__ import annotations
 
 from collections import Counter
 from collections.abc import Callable
+import os
 import re
-from typing import Optional
+from typing import Any, Optional
 
 from src.config import get_policy
 from src.core.policy import RetrievalPolicy
 from src.mcp_servers.retrieval_lexicon import _STOPWORDS, DOMAIN_CONCEPTS
 
+PROFILE_ENV = "RETRIEVAL_PROFILE"
 _OVERRIDE: Optional[RetrievalPolicy] = None
 _ON_CHANGE: list[Callable[[], None]] = []
+_KEYLESS: dict[int, RetrievalPolicy] = {}
+
+
+def active_profile() -> str:
+    """`keyless` when RETRIEVAL_PROFILE=keyless (evaluations, replay, tests), else `default`."""
+    return "keyless" if os.getenv(PROFILE_ENV, "").strip().lower() == "keyless" else "default"
+
+
+def _keyless(base: RetrievalPolicy) -> RetrievalPolicy:
+    cached = _KEYLESS.get(id(base))
+    if cached is None:
+        merged: dict[str, Any] = {**base.model_dump(mode="json"), **base.keyless_profile}
+        cached = _KEYLESS[id(base)] = RetrievalPolicy.model_validate(merged)
+    return cached
 
 
 def retrieval_settings() -> RetrievalPolicy:
-    return _OVERRIDE if _OVERRIDE is not None else get_policy().retrieval
+    if _OVERRIDE is not None:
+        return _OVERRIDE
+    base = get_policy().retrieval
+    return _keyless(base) if active_profile() == "keyless" else base
 
 
 def on_settings_change(callback: Callable[[], None]) -> None:
@@ -45,10 +65,17 @@ def raw_tokens(text: str) -> list[str]:
 
 
 def content_tokens(text: str) -> list[str]:
-    keep_digits = retrieval_settings().keep_short_number_tokens
-    return [
-        t for t in raw_tokens(text) if (len(t) >= 2 or (keep_digits and t.isdigit())) and t not in _STOPWORDS
-    ]
+    cfg = retrieval_settings()
+    keep_digits, section_words = cfg.keep_short_number_tokens, set(cfg.section_number_words)
+    raw = raw_tokens(text)
+    out: list[str] = []
+    for i, t in enumerate(raw):
+        short_digit = len(t) < 2 and t.isdigit()
+        if short_digit and (keep_digits or (i > 0 and raw[i - 1] in section_words)):
+            out.append(t)
+        elif len(t) >= 2 and t not in _STOPWORDS:
+            out.append(t)
+    return out
 
 
 def ngrams(word: str) -> list[str]:

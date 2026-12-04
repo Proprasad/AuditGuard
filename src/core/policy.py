@@ -232,10 +232,20 @@ class RetrievalPolicy(_Strict):
     dense_feature_weight: int = Field(default=2, ge=1)
     use_domain_concepts: bool = True
     keep_short_number_tokens: bool = False  # keep 1-character digit tokens ("Rule 9", "3(1)(b)")
+    # Narrower variant: keep a 1-digit token only right after one of these words ("Rule 9", "Section 3"); empty = off.
+    section_number_words: tuple[str, ...] = ()
     query_filter: Literal["none", "doc_family_rules"] = "none"
     # passage_id prefix -> query words that restrict retrieval to that document family (query_filter rules)
     doc_family_triggers: dict[str, tuple[str, ...]] = Field(default_factory=dict)
     decomposition: DecompositionPolicy = Field(default_factory=DecompositionPolicy)
+    # Dense candidates from Qdrant (HNSW, `scripts/ingest_corpus.py`) instead of in-process NumPy exact search;
+    # unreachable Qdrant falls back to NumPy with one warning (RAG review D7).
+    vector_store: Literal["numpy", "qdrant"] = "numpy"
+    qdrant_collection_prefix: str = "compliance_kb"
+    qdrant_hnsw_ef: int = Field(default=256, ge=16)
+    # Keyless profile (`RETRIEVAL_PROFILE=keyless`): what an install without the [rag] extra runs. Evaluations,
+    # the replay suite and the tests pin it so cassettes and numbers never depend on optional packages or models.
+    keyless_profile: dict[str, Any] = Field(default_factory=dict)
 
 
 class AgentLimits(_Strict):
@@ -403,6 +413,7 @@ class PolicyConfig(_Strict):
 # Env var -> (dotted path, caster)
 ENV_OVERRIDES: dict[str, tuple[tuple[str, ...], Any]] = {
     "MAX_TOOL_CALLS": (("budgets", "max_tool_calls"), int),
+    "RETRIEVAL_VECTOR_STORE": (("retrieval", "vector_store"), str),
     "MAX_REPLANS": (("budgets", "max_replans"), int),
     "MAX_CRITIQUE_RETRIES": (("budgets", "max_critique_retries"), int),
     "MAX_TOOL_BUDGET_USD": (("budgets", "max_cost_usd_per_case"), str),
