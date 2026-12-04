@@ -6,6 +6,7 @@ free-text analyst notes are masked or dropped. High-cardinality IDs are never us
 
 from __future__ import annotations
 
+from collections.abc import Callable
 import re
 from typing import Any
 
@@ -61,11 +62,23 @@ def redact_text(text: str) -> str:
     return masked
 
 
+def _redact_dict(value: dict[Any, Any], redact: Callable[[Any, str], Any]) -> dict[Any, Any]:
+    """Redact values and string keys (evidence registries are keyed by account ids); masked keys stay distinct."""
+    out: dict[Any, Any] = {}
+    for k, v in value.items():
+        masked = redact_text(k) if isinstance(k, str) else k
+        name, n = masked, 2
+        while name in out:
+            name, n = f"{masked}#{n}", n + 1
+        out[name] = redact(v, str(k))
+    return out
+
+
 def redact_for_logs(value: Any, key: str = "") -> Any:
     if key.lower() in _SENSITIVE_KEYS:
         return REDACTED
     if isinstance(value, dict):
-        return {k: redact_for_logs(v, str(k)) for k, v in value.items()}
+        return _redact_dict(value, redact_for_logs)
     if isinstance(value, (list, tuple)):
         return [redact_for_logs(v, key) for v in value]
     if isinstance(value, str):
@@ -94,7 +107,7 @@ def redact_payload(value: Any, key: str = "") -> Any:
     if key.lower() in _PAYLOAD_KEYS:
         return REDACTED
     if isinstance(value, dict):
-        return {k: redact_payload(v, str(k)) for k, v in value.items()}
+        return _redact_dict(value, redact_payload)
     if isinstance(value, (list, tuple)):
         return [redact_payload(v, key) for v in value]
     if isinstance(value, str):

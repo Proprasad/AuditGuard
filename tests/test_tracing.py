@@ -214,6 +214,10 @@ async def test_no_pii_reaches_exported_spans(spans: InMemorySpanExporter) -> Non
             {"role": "tool", "tool_call_id": "t1", "content": f"<untrusted_data>{tool_json}</untrusted_data>"}]
     await _client([httpx.Response(200, json=_completion("Customer PAN ABCDE1234F on ACC-IND-1042"))]).chat(
         msgs, model="test-model")
+    # Evidence registries are keyed by account-derived ids (found in a live Langfuse trace): keys are masked too.
+    with tracing.tool_span("case-actions", "draft_disposition_report", "reporter_critic",
+                           {"evidence_registry": {"KYC-ACC-IND-1042": {"status": "ok"}}}):
+        pass
     exported = json.dumps([{"name": s.name, "attributes": _attrs(s),
                             "events": [{"name": e.name, "attributes": dict(e.attributes or {})} for e in s.events]}
                            for s in spans.get_finished_spans()], default=str)
