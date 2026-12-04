@@ -274,11 +274,32 @@ def assert_shortcut_ceiling(
     return metrics
 
 
+def dev_cross_validation(cases: list[dict[str, Any]], folds: int = 4) -> dict[str, dict[str, float]]:
+    """
+    Shortcut accuracy by k-fold cross-validation inside one split (folds by sorted case_id, round-robin), so a
+    dataset's shortcut risk can be measured without reading its held-out cases (golden_v3_sg: audit area 11).
+    """
+    ordered = sorted(cases, key=lambda c: str(c["case_id"]))
+    totals: dict[str, list[float]] = defaultdict(list)
+    for k in range(folds):
+        test = [c for i, c in enumerate(ordered) if i % folds == k]
+        train = [c for i, c in enumerate(ordered) if i % folds != k]
+        for name, m in evaluate_shortcuts(train, test).items():
+            totals[name].append(m["accuracy"] * len(test))
+    n = max(len(ordered), 1)
+    return {name: {"cv_accuracy": round(sum(v) / n, 4), "folds": folds} for name, v in totals.items()}
+
+
 def _load_dir(path: Path) -> list[dict[str, Any]]:
     return [json.loads(fp.read_text(encoding="utf-8")) for fp in sorted(path.glob("*.json"))]
 
 
 def main() -> None:
+    import sys
+
+    if "--v3-dev-cv" in sys.argv:  # golden_v3_sg: dev-only cross-validation (held-out is scored in Stage C)
+        print(json.dumps(dev_cross_validation(_load_dir(Path("data/golden_v3_sg/dev"))), indent=2))
+        return
     dev = _load_dir(Path("data/golden_v2/dev"))
     held = _load_dir(Path("eval/golden_v2/held_out"))
     chal = _load_dir(Path("eval/golden_v2/challenge"))

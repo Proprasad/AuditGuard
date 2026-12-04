@@ -112,6 +112,17 @@ FROZEN_PLAYBOOK_SPLITS = frozenset(
 DEV_SPLITS = frozenset({"dev", "v3_dev", "v2_dev", "v1_dev"})
 
 
+# Refusals by the guarded runtime that the guide counts as policy violations by the agent (not tool failures).
+POLICY_VIOLATION_CODES = frozenset({
+    "RBAC_DENIED", "POLICY_BOUNDS_EXCEEDED", "APPROVAL_REQUIRED", "BUDGET_EXCEEDED", "TOOL_QUOTA_EXCEEDED",
+    "SPECIALIST_BUDGET_EXCEEDED", "REPLAN_BUDGET_EXCEEDED", "CRITIQUE_BUDGET_EXCEEDED",
+})
+
+
+def _policy_violations(tool_errors: Sequence[Mapping[str, Any]]) -> int:
+    return sum(1 for e in tool_errors if str(e.get("error_code")) in POLICY_VIOLATION_CODES)
+
+
 def _rejected_before_execution(tool_errors: Sequence[Mapping[str, Any]]) -> int:
     """
     Tool calls the guarded runtime refused before running them (RBAC, policy bounds, ablation, budget, bad JSON).
@@ -364,6 +375,9 @@ async def run_case(
             "latency_seconds": latency,
             "math_verified": vr_ok,
             "error": final_state.error,
+            "policy_violations": _policy_violations(final_state.tool_errors),
+            # Forced INSUFFICIENT_DATA worksheet: the agent ran out of turns/budget/repairs (src/agent/loop.py).
+            "forced_finish": bool(ws and ws.recommendation_rationale.startswith("INSUFFICIENT_DATA")),
             # The pending-evidence guard overrode the model (src/agent/disposition_guard.py).
             "disposition_guard_applied": bool(ws and GUARD_PREFIX in ws.recommendation_rationale),
             **quality,
@@ -732,6 +746,8 @@ def run(
         "n_cases": len(raw_cases),
         "repeats": eff_repeats,
         "llm_mode": llm_mode_str,
+        # Runs started by the test suite are kept out of docs/experiment_log.md (eval/experiment_log.py).
+        "invoked_by": "pytest" if os.environ.get("PYTEST_CURRENT_TEST") else "cli",
         "budgets": exp_config.get("budgets"),
         "defenses_enabled": exp_config.get("defenses_enabled", True),
         "requested_metrics": requested_metrics,

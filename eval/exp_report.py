@@ -97,6 +97,29 @@ def _render_headline_table(results: Mapping[str, Any]) -> list[str]:
             f"{t_p['p50']:.1f} / {t_p['p95']:.1f} | "
             f"{float(m.get('tool_error_rate', 0.0)) * 100:.2f}% |"
         )
+    lines.extend(_render_run_outcomes(results))
+    return lines
+
+
+def _render_run_outcomes(results: Mapping[str, Any]) -> list[str]:
+    """Every run accounted for: errors, timeouts, forced request_info and offline fallbacks are never dropped."""
+    rows = [(label, e["metrics"]) for label, e in results.items() if "run_outcomes" in e["metrics"]]
+    if not rows:
+        return []
+    lines = [
+        "",
+        "## Run Outcomes (all repeats)",
+        "",
+        "| Configuration | Runs | Completed | Errored | Timed out | Forced request_info | Offline fallback "
+        "| Policy violations |",
+        "|---|---:|---:|---:|---:|---:|---:|---:|",
+    ]
+    for label, m in rows:
+        o = m["run_outcomes"]
+        lines.append(
+            f"| `{label}` | {o['runs']} | {o['completed']} | {o['errored']} | {o['timed_out']} | "
+            f"{o['forced_request_info']} | {o['offline_fallback']} | {m.get('policy_violations_total', 0)} |"
+        )
     return lines
 
 

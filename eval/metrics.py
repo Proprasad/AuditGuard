@@ -254,6 +254,24 @@ def _slice_breakdown(
     return out
 
 
+def run_outcomes(runs: list[dict[str, Any]], execution_label: str) -> dict[str, int]:
+    """
+    Every case run accounted for (guide: report failed and timed-out runs, never drop them). `offline_fallback` counts
+    LLM-mode runs that executed the deterministic fallback graph; they are not LLM results.
+    """
+    def _err(r: dict[str, Any]) -> str:
+        return str(r.get("error") or "")
+
+    timed_out = sum(1 for r in runs if "timeout" in _err(r).lower() or "timed out" in _err(r).lower())
+    errored = sum(1 for r in runs if (_err(r) or str(r.get("actual", r.get("disposition"))) == "unknown")) - timed_out
+    offline = len(runs) if execution_label.startswith("offline (") else 0
+    forced = sum(1 for r in runs if r.get("forced_finish"))
+    return {
+        "runs": len(runs), "completed": len(runs) - errored - timed_out, "errored": errored, "timed_out": timed_out,
+        "forced_request_info": forced, "offline_fallback": offline,
+    }
+
+
 def aggregate_mode_metrics(
     repeat_runs: list[list[dict[str, Any]]],
     cases: list[dict[str, Any]],
@@ -398,6 +416,8 @@ def aggregate_mode_metrics(
         "avg_replans": round(sum(p["replans"] for p in per_case) / n_cases, 6),
         "tool_errors": tot_errs,
         "tool_error_rate": tool_err_w["mean"],
+        "run_outcomes": run_outcomes(flat, execution_label),
+        "policy_violations_total": sum(int(r.get("policy_violations", 0)) for r in flat),
         "verified_rate": round(sum(p["math_verified"] for p in per_case) / n_cases, 6),
         "repeats_executed": n_rep,
         "correct": sum(1 for r in repeat_runs[-1] if r["correct"]),
