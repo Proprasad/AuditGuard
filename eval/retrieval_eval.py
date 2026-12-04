@@ -171,6 +171,28 @@ def format_retrieval_report(summary: dict[str, Any]) -> str:
     return "\n".join(lines)
 
 
+def main(argv: list[str] | None = None) -> None:
+    """Default: the 4-pipeline report. With `--pipeline-config` (repeatable): one experiment arm per YAML file."""
+    import argparse
+
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--pipeline-config", action="append", default=[], help="arm YAML (repeatable)")
+    parser.add_argument("--baseline", default=None, help="arm YAML the paired CIs compare against")
+    parser.add_argument("--output", default=None, help="JSON results path")
+    parser.add_argument("--split", default="test", choices=("tune", "test", "all"), help="split for the table")
+    args = parser.parse_args(argv)
+    if not args.pipeline_config:
+        print(format_retrieval_report(run_retrieval_benchmark()))
+        return
+    from eval.retrieval_experiments import format_table, run_experiments
+
+    results = run_experiments(
+        [Path(p) for p in args.pipeline_config],
+        Path(args.baseline) if args.baseline else None,
+        Path(args.output) if args.output else None,
+    )
+    print(format_table(results, args.split))
+
+
 if __name__ == "__main__":
-    rep = run_retrieval_benchmark()
-    print(format_retrieval_report(rep))
+    main()

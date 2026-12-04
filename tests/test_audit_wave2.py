@@ -830,6 +830,9 @@ def test_neural_backend_ranks_with_embeddings_and_cross_encoder(monkeypatch: Any
     target = len(idx.clauses) - 1
 
     class StubNeural:
+        has_encoder = True  # both neural parts present (backend: neural)
+        has_reranker = True
+
         def dense_scores_all(self, _query: str) -> list[float]:
             return [1.0 if i == target else 0.01 for i in range(len(idx.clauses))]
 

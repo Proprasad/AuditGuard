@@ -1,0 +1,13 @@
+id: R5-decomposition-plus
+group: R5
+description: Default pipeline; decomposition also on ' and ', ' vs ', ' versus '.
+mode: hybrid_rrf_rerank
+decompose: true
+top_k: 5
+retrieval:
+  decomposition:
+    separators:
+    - ;
+    - ' and '
+    - ' vs '
+    - ' versus '

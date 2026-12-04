@@ -64,11 +64,52 @@ def render(rows: list[dict[str, Any]]) -> str:
     return "\n".join(lines) + "\n"
 
 
+def retrieval_rows(results_dir: Path) -> list[dict[str, Any]]:
+    """One row per retrieval arm in `--pipeline-config` result files (RAG review, `eval/retrieval_experiments.py`)."""
+    rows: list[dict[str, Any]] = []
+    for path in sorted(results_dir.glob("*.json")):
+        data = json.loads(path.read_text(encoding="utf-8"))
+        if not isinstance(data, dict) or "arms" not in data:
+            continue
+        for arm_id, e in data["arms"].items():
+            test = e["summary"]["test"]
+            ci = e.get("vs_baseline", {}).get("test", {}).get("ndcg5")
+            rows.append({
+                "file": path.name, "arm": arm_id, "group": e["config"].get("group", "?"),
+                "baseline": data.get("baseline", "-"), "r5": test["r5"], "ndcg5": test["ndcg5"], "mrr": test["mrr"],
+                "abst_f1": test["abst_f1"], "p95_ms": test["p95_ms"],
+                "ci": f"{ci['mean_diff']:+.4f} [{ci['ci95'][0]:+.4f}, {ci['ci95'][1]:+.4f}]" if ci else "-",
+            })
+    return rows
+
+
+def render_retrieval(rows: list[dict[str, Any]]) -> str:
+    lines = [
+        "## Retrieval arms (RAG review, test split)",
+        "",
+        "From `runs/rag_review/wave1/*.json` (`python -m eval.retrieval_eval --pipeline-config ...`); arms are "
+        "chosen on the tune split and reported on test. See `docs/audit/RAG_REVIEW.md` for the decisions.",
+        "",
+        "| Group | Arm | Baseline | R@5 | nDCG@5 | MRR | Abst F1 | p95 ms | ΔnDCG@5 vs baseline (95% CI) |",
+        "|---|---|---|---:|---:|---:|---:|---:|---|",
+    ]
+    lines += [
+        f"| {r['group']} | `{r['arm']}` | `{r['baseline']}` | {r['r5']:.3f} | {r['ndcg5']:.3f} | {r['mrr']:.3f} "
+        f"| {r['abst_f1']:.3f} | {r['p95_ms']:.1f} | {r['ci']} |"
+        for r in rows
+    ]
+    return "\n".join(lines) + "\n"
+
+
 def main(argv: list[str]) -> int:
     runs = Path(argv[argv.index("--runs") + 1]) if "--runs" in argv else Path("runs")
     out = Path(argv[argv.index("--out") + 1]) if "--out" in argv else Path("docs/experiment_log.md")
     rows = _rows(runs)
-    out.write_text(render(rows), encoding="utf-8")
+    text = render(rows)
+    retrieval = retrieval_rows(runs / "rag_review" / "wave1")
+    if retrieval:
+        text += "\n" + render_retrieval(retrieval)
+    out.write_text(text, encoding="utf-8")
     sys.stdout.write(f"wrote {len(rows)} run(s) to {out}\n")
     return 0
 

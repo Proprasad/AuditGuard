@@ -192,6 +192,18 @@ class AbstentionThresholds(_Strict):
     low_term_dense_min: Decimal
 
 
+class DecompositionPolicy(_Strict):
+    """Compound-query decomposition in `search_regulations` (full query + sub-queries merged by weighted RRF)."""
+
+    separators: tuple[str, ...] = (";",)
+    min_part_chars: int = Field(default=8, ge=1)
+    max_parts: int = Field(default=3, ge=2)
+    full_query_weight: Decimal = Decimal("1.4")
+    sub_query_weight: Decimal = Decimal("0.8")
+    full_query_top_k: int = Field(default=8, ge=1)
+    sub_query_top_k: int = Field(default=6, ge=1)
+
+
 class RetrievalPolicy(_Strict):
     backend: Literal["builtin", "neural"] = "builtin"
     embedding_model: str
@@ -207,6 +219,23 @@ class RetrievalPolicy(_Strict):
     dense_blend: DenseBlend
     rerank_weights: RerankWeights
     abstention: AbstentionThresholds
+    # Experiment knobs (RAG review Wave 1); every default reproduces the pipeline measured before they existed.
+    # `dense_encoder` / `reranker` pick the dense arm and the final ranking independently of `backend`
+    # (`backend: neural` still means `embedding_model` + `reranker_model`).
+    dense_encoder: str = "builtin"  # "builtin" (SVD/LSA) or a sentence-transformers model id
+    embedding_doc_prefix: str = ""  # passage-side prefix for asymmetric encoders (e5: "passage: ")
+    reranker: str = "weighted"  # "weighted" (feature sum), "none" (RRF order) or a cross-encoder model id
+    rerank_shortlist: int = Field(default=15, ge=1)  # RRF candidates passed to the final ranking
+    abstention_signal: Literal["builtin", "reranker"] = "builtin"
+    reranker_abstain_min: Decimal = Decimal("0")  # top cross-encoder score below this abstains (signal=reranker)
+    dense_dim: int = Field(default=96, ge=2)
+    dense_feature_weight: int = Field(default=2, ge=1)
+    use_domain_concepts: bool = True
+    keep_short_number_tokens: bool = False  # keep 1-character digit tokens ("Rule 9", "3(1)(b)")
+    query_filter: Literal["none", "doc_family_rules"] = "none"
+    # passage_id prefix -> query words that restrict retrieval to that document family (query_filter rules)
+    doc_family_triggers: dict[str, tuple[str, ...]] = Field(default_factory=dict)
+    decomposition: DecompositionPolicy = Field(default_factory=DecompositionPolicy)
 
 
 class AgentLimits(_Strict):

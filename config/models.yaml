@@ -291,6 +291,36 @@ retrieval:
     short_query_bm25_min: "4.5"
     short_query_dense_min: "0.30"
     low_term_dense_min: "0.48"
+  # Experiment knobs (docs/audit/RAG_REVIEW.md, Wave 1). These values reproduce the pipeline measured before the
+  # knobs existed; arm configs under config/experiments/retrieval/ override them via
+  # `python -m eval.retrieval_eval --pipeline-config`.
+  dense_encoder: "builtin"
+  embedding_doc_prefix: ""
+  reranker: "weighted"
+  rerank_shortlist: 15
+  abstention_signal: "builtin"
+  reranker_abstain_min: "0"
+  dense_dim: 96
+  dense_feature_weight: 2
+  use_domain_concepts: true
+  keep_short_number_tokens: false
+  query_filter: "none"
+  doc_family_triggers:
+    "RBI-": ["rbi", "reserve"]
+    "FIU-IND-": ["fiu", "fiuind"]
+    "PMLA-": ["pmla"]
+    "PMLR-": ["pmlr"]
+    "FATF-": ["fatf"]
+    "CHIT-": ["chit"]
+    "SOP-": ["sop"]
+  decomposition:
+    separators: [";"]
+    min_part_chars: 8
+    max_parts: 3
+    full_query_weight: "1.4"
+    sub_query_weight: "0.8"
+    full_query_top_k: 8
+    sub_query_top_k: 6
 
 agent_limits:
   c1_max_turns: 12
