@@ -75,7 +75,7 @@ class Settings(BaseSettings):
     auth_rate_limit_per_min: int = 10
 
     # MCP (call timeouts load dynamically from PolicyConfig.timeouts.mcp_call_seconds)
-    mcp_transport: Literal["inprocess", "http"] = "inprocess"
+    mcp_transport: Literal["inprocess", "http", "stdio"] = "inprocess"
     mcp_host: str = "localhost"
     mcp_compliance_kb_port: int = 8010
     mcp_graph_engine_port: int = 8011

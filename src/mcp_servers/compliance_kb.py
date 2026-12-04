@@ -569,7 +569,7 @@ async def get_clause_by_id(params: GetClauseInput) -> dict[str, Any]:
 
 
 if __name__ == "__main__":
-    from src.mcp_servers.http_auth import serve_mcp_http
+    from src.mcp_servers.http_auth import serve_mcp
 
     port = int(os.getenv("MCP_COMPLIANCE_KB_PORT", "8010"))
-    serve_mcp_http(mcp, port=port)
+    serve_mcp(mcp, port=port)

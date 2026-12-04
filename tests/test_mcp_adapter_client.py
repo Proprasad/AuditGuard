@@ -310,15 +310,15 @@ async def test_pooled_http_session_reuse_failure_recovery_and_cleanup(
         results = await asyncio.gather(
             *(call_mcp_tool("bank-records", "get_alert_context", params, timeout_s=20) for _ in range(5)))
         assert all(r.get("status") == "ok" and r == results[0] for r in results)
-        assert len(mcp_client._HTTP_SESSIONS) == 1 and adapter_loads == ["bank-records"], "one pooled session"
+        assert len(mcp_client._POOLED_SESSIONS) == 1 and adapter_loads == ["bank-records"], "one pooled session"
         _stop(proc)
         down = await call_mcp_tool("bank-records", "get_alert_context", params, timeout_s=5)
         assert down["error_code"] in ("MCP_UNAVAILABLE", "MCP_TIMEOUT")
-        assert not mcp_client._HTTP_SESSIONS, "a failed pooled session is evicted"
+        assert not mcp_client._POOLED_SESSIONS, "a failed pooled session is evicted"
         proc = await _start_bank_records(port, isolated_operational_db)
         again = await call_mcp_tool("bank-records", "get_alert_context", params, timeout_s=20)
         assert again == results[0], "the pool reconnects after a server restart"
     finally:
         await mcp_client.close_mcp_client_pool()
         _stop(proc)
-    assert not mcp_client._HTTP_SESSIONS and not mcp_client._POOL_ACTIVE
+    assert not mcp_client._POOLED_SESSIONS and not mcp_client._POOL_ACTIVE

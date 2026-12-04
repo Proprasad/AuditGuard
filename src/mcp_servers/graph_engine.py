@@ -234,7 +234,7 @@ async def compare_graph_runs(params: CompareGraphRunsInput) -> CompareGraphRunsO
 
 
 if __name__ == "__main__":
-    from src.mcp_servers.http_auth import serve_mcp_http
+    from src.mcp_servers.http_auth import serve_mcp
 
     port = int(os.getenv("MCP_GRAPH_ENGINE_PORT", "8011"))
-    serve_mcp_http(mcp, port=port)
+    serve_mcp(mcp, port=port)

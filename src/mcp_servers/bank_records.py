@@ -31,7 +31,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from src.mcp_servers.annotations import READ_ONLY_TOOL
 from src.core.canonical import dec_str, parse_utc_timestamp, to_money
 from src.db.database import DbConn, get_ro_db
-from src.mcp_servers.http_auth import serve_mcp_http
+from src.mcp_servers.http_auth import serve_mcp
 
 MAX_ROWS = 200
 
@@ -503,4 +503,4 @@ def list_queued_alerts(limit: int = 30) -> list[dict[str, Any]]:
 
 if __name__ == "__main__":
     port = int(os.getenv("MCP_BANK_RECORDS_PORT", "8012"))
-    serve_mcp_http(mcp, port=port)
+    serve_mcp(mcp, port=port)

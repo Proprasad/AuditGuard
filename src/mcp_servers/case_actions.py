@@ -23,7 +23,7 @@ from src.core.verifier import check_prohibited_claims, check_tipping_off, verify
 from src.db import case_repo
 from src.db.case_repo import CaseRepoError
 from src.db.database import utc_now_iso
-from src.mcp_servers.http_auth import serve_mcp_http
+from src.mcp_servers.http_auth import serve_mcp
 
 mcp = FastMCP(
     name="case-actions",
@@ -184,4 +184,4 @@ async def submit_case_disposition(params: SubmitCaseDispositionInput) -> SubmitC
 
 if __name__ == "__main__":
     port = int(os.getenv("MCP_CASE_ACTIONS_PORT", "8013"))
-    serve_mcp_http(mcp, port=port)
+    serve_mcp(mcp, port=port)

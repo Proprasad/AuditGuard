@@ -7,6 +7,9 @@ Every call opens (or reuses) a standard MCP `ClientSession`, loads the server's 
 * `MCP_TRANSPORT=http`      -> the adapter's streamable-HTTP session (`langchain_mcp_adapters.sessions.create_session`)
                                to the separately running FastMCP servers; while the API lifespan pool is open, one
                                session per server is reused, like the previous pooled clients.
+* `MCP_TRANSPORT=stdio`     -> each server as a subprocess (`python -m src.mcp_servers.<name> --stdio`) through the
+                               adapter's stdio connection, for local development; one pooled session per server and
+                               event loop. Evaluations stay in-process (their case overlays are context variables).
 * `MCP_TRANSPORT=inprocess` -> FastMCP's in-memory transport against the very same `FastMCP` server objects, opened per
                                call in the caller's context (eval overlays are context variables), so tool discovery,
                                argument validation and result serialisation are the real MCP code path. The adapter
@@ -28,6 +31,7 @@ import importlib
 import json
 import logging
 import os
+import sys
 import time
 from typing import Any, Optional, cast
 
@@ -37,13 +41,13 @@ from fastmcp.exceptions import FastMCPError
 import httpx
 from langchain_core.messages import ToolMessage
 from langchain_core.tools import BaseTool, ToolException
-from langchain_mcp_adapters.sessions import StreamableHttpConnection, create_session
+from langchain_mcp_adapters.sessions import Connection, StdioConnection, StreamableHttpConnection, create_session
 from langchain_mcp_adapters.tools import convert_mcp_tool_to_langchain_tool, load_mcp_tools
 from mcp import ClientSession
 from mcp.shared.exceptions import McpError
 from mcp.types import Tool as MCPTool
 
-from src.config import get_policy, settings
+from src.config import PROJECT_ROOT, get_policy, settings
 from src.mcp_servers.http_auth import MCP_TOKEN_HEADER, mcp_service_token
 from src.observability.correlation import current_correlation_id
 from src.observability.metrics import MCP_TOOL_CALLS_TOTAL, MCP_TOOL_DURATION
@@ -72,9 +76,9 @@ _SERVERS: dict[str, str] = {
     "case-actions": "src.mcp_servers.case_actions",
 }
 _POOL_ACTIVE: bool = False
-# (server, url) -> (pooled HTTP session, its exit stack, the adapter tools bound to it)
-_HTTP_SESSIONS: dict[tuple[str, str], tuple[ClientSession, AsyncExitStack, dict[str, BaseTool]]] = {}
-_HTTP_LOCKS: dict[str, asyncio.Lock] = {}
+# (server, transport target, event loop id) -> (pooled session, its exit stack, the adapter tools bound to it)
+_POOLED_SESSIONS: dict[tuple[str, str, int], tuple[ClientSession, AsyncExitStack, dict[str, BaseTool]]] = {}
+_POOL_LOCKS: dict[tuple[str, str, int], asyncio.Lock] = {}
 
 
 def open_mcp_client_pool() -> None:
@@ -85,9 +89,9 @@ def open_mcp_client_pool() -> None:
 async def close_mcp_client_pool() -> None:
     global _POOL_ACTIVE
     _POOL_ACTIVE = False
-    entries = list(_HTTP_SESSIONS.values())
-    _HTTP_SESSIONS.clear()
-    _HTTP_LOCKS.clear()
+    entries = list(_POOLED_SESSIONS.values())
+    _POOLED_SESSIONS.clear()
+    _POOL_LOCKS.clear()
     for _session, stack, _tools in entries:
         try:
             await stack.aclose()
@@ -122,11 +126,37 @@ def _http_connection(server: str, timeout: float) -> StreamableHttpConnection:
     }
 
 
+def _stdio_connection(server: str, timeout: float) -> StdioConnection:
+    return {
+        "transport": "stdio",
+        "command": sys.executable,
+        "args": ["-m", _SERVERS[server], "--stdio"],
+        "env": dict(os.environ),  # same settings as this process (DB path, retrieval profile, secrets)
+        "cwd": str(PROJECT_ROOT),
+        "session_kwargs": {"read_timeout_seconds": timedelta(seconds=timeout)},
+    }
+
+
+def mcp_connections(transport: Optional[str] = None, timeout: Optional[float] = None) -> dict[str, Connection]:
+    """`MultiServerMCPClient`-compatible connection map for the four servers (`http` or `stdio`)."""
+    kind = transport or settings.mcp_transport
+    t = timeout if timeout is not None else float(get_policy().timeouts.mcp_call_seconds)
+    if kind == "stdio":
+        return {name: _stdio_connection(name, t) for name in _SERVERS}
+    if kind == "http":
+        return {name: _http_connection(name, t) for name in _SERVERS}
+    raise ValueError(f"no adapter connection for transport {kind!r} (in-process sessions are opened directly)")
+
+
+def _pool_target(server: str) -> str:
+    return "stdio" if settings.mcp_transport == "stdio" else _http_url(server)
+
+
 @asynccontextmanager
 async def _open_session(server: str, timeout: float) -> AsyncIterator[ClientSession]:
     """An initialized MCP session to `server` on the configured transport (request read timeout = `timeout`)."""
-    if settings.mcp_transport == "http":
-        async with create_session(_http_connection(server, timeout)) as session:
+    if settings.mcp_transport in ("http", "stdio"):
+        async with create_session(mcp_connections(timeout=timeout)[server]) as session:
             await session.initialize()
             yield session
         return
@@ -182,12 +212,15 @@ def _adapter_tool(server: str, tool: str, session: ClientSession, tools: dict[st
     )
 
 
-async def _get_pooled_http_session(server: str, timeout: float) -> tuple[ClientSession, dict[str, BaseTool]]:
-    url = _http_url(server)
-    key = (server, url)
-    lock = _HTTP_LOCKS.setdefault(server, asyncio.Lock())
+def _pool_key(server: str) -> tuple[str, str, int]:
+    return (server, _pool_target(server), id(asyncio.get_running_loop()))
+
+
+async def _get_pooled_session(server: str, timeout: float) -> tuple[ClientSession, dict[str, BaseTool]]:
+    key = _pool_key(server)
+    lock = _POOL_LOCKS.setdefault(key, asyncio.Lock())
     async with lock:
-        existing = _HTTP_SESSIONS.get(key)
+        existing = _POOLED_SESSIONS.get(key)
         if existing is not None:
             return existing[0], existing[2]
         stack = AsyncExitStack()
@@ -199,13 +232,12 @@ async def _get_pooled_http_session(server: str, timeout: float) -> tuple[ClientS
         except BaseException:
             await stack.aclose()
             raise
-        _HTTP_SESSIONS[key] = (session, stack, tools)
+        _POOLED_SESSIONS[key] = (session, stack, tools)
         return session, tools
 
 
-async def _evict_pooled_http_session(server: str) -> None:
-    url = _http_url(server)
-    entry = _HTTP_SESSIONS.pop((server, url), None)
+async def _evict_pooled_session(server: str) -> None:
+    entry = _POOLED_SESSIONS.pop(_pool_key(server), None)
     if entry is not None:
         try:
             await entry[1].aclose()
@@ -297,10 +329,11 @@ async def _call_mcp_tool(
     if server not in _SERVERS:
         return error_envelope(server, tool, "UNKNOWN_MCP_SERVER", f"unknown MCP server {server!r}")
     timeout = timeout_s if timeout_s is not None else float(get_policy().timeouts.mcp_call_seconds)
-    use_pool = _POOL_ACTIVE and settings.mcp_transport == "http"
+    # stdio always reuses one subprocess session per server; HTTP does while the API lifespan pool is open.
+    use_pool = settings.mcp_transport == "stdio" or (_POOL_ACTIVE and settings.mcp_transport == "http")
     try:
         if use_pool:
-            session, tools = await asyncio.wait_for(_get_pooled_http_session(server, timeout), timeout=timeout)
+            session, tools = await asyncio.wait_for(_get_pooled_session(server, timeout), timeout=timeout)
             message = await _invoke(_adapter_tool(server, tool, session, tools), tool, params, timeout)
         else:
             async with _open_session(server, timeout) as session:
@@ -315,12 +348,12 @@ async def _call_mcp_tool(
             return _tool_error(server, tool, leaf)
         if isinstance(leaf, asyncio.TimeoutError):
             if use_pool:
-                await _evict_pooled_http_session(server)
+                await _evict_pooled_session(server)
             logger.warning("MCP timeout server=%s tool=%s after %ss", server, tool, timeout)
             return error_envelope(server, tool, "MCP_TIMEOUT", f"{server}.{tool} timed out after {timeout}s")
         if isinstance(leaf, _TRANSPORT_ERRORS):
             if use_pool:
-                await _evict_pooled_http_session(server)
+                await _evict_pooled_session(server)
             logger.warning("MCP transport failure server=%s tool=%s: %s", server, tool, leaf)
             return error_envelope(server, tool, "MCP_UNAVAILABLE", f"{type(leaf).__name__}: {leaf}"[:300])
         if leaf is raw:

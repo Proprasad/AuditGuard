@@ -18,7 +18,7 @@ AuditGuard never autonomously files STRs or freezes accounts; every committed ca
 - **Agent Orchestration:** LangGraph (`>=0.2.60`) compiled `StateGraph` with native `interrupt()` human gating, `langgraph-checkpoint-sqlite`, `langchain-core` (`>=0.3.0`).
 - **LLM Client & Replay:** Async `httpx` (`>=0.27.0`) OpenRouter / OpenAI-compatible client (`src/llm/client.py`) with SHA-256 keyed JSONL cassette record/replay (`src/llm/replay.py`) and exact `Decimal` token cost accounting (`src/llm/cost.py`).
 - **Graph & Quantitative Core:** NetworkX (`>=3.3`, `nx.MultiDiGraph`) and Python `decimal.Decimal` (`src/core/graph_math.py`, `src/core/canonical.py`).
-- **Tool Protocol (MCP):** FastMCP (`>=2.0.0`) exposing 4 least-privilege servers (`compliance-kb`, `graph-engine`, `bank-records`, `case-actions`) over `inprocess` (local dev/tests) or authenticated `http` transport (Docker fleet / live E2E).
+- **Tool Protocol (MCP):** FastMCP (`>=2.0.0`) exposing 4 least-privilege servers (`compliance-kb`, `graph-engine`, `bank-records`, `case-actions`), called through `langchain-mcp-adapters` over `inprocess` (tests, evals), `stdio` (each server as a subprocess: `python -m src.mcp_servers.<name> --stdio`, local development) or authenticated `http` (Docker fleet / live E2E). LLM-visible tool definitions are pinned in `config/tool_definitions.lock`.
 - **Frontend / Web UI:**
   - **Primary Analyst Web Workbench:** Static vanilla HTML5, CSS3, and ES Modules served by FastAPI at `/` and `/static` (`src/ui/static/`). There is **no Node.js, npm, TypeScript, or frontend build pipeline**.
   - **Optional Chat UI:** Chainlit (`>=2.0.0`, `src/ui/app.py`, port `8001`, optional `[ui]` extra).

@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import hashlib
 import hmac
+import sys
 import json
 import os
 from collections.abc import Awaitable, Callable, MutableMapping
@@ -69,6 +70,17 @@ class McpServiceAuthApp:
 def build_authenticated_mcp_app(mcp_server: FastMCP) -> McpServiceAuthApp:
     inner = mcp_server.http_app(transport="streamable-http")
     return McpServiceAuthApp(inner)
+
+
+def serve_mcp(mcp_server: FastMCP, port: int) -> None:
+    """
+    Server entrypoint. `--stdio`: MCP over stdin/stdout for local development (`MCP_TRANSPORT=stdio`; the parent
+    process owns the pipe, so no network exposure and no token). Otherwise: authenticated streamable HTTP.
+    """
+    if "--stdio" in sys.argv[1:]:
+        mcp_server.run(transport="stdio", show_banner=False)
+        return
+    serve_mcp_http(mcp_server, port=port)
 
 
 def serve_mcp_http(mcp_server: FastMCP, port: int, host: str = "0.0.0.0") -> None:  # noqa: S104 - container bind
