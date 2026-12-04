@@ -1,22 +1,34 @@
 """
-Short-Term & Long-Term Memory Layer (Durable SQL Persistence + Isolated Test Store Support)
-- Short-term: Rolling 12-message window + deterministic tool-output summary
-- Long-term: Namespace-isolated store (`entity_profiles`, `case_episodes`, `reflexion_playbook`)
-  persisted in SQLite when `persist=True` (default for global singleton),
-  or isolated in-memory when instantiated directly in unit tests (`LongTermMemoryStore(persist=False)`).
-- Forget API: `forget_customer(customer_id)` wipes profiles & episodes on demand.
+Short-term and long-term memory.
+- Short-term: rolling 12-message window plus a deterministic summary, and live LLM context trimming.
+- Long-term: `LongTermMemoryStore`, the memory policies over a LangGraph store (`src/memory/backend.py`):
+  `SqliteStore` in the LangGraph SQLite file for the durable singleton (also passed to compiled graphs as
+  `store=`), `InMemoryStore` for isolated test instances (`LongTermMemoryStore(persist=False)`).
+- Forget API: `forget_customer(customer_id)` deletes the customer's profile and subject-history namespaces.
 """
 
 from __future__ import annotations
 
-from contextlib import AbstractContextManager
 import json
 from typing import Any, Optional
+import uuid
 
+from langgraph.store.base import BaseStore
+from langgraph.store.memory import InMemoryStore
 from pydantic import BaseModel, ConfigDict, Field
 
 from src.core.canonical import canonical_sha256, dumps_json
-from src.db.database import DbConn, get_db, init_db, utc_now_iso
+from src.db.database import utc_now_iso
+from src.memory.backend import (
+    NS_LESSON_STATE,
+    NS_LESSONS,
+    all_items,
+    close_durable_stores,
+    durable_store,
+    profile_ns,
+    subject_ns,
+)
+from src.memory.migration import episode_key, migrate_legacy_rows
 
 
 class ReflexionLesson(BaseModel):
@@ -108,59 +120,52 @@ def trim_live_context(messages: list[dict[str, Any]], window: int) -> list[dict[
     return [*pinned, note, *rest[cut:]]
 
 
+def _jsonable(value: dict[str, Any]) -> dict[str, Any]:
+    """Store values as canonical JSON (Decimals become strings, exactly as the legacy SQL columns held them)."""
+    out: dict[str, Any] = json.loads(dumps_json(value))
+    return out
+
+
 class LongTermMemoryStore:
     """
-    Namespace-isolated long-term memory store.
-    `persist=True` stores records durably in the SQLite database;
-    `persist=False` (default for fresh test instances) keeps isolated per-instance state.
+    Long-term memory policies over a LangGraph `BaseStore` (audit area 5).
+
+    Namespaces: `("subject_history", customer)` (human-approved case episodes), `("entity_profiles", customer)` and
+    `("lessons", "playbook")` (Reflexion lessons; the frozen flag is in `("lessons", "state")`).
+    `persist=True` uses the durable `SqliteStore` for the current DB path (the one compiled graphs receive as
+    `store=`); `persist=False` uses an isolated `InMemoryStore`; `backend=` binds the policies to a given store (for
+    example the one LangGraph injects into a running node, see `active_memory`).
     """
 
-    def __init__(self, persist: bool = False) -> None:
-        self._persist = persist
-        self._entity_profiles: dict[str, dict[str, Any]] = {}
-        self._case_episodes: dict[str, list[dict[str, Any]]] = {}
-        self._reflexion_playbook: dict[str, ReflexionLesson] = {}
-        self._playbook_frozen: bool = False
+    def __init__(self, persist: bool = False, backend: Optional[BaseStore] = None) -> None:
+        self._persist = persist and backend is None
+        self._scratch: Optional[BaseStore] = backend if backend is not None else (None if persist else InMemoryStore())
 
-    def _db(self) -> AbstractContextManager[DbConn]:
-        """Lazily initialised DB context (importing this module never touches disk)."""
-        init_db()
-        return get_db()
+    @property
+    def backend(self) -> BaseStore:
+        """The LangGraph store holding this memory (durable stores migrate legacy SQL rows on first open)."""
+        if self._scratch is not None:
+            return self._scratch
+        store, opened = durable_store()
+        if opened:
+            migrate_legacy_rows(store)
+        return store
 
     def reset_in_memory_cache(self) -> None:
-        """Clear in-memory caches between isolated test runs."""
-        self._entity_profiles.clear()
-        self._case_episodes.clear()
-        self._reflexion_playbook.clear()
-        self._playbook_frozen = False
-
-    def evict_customer_cache(self, customer_id: str) -> tuple[bool, int]:
-        """Evict a customer's cached profile and episodes without touching private attributes from callers."""
-        profile_removed = self._entity_profiles.pop(customer_id, None) is not None
-        episodes_removed = len(self._case_episodes.pop(customer_id, []))
-        return profile_removed, episodes_removed
+        """Drop process-level state between isolated test runs (scratch contents, open durable connections)."""
+        if not self._persist and isinstance(self._scratch, InMemoryStore):
+            self._scratch = InMemoryStore()
+        if self._persist:
+            close_durable_stores()
 
     # ── Entity Profiles ───────────────────────────────────────────────────────
     def save_entity_profile(self, customer_id: str, profile: dict[str, Any]) -> None:
-        now = utc_now_iso()
-        rec = {**profile, "customer_id": customer_id, "updated_at": now}
-        if not self._persist:  # durable stores read from the DB; an in-memory copy would only grow (AG-36)
-            self._entity_profiles[customer_id] = rec
-        if self._persist:
-            with self._db() as conn:
-                conn.execute(
-                    "INSERT OR REPLACE INTO entity_profiles (customer_id, profile_json, updated_at) VALUES (?, ?, ?)",
-                    (customer_id, dumps_json(rec), now),
-                )
+        rec = {**profile, "customer_id": customer_id, "updated_at": utc_now_iso()}
+        self.backend.put(profile_ns(customer_id), "profile", _jsonable(rec))
 
     def get_entity_profile(self, customer_id: str) -> Optional[dict[str, Any]]:
-        if self._persist:
-            with self._db() as conn:
-                row = conn.execute(
-                    "SELECT profile_json FROM entity_profiles WHERE customer_id = ?", (customer_id,)
-                ).fetchone()
-                return json.loads(row["profile_json"]) if row else None
-        return self._entity_profiles.get(customer_id)
+        item = self.backend.get(profile_ns(customer_id), "profile")
+        return dict(item.value) if item is not None else None
 
     # ── Case Episodes (Human-Approval Gated) ──────────────────────────────────
     def save_case_episode(self, customer_id: str, episode: dict[str, Any], human_approved: bool) -> bool:
@@ -168,105 +173,61 @@ class LongTermMemoryStore:
         if not human_approved:
             return False
         now = utc_now_iso()
-        rec = {**episode, "archived_at": now}
-        if not self._persist:
-            self._case_episodes.setdefault(customer_id, []).append(rec)
-        if self._persist:
-            with self._db() as conn:
-                conn.execute(
-                    "INSERT INTO case_episodes (customer_id, episode_json, archived_at) VALUES (?, ?, ?)",
-                    (customer_id, dumps_json(rec), now),
-                )
+        self.backend.put(subject_ns(customer_id), episode_key(now, uuid.uuid4().hex),
+                         _jsonable({**episode, "archived_at": now}))
         return True
 
     def get_case_episodes(self, customer_id: str) -> list[dict[str, Any]]:
-        if self._persist:
-            with self._db() as conn:
-                rows = conn.execute(
-                    "SELECT episode_json FROM case_episodes WHERE customer_id = ? ORDER BY episode_id ASC",
-                    (customer_id,),
-                ).fetchall()
-                return [json.loads(r["episode_json"]) for r in rows]
-        return list(self._case_episodes.get(customer_id, []))
+        """The customer's episodes, oldest first."""
+        return [dict(v) for _, v in sorted(all_items(self.backend, subject_ns(customer_id)))]
+
+    def count_case_episodes(self, customer_ids: list[str]) -> dict[str, int]:
+        return {cid: len(all_items(self.backend, subject_ns(cid))) for cid in customer_ids}
 
     # ── Reflexion Playbook ────────────────────────────────────────────────────
     def is_playbook_frozen(self) -> bool:
-        if self._persist:
-            with self._db() as conn:
-                row = conn.execute("SELECT flag_value FROM system_flags WHERE flag_key = 'playbook_frozen'").fetchone()
-                return bool(row and row["flag_value"] == "true")
-        return self._playbook_frozen
+        item = self.backend.get(NS_LESSON_STATE, "frozen")
+        return bool(item is not None and item.value.get("frozen"))
 
     def freeze_playbook(self) -> None:
-        self._playbook_frozen = True
-        if self._persist:
-            with self._db() as conn:
-                conn.execute(
-                    "INSERT OR REPLACE INTO system_flags (flag_key, flag_value) VALUES ('playbook_frozen', 'true')"
-                )
+        self.backend.put(NS_LESSON_STATE, "frozen", {"frozen": True, "frozen_at": utc_now_iso()})
+
+    def _put_lesson(self, lesson: ReflexionLesson) -> None:
+        self.backend.put(NS_LESSONS, lesson.lesson_id, lesson.model_dump())
+
+    def _get_lesson(self, lesson_id: str) -> Optional[ReflexionLesson]:
+        item = self.backend.get(NS_LESSONS, lesson_id)
+        return ReflexionLesson(**item.value) if item is not None else None
 
     def add_lesson(self, lesson: ReflexionLesson) -> bool:
         if self.is_playbook_frozen():
             return False
-        if not self._persist:
-            self._reflexion_playbook[lesson.lesson_id] = lesson
-        if self._persist:
-            with self._db() as conn:
-                conn.execute(
-                    """
-                    INSERT OR REPLACE INTO reflexion_playbook
-                    (lesson_id, trigger_precondition, observed_failure, actionable_rule, status, reviewer_rationale,
-                    created_at)
-                    VALUES (?, ?, ?, ?, ?, ?, ?)
-                    """,
-                    (
-                        lesson.lesson_id,
-                        lesson.trigger_precondition,
-                        lesson.observed_failure,
-                        lesson.actionable_rule,
-                        lesson.status,
-                        lesson.reviewer_rationale,
-                        lesson.created_at,
-                    ),
-                )
+        self._put_lesson(lesson)
         return True
 
     def review_lesson(self, lesson_id: str, approve: bool, rationale: str = "") -> bool:
         if self.is_playbook_frozen():
             return False
-        status = "approved" if approve else "rejected"
-        if self._persist:
-            with self._db() as conn:
-                cur = conn.execute(
-                    "UPDATE reflexion_playbook SET status = ?, reviewer_rationale = ? WHERE lesson_id = ?",
-                    (status, rationale, lesson_id),
-                )
-                if cur.rowcount == 0:
-                    return False
-        else:
-            if lesson_id not in self._reflexion_playbook:
-                return False
-            self._reflexion_playbook[lesson_id].status = status
-            self._reflexion_playbook[lesson_id].reviewer_rationale = rationale
+        lesson = self._get_lesson(lesson_id)
+        if lesson is None:
+            return False
+        self._put_lesson(lesson.model_copy(update={"status": "approved" if approve else "rejected",
+                                                   "reviewer_rationale": rationale}))
         return True
 
     def set_status_for_ablation(self, lesson_id: str, status: str) -> None:
         """Evaluation-only (E3 per-lesson ablation): flip a lesson's status even when frozen, then restore it."""
-        if lesson_id in self._reflexion_playbook:
-            self._reflexion_playbook[lesson_id].status = status
-        if self._persist:
-            with self._db() as conn:
-                conn.execute("UPDATE reflexion_playbook SET status = ? WHERE lesson_id = ?", (status, lesson_id))
+        lesson = self._get_lesson(lesson_id)
+        if lesson is not None:
+            self._put_lesson(lesson.model_copy(update={"status": status}))
 
     def list_all_lessons(self) -> list[ReflexionLesson]:
-        if self._persist:
-            with self._db() as conn:
-                rows = conn.execute("SELECT * FROM reflexion_playbook ORDER BY created_at ASC").fetchall()
-                return [ReflexionLesson(**dict(r)) for r in rows]
-        return list(self._reflexion_playbook.values())
+        """Every lesson, oldest first (ties broken by lesson id)."""
+        lessons = [ReflexionLesson(**v) for _, v in all_items(self.backend, NS_LESSONS)]
+        return sorted(lessons, key=lambda les: (les.created_at, les.lesson_id))
 
     def load_playbook(self, path: str = "config/reflexion_playbook.json") -> int:
-        """Hydrate reviewed Reflexion lessons + frozen flag from an exported playbook artifact."""
+        """Replace the stored lessons and frozen flag with an exported playbook artifact (integrity-checked)."""
         from pathlib import Path
 
         p = Path(path)
@@ -275,37 +236,16 @@ class LongTermMemoryStore:
         raw = json.loads(p.read_text(encoding="utf-8"))
         if raw.get("frozen") and raw.get("frozen_sha256") != playbook_sha256(list(raw.get("lessons", []))):
             raise PlaybookIntegrityError(f"{p}: lessons changed after freezing (frozen_sha256 mismatch); refusing")
-        # Temporarily unfreeze in target store to load exact exported rows, then restore exact frozen state
-        self._playbook_frozen = False
-        if self._persist:
-            with self._db() as conn:
-                conn.execute("DELETE FROM system_flags WHERE flag_key = 'playbook_frozen'")
-                conn.execute("DELETE FROM reflexion_playbook")
-        count = 0
-        for item in raw.get("lessons", []):
-            lesson = ReflexionLesson(**item)
-            if not self._persist:
-                self._reflexion_playbook[lesson.lesson_id] = lesson
-            if self._persist:
-                with self._db() as conn:
-                    conn.execute(
-                        "INSERT OR REPLACE INTO reflexion_playbook "
-                        "(lesson_id, trigger_precondition, observed_failure, actionable_rule, "
-                        "status, reviewer_rationale, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
-                        (
-                            lesson.lesson_id,
-                            lesson.trigger_precondition,
-                            lesson.observed_failure,
-                            lesson.actionable_rule,
-                            lesson.status,
-                            lesson.reviewer_rationale,
-                            lesson.created_at,
-                        ),
-                    )
-            count += 1
+        lessons = [ReflexionLesson(**item) for item in raw.get("lessons", [])]
+        store = self.backend
+        store.delete(NS_LESSON_STATE, "frozen")
+        for key, _ in all_items(store, NS_LESSONS):
+            store.delete(NS_LESSONS, key)
+        for lesson in lessons:
+            self._put_lesson(lesson)
         if raw.get("frozen"):
             self.freeze_playbook()
-        return count
+        return len(lessons)
 
     def retrieve_top_lessons(self, query: str, top_k: int = 3) -> list[ReflexionLesson]:
         approved = [les for les in self.list_all_lessons() if les.status == "approved"]
@@ -320,21 +260,33 @@ class LongTermMemoryStore:
 
     # ── Forget API (Section 11.1) ─────────────────────────────────────────────
     def forget_customer(self, customer_id: str) -> dict[str, Any]:
-        profile_removed = self._entity_profiles.pop(customer_id, None) is not None
-        episodes_removed = len(self._case_episodes.pop(customer_id, []))
-        if self._persist:
-            with self._db() as conn:
-                c1 = conn.execute("DELETE FROM entity_profiles WHERE customer_id = ?", (customer_id,))
-                c2 = conn.execute("DELETE FROM case_episodes WHERE customer_id = ?", (customer_id,))
-                profile_removed = profile_removed or (c1.rowcount > 0)
-                episodes_removed = max(episodes_removed, c2.rowcount)
+        """Delete every memory namespace of `customer_id` (profile and subject history)."""
+        store = self.backend
+        profile_removed = store.get(profile_ns(customer_id), "profile") is not None
+        store.delete(profile_ns(customer_id), "profile")
+        episodes = all_items(store, subject_ns(customer_id))
+        for key, _ in episodes:
+            store.delete(subject_ns(customer_id), key)
         return {
             "customer_id": customer_id,
             "profile_removed": profile_removed,
-            "episodes_removed": episodes_removed,
+            "episodes_removed": len(episodes),
             "deleted_at": utc_now_iso(),
         }
 
 
-# Durable SQL-backed singleton used by FastAPI & runtime agents
+# Durable store-backed singleton used by FastAPI, graphs and runtime agents
 memory_store = LongTermMemoryStore(persist=True)
+
+
+def active_memory() -> LongTermMemoryStore:
+    """Memory through the store LangGraph injected into the running graph, or the durable singleton outside one."""
+    from langgraph.config import get_store
+
+    try:
+        injected = get_store()
+    except RuntimeError:  # not inside a graph run
+        return memory_store
+    if injected is None or (memory_store._scratch is None and injected is memory_store.backend):
+        return memory_store
+    return LongTermMemoryStore(backend=injected)

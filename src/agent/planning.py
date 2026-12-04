@@ -19,7 +19,7 @@ from src.agent.llm_client import LlmCallMeta, get_model_for_role
 from src.agent.tooling import GuardedToolbox, is_error
 from src.core.canonical import to_ratio
 from src.core.policy import BudgetLedger, PolicyConfig
-from src.memory.store import memory_store, trim_messages_with_summary
+from src.memory.store import active_memory, trim_messages_with_summary
 from src.models import GraphParams, InvestigationPlan, InvestigationState, SpecialistFinding, SpecialistHandOff
 from src.typology_registry import typology_registry
 
@@ -258,7 +258,7 @@ async def plan_node(state: InvestigationState, ctx: RunContext) -> dict[str, Any
         from src.reflexion.retrieval import observed_feature_text, select_lessons
 
         text = observed_feature_text(state.alert, state.fund_flow_paths, state.transactions)
-        lessons = await asyncio.to_thread(select_lessons, memory_store, text, ctx.policy)
+        lessons = await asyncio.to_thread(select_lessons, active_memory(), text, ctx.policy)
     seeded = state.model_copy(update={"retrieved_lessons": lessons})
 
     base_params = GraphParams(**spec.default_graph_params) if spec else GraphParams.policy_default()

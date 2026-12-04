@@ -58,7 +58,8 @@ def test_apply_reviews_verifies_corrects_and_rejects(tmp_path: Path) -> None:
     corpus_review.record_decision("P0", "verified", **common)
     out = {r["passage_id"]: r for r in corpus_review.apply_reviews(rows, path=log)}
     assert set(out) == {"P0", "P1", "P3"}
-    assert out["P0"]["human_verified"] and out["P0"]["reviewed_by"] == "R" and out["P0"]["review_decision"] == "verified"
+    assert out["P0"]["human_verified"] and out["P0"]["reviewed_by"] == "R"
+    assert out["P0"]["review_decision"] == "verified"
     assert out["P1"]["text"] == "fixed text" and out["P1"]["review_decision"] == "corrected"
     assert out["P3"] == rows[3]
     assert corpus_review.progress([{**r, "source_type": "regulatory"} for r in rows], path=log)["reviewed"] == 3

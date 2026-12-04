@@ -7,6 +7,8 @@ Topology:
                                                                    --(approve + token)--> commit_disposition -> END
 
 * Durable checkpointing: `AsyncSqliteSaver` on `data/auditguard.langgraph.sqlite` (next to the operational DB).
+* Long-term memory: the same file holds the LangGraph `SqliteStore` (`src/memory/backend.py`), passed to every
+  compiled graph as `store=`; nodes read memory through it (`src.memory.store.active_memory`).
 * Native `interrupt()` pauses the run at `human_gate`; resuming with an `approval_token` executes `commit_disposition`
   through `GuardedToolbox` (`has_human_approval_token=True`). The bearer token is passed out-of-band (a context
   variable), never through graph state or the resume value, so the checkpoint history never holds it. If
@@ -43,10 +45,12 @@ from src.agent.nodes import RunContext
 from src.agent.tooling import GuardedToolbox
 from src.config import get_policy
 from src.core.policy import PolicyConfig
-from src.db.database import get_sqlite_path, load_checkpoint, save_checkpoint, utc_now_iso
+from src.db.database import load_checkpoint, save_checkpoint, utc_now_iso
 from src.llm.client import LLMClient, LLMClientProtocol
 from src.llm.replay import LLMMode
 from src.llm.schemas import ChatResponse
+from src.memory.backend import memory_db_path
+from src.memory.store import memory_store
 from src.models import Alert, InvestigationState
 
 logger = logging.getLogger("auditguard.graph")
@@ -127,7 +131,7 @@ def make_context(mode: str, thread_id: str, **flags: Any) -> RunContext:
 
 
 def checkpoint_db_path() -> Path:
-    return Path(get_sqlite_path()).with_suffix(".langgraph.sqlite")
+    return memory_db_path()
 
 
 def _saver_lock(db_str: str) -> asyncio.Lock:
@@ -466,8 +470,9 @@ async def run_graph(
     ctx = make_context(mode, thread_id, **flags)
     config = _config(thread_id, ctx.policy, ctx.mode)
     await _preresolve_llm_switch(ctx)
+    store = await asyncio.to_thread(getattr, memory_store, "backend")
     async with thread_lock(thread_id), open_saver() as saver:
-        compiled = select_graph(ctx, thread_id).compile(checkpointer=saver)
+        compiled = select_graph(ctx, thread_id).compile(checkpointer=saver, store=store)
         snapshot = await compiled.aget_state(config)
         graph_input: Optional[dict[str, Any]]
         if resume and snapshot.values:
@@ -512,8 +517,9 @@ async def _resume_human_gate(thread_id: str, mode: str, decision: dict[str, Any]
     """Resume the paused `human_gate` with `decision`; returns the graph output, or `_NOT_PAUSED`."""
     ctx = await _context_for_gate_resume(mode, thread_id)
     config = _config(thread_id, ctx.policy, ctx.mode)
+    store = await asyncio.to_thread(getattr, memory_store, "backend")
     async with thread_lock(thread_id), open_saver() as saver:
-        compiled = select_graph(ctx, thread_id).compile(checkpointer=saver)
+        compiled = select_graph(ctx, thread_id).compile(checkpointer=saver, store=store)
         if not _is_paused(await compiled.aget_state(config)):
             return _NOT_PAUSED
         return await compiled.ainvoke(Command(resume=decision), config)

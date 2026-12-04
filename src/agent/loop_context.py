@@ -12,7 +12,7 @@ from src.agent.planning import RunContext
 from src.agent.prompts import render_alert_user_message
 from src.guardrails.hooks import llm_tool_content
 from src.llm.schemas import ToolCallRequest
-from src.memory.store import memory_store
+from src.memory.store import active_memory
 from src.memory.subject_history import render_subject_history, subject_history
 from src.models import InvestigationState
 from src.reflexion.retrieval import observed_feature_text, select_lessons
@@ -23,7 +23,7 @@ async def retrieve_frozen_lessons(state: InvestigationState, ctx: RunContext) ->
     if not (ctx.reflexion_enabled and ctx.memory_enabled):
         return []
     text = observed_feature_text(state.alert, state.fund_flow_paths, state.transactions)
-    return await asyncio.to_thread(select_lessons, memory_store, text, ctx.policy)
+    return await asyncio.to_thread(select_lessons, active_memory(), text, ctx.policy)
 
 
 async def offer_observed_lessons(ctx: RunContext, runtime: Any) -> Optional[dict[str, Any]]:
@@ -31,7 +31,7 @@ async def offer_observed_lessons(ctx: RunContext, runtime: Any) -> Optional[dict
     if not (ctx.reflexion_enabled and ctx.memory_enabled):
         return None
     text = observed_feature_text(runtime.alert, runtime.fund_flow_paths, runtime.transactions)
-    found = await asyncio.to_thread(select_lessons, memory_store, text, ctx.policy)
+    found = await asyncio.to_thread(select_lessons, active_memory(), text, ctx.policy)
     new = [les for les in found if les not in ctx.offered_lessons]
     if not new:
         return None

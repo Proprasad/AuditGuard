@@ -47,8 +47,7 @@ def fetch_customers(limit: int = 100) -> dict[str, Any]:
             "SELECT c.customer_id, c.full_name, c.kyc_tier, c.occupation, "
             "c.declared_annual_income_inr, c.risk_rating, c.onboarding_date, c.kyc_notes, "
             "a.account_id, a.account_type, b.bank_name, "
-            "cr.registry_id, cr.entity_type AS registry_type, cr.status AS registry_status, "
-            "(SELECT COUNT(*) FROM case_episodes ce WHERE ce.customer_id = c.customer_id) AS episodes_count "
+            "cr.registry_id, cr.entity_type AS registry_type, cr.status AS registry_status "
             "FROM customers c "
             "LEFT JOIN accounts a ON a.customer_id = c.customer_id "
             "LEFT JOIN banks b ON a.bank_id = b.bank_id "
@@ -57,7 +56,13 @@ def fetch_customers(limit: int = 100) -> dict[str, Any]:
             "LIMIT ?",
             (limit,),
         ).fetchall()
-    return {"customers": [dict(r) for r in rows], "total": len(rows)}
+    customers = [dict(r) for r in rows]
+    from src.memory.store import memory_store  # episodes live in the LangGraph memory store
+
+    episodes = memory_store.count_case_episodes(sorted({str(c["customer_id"]) for c in customers}))
+    for c in customers:
+        c["episodes_count"] = episodes.get(str(c["customer_id"]), 0)
+    return {"customers": customers, "total": len(rows)}
 
 
 def fetch_analytics() -> dict[str, Any]:

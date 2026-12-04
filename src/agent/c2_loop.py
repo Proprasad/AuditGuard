@@ -31,7 +31,7 @@ from src.agent.tools import AgentToolRuntime, build_openai_tools
 from src.core.canonical import Ratio
 from src.core.corroboration import corroboration_facts
 from src.guardrails.guardrails import wrap_untrusted_data
-from src.memory.store import memory_store, trim_live_context
+from src.memory.store import active_memory, trim_live_context
 from src.memory.subject_history import render_subject_history, subject_history
 from src.reflexion.retrieval import observed_feature_text, select_lessons
 from src.llm.client import LLMClientProtocol
@@ -266,7 +266,7 @@ async def _supervisor_should_replan(
     lessons: list[str] = []
     if ctx.reflexion_enabled and ctx.memory_enabled:
         observed = observed_feature_text(flow_rt.alert, flow_rt.fund_flow_paths, flow_rt.transactions)
-        lessons = await asyncio.to_thread(select_lessons, memory_store, observed, ctx.policy)
+        lessons = await asyncio.to_thread(select_lessons, active_memory(), observed, ctx.policy)
         ctx.offered_lessons.extend(les for les in lessons if les not in ctx.offered_lessons)
     lesson_txt = "".join(f"Reviewed playbook lesson matching the observed flows: {les}\n" for les in lessons)
     prompt = (

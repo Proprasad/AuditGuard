@@ -153,11 +153,19 @@ def test_16_right_to_erasure_purges_all_tables_and_loki_scrubber(client, auth):
             "SELECT acc.customer_id FROM alerts a JOIN accounts acc ON "
             "a.seed_account_id = acc.account_id WHERE a.alert_id = 'ALT-2026-0412'"
         ).fetchone()[0]
-        assert conn.execute("SELECT COUNT(*) FROM entity_profiles WHERE customer_id = ?", (cust_id,)).fetchone()[0] == 1
-        assert conn.execute("SELECT COUNT(*) FROM case_episodes WHERE customer_id = ?", (cust_id,)).fetchone()[0] == 1
+    # Long-term memory lives in the LangGraph store (audit area 5).
+    from src.memory.backend import memory_db_path
+    from src.memory.store import memory_store
+
+    assert memory_store.get_entity_profile(cust_id) is not None
+    assert len(memory_store.get_case_episodes(cust_id)) == 1
 
     erased = client.delete(f"/api/v1/memory/{cust_id}", headers=senior)
     assert erased.status_code == 200
+    assert memory_store.get_entity_profile(cust_id) is None and memory_store.get_case_episodes(cust_id) == []
+    with sqlite3.connect(memory_db_path()) as store_conn:
+        left = store_conn.execute("SELECT COUNT(*) FROM store WHERE prefix LIKE ?", (f"%{cust_id}%",)).fetchone()[0]
+    assert left == 0
     with get_db() as conn:
         assert conn.execute("SELECT COUNT(*) FROM entity_profiles WHERE customer_id = ?", (cust_id,)).fetchone()[0] == 0
         assert conn.execute("SELECT COUNT(*) FROM case_episodes WHERE customer_id = ?", (cust_id,)).fetchone()[0] == 0

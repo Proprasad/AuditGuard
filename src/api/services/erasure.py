@@ -1,10 +1,14 @@
 """
-Right-to-erasure for one customer across the LangGraph checkpoint saver and the operational DB.
+Right-to-erasure for one customer across the LangGraph checkpoint saver, the LangGraph memory store and the
+operational DB.
 
-The two stores cannot share one transaction, so the order is fixed and every failure is loud:
+The stores cannot share one transaction, so the order is fixed and every failure is loud:
   1. The checkpoint saver is purged first. If that fails, nothing has changed; the call fails and can be retried.
-  2. The operational tables are then redacted in one DB transaction. If that fails, the saver copy is already gone
-     (over-erasure of the subject's own data is the safe direction); the call fails and a retry completes it.
+  2. The customer's long-term memory namespaces (`entity_profiles`, `subject_history`) are deleted from the
+     LangGraph store next.
+  3. The operational tables are then redacted in one DB transaction (including the legacy pre-store memory tables).
+  If stage 2 or 3 fails, the earlier copies are already gone (over-erasure of the subject's own data is the safe
+  direction); the call fails and a retry completes it.
 Erasure is refused up front (`409 ERASURE_BLOCKED_ACTIVE_RUN`) while any of the subject's investigations is still
 running, because a running graph re-persists its state after every node (audit AG2-15). Each failure writes a
 `customer_erasure_failed` audit row (hashed customer id, stage, error type) and raises `ErasureIncomplete`; the API
@@ -177,22 +181,27 @@ def erase_customer(customer_id: str, actor: str) -> dict[str, Any]:
     except _DB_ERRORS as exc:
         raise _fail("checkpoint_saver", exc, actor, customer_hash) from exc
     try:
+        memory = memory_store.forget_customer(customer_id)
+    except _DB_ERRORS as exc:
+        raise _fail("memory_store", exc, actor, customer_hash) from exc
+    try:
         with get_db() as conn:
             counts = _redact_operational(conn, customer_id, scope, marker, f"REDACTED-{customer_hash}")
     except _DB_ERRORS as exc:
         raise _fail("operational", exc, actor, customer_hash) from exc
     counts["langgraph_saver"] = saver_removed
+    counts["memory_store_profiles"] = int(memory["profile_removed"])
+    counts["memory_store_episodes"] = int(memory["episodes_removed"])
     with get_db() as conn:
         late = [t for t in _collect_scope(conn, customer_id).threads if t not in scope.threads]
     if late:
         # An investigation was registered while erasing; its data was not covered. Fail loudly so the retry does.
         late_exc = RuntimeError(f"{len(late)} new thread(s)")
         raise _fail("new_investigation_during_erasure", late_exc, actor, customer_hash)
-    mem_profile_removed, mem_episodes_removed = memory_store.evict_customer_cache(customer_id)
     result = {
         "customer_id": customer_id,
-        "profile_removed": mem_profile_removed or counts["entity_profiles"] > 0,
-        "episodes_removed": max(mem_episodes_removed, counts["case_episodes"]),
+        "profile_removed": bool(memory["profile_removed"]) or counts["entity_profiles"] > 0,
+        "episodes_removed": max(int(memory["episodes_removed"]), counts["case_episodes"]),
         "tables": counts,
         "deleted_at": utc_now_iso(),
     }
