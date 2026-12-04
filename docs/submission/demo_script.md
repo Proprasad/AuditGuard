@@ -1,6 +1,6 @@
 # AuditGuard — Demo Script, Backup Recording and Slide Outline
 
-Owner: role 1 (product and evaluation lead). Target length: 10 minutes for the demo, inside a 20-minute presentation. Rehearse twice on the machine you will present from. Record the backup on that rehearsal.
+Owner: role 1, product and evaluation lead (Gaurav Gangrade). Target length: 10 minutes for the demo, inside a 20-minute presentation. Rehearse twice on the machine you will present from. Record the backup on that rehearsal.
 
 ## 0. Before you start (T − 30 min)
 
