@@ -184,11 +184,19 @@ def _identifier(container: dict[str, Any], tool_name: str) -> str:
     return tool_name
 
 
+def _mask(value: str, key: str, pii_fields: list[str] | None) -> str:
+    masked, found = mask_pii(value)
+    if found and pii_fields is not None:
+        pii_fields.append(key)
+    return masked
+
+
 def post_tool_hook(
     tool_name: str,
     result: Any,
     audit_log: list[dict[str, Any]] | None = None,
     flags: list[dict[str, Any]] | None = None,
+    pii_fields: list[str] | None = None,
 ) -> Any:
     """
     Post-tool middleware applied to EVERY tool output before it can reach agent state / an LLM:
@@ -196,6 +204,7 @@ def post_tool_hook(
     2. Every external text field is XML-escaped and wrapped in <untrusted_data source="...">
     3. Unicode-normalised injection detection: matching content is WITHHELD (replaced by a hash placeholder),
        the enclosing record is flagged (`injection_flagged`) and the detection is appended to `flags`
+    The names of the fields where PII was masked are appended to `pii_fields` (metrics only).
     """
     detections = flags if flags is not None else []
     screen_external = tool_name not in TRUSTED_CORPUS_TOOLS and tool_name not in OWN_OUTPUT_TOOLS
@@ -221,21 +230,21 @@ def post_tool_hook(
                 out[key] = withhold(value, ident, key, patterns)
                 flagged = True
             elif isinstance(value, str) and key in UNTRUSTED_TEXT_FIELDS:
-                out[key] = wrap_untrusted_data(mask_pii(value)[0], f"{ident}.{key}")
+                out[key] = wrap_untrusted_data(_mask(value, key, pii_fields), f"{ident}.{key}")
             else:
-                out[key] = sanitize(value)
+                out[key] = sanitize(value, key)
         if flagged:
             out["injection_flagged"] = True
         return out
 
-    def sanitize(obj: Any) -> Any:
+    def sanitize(obj: Any, key: str = "text") -> Any:
         if isinstance(obj, dict):
             return sanitize_dict(obj)
         if isinstance(obj, list):
-            return [sanitize(item) for item in obj]
+            return [sanitize(item, key) for item in obj]
         if isinstance(obj, str):
             patterns = matched_injection_patterns(obj, external=True) if screen_external else []
-            return withhold(obj, tool_name, "list_item", patterns) if patterns else mask_pii(obj)[0]
+            return withhold(obj, tool_name, "list_item", patterns) if patterns else _mask(obj, key, pii_fields)
         return obj
 
     sanitized = sanitize(result)

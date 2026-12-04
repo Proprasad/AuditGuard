@@ -32,9 +32,11 @@ from opentelemetry import trace
 from opentelemetry.sdk.resources import Resource
 from opentelemetry.sdk.trace import ReadableSpan, TracerProvider
 from opentelemetry.sdk.trace.export import BatchSpanProcessor, SimpleSpanProcessor, SpanExporter, SpanExportResult
+from opentelemetry.sdk.trace.sampling import ALWAYS_ON
 from opentelemetry.trace import NonRecordingSpan, Span, SpanContext, Status, StatusCode, TraceFlags
 
 from src.config import settings
+from src.observability.case_metrics import RUN, RunInfo, SpanMetricsProcessor, llm_error_reason, note_model
 from src.observability.correlation import current_correlation_id
 from src.observability.metrics import TRACE_EXPORT_ERRORS_TOTAL
 from src.observability.redaction import redact_payload
@@ -89,7 +91,9 @@ def _otlp_exporter() -> Optional[SpanExporter]:
 
 
 def _build(exporter: Optional[SpanExporter], name: str, *, batch: bool) -> TracerProvider:
-    provider = TracerProvider(resource=Resource.create({"service.name": "auditguard"}))
+    # Every span is recorded whatever OTEL_TRACES_SAMPLER says: the Prometheus metrics are derived from them (area 6).
+    provider = TracerProvider(resource=Resource.create({"service.name": "auditguard"}), sampler=ALWAYS_ON)
+    provider.add_span_processor(SpanMetricsProcessor())
     if exporter is not None:
         wrapped = CountingExporter(exporter, name)
         provider.add_span_processor(BatchSpanProcessor(wrapped) if batch else SimpleSpanProcessor(wrapped))
@@ -223,13 +227,23 @@ async def run_span(thread_id: str, mode: str, llm_mode: str, *, phase: str = "ru
         "langfuse.session.id": thread_id, "langfuse.trace.name": f"investigation {mode}",
         "langfuse.trace.tags": [mode, llm_mode, phase],
     })
-    with _tracer().start_as_current_span(
-        phase, context=parent, attributes=attrs, record_exception=False, set_status_on_exception=False
-    ) as sp, _status_on_exit(sp):
-        if link is None:
-            ctx = sp.get_span_context()
-            await asyncio.to_thread(_save_link, thread_id, format(ctx.trace_id, "032x"), format(ctx.span_id, "016x"))
-        yield sp
+    run_token = RUN.set(RunInfo(thread_id, mode, phase))
+    try:
+        with _tracer().start_as_current_span(
+            phase, context=parent, attributes=attrs, record_exception=False, set_status_on_exception=False
+        ) as sp, _status_on_exit(sp):
+            if link is None:
+                ctx = sp.get_span_context()
+                await asyncio.to_thread(
+                    _save_link, thread_id, format(ctx.trace_id, "032x"), format(ctx.span_id, "016x")
+                )
+            try:
+                yield sp
+            except Exception as exc:
+                sp.set_attribute("run.failure", "timed_out" if llm_error_reason(exc) == "timeout" else "failed")
+                raise
+    finally:
+        RUN.reset(run_token)
 
 
 # ── LLM generations ──────────────────────────────────────────────────────────────────────────────────────────────────
@@ -260,7 +274,12 @@ def llm_span(
     token = _RETRIES.set([])
     try:
         with span("llm", f"llm {_ROLE.get() or role or call_site or model}", attrs) as sp:
-            yield sp
+            note_model(model)
+            try:
+                yield sp
+            except Exception as exc:
+                sp.set_attribute("llm.error_reason", llm_error_reason(exc))
+                raise
     finally:
         _RETRIES.reset(token)
 
@@ -313,7 +332,7 @@ def passage_ids(result: Mapping[str, Any]) -> list[str]:
 
 def record_tool_result(
     sp: Span, status: str, *, reason: str = "", hook_decision: str = "allowed",
-    result: Optional[Mapping[str, Any]] = None, guardrail_events: Sequence[Mapping[str, Any]] = (),
+    result: Optional[Mapping[str, Any]] = None,
 ) -> None:
     """`status`: ok | denied | budget_exceeded | error | withheld (post-hook flagged the output)."""
     attrs: dict[str, Any] = {"auditguard.status": status, "tool.hook_decision": hook_decision,
@@ -328,5 +347,3 @@ def record_tool_result(
     if status == "error":
         sp.set_status(Status(StatusCode.ERROR, reason[:200]))
     sp.set_attributes(_clean(attrs))
-    for ev in guardrail_events:
-        sp.add_event("guardrail", _clean(ev))

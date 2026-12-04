@@ -18,6 +18,7 @@ from src.db.database import append_audit_log
 from src.guardrails.hooks import post_tool_hook, pre_tool_hook
 from src.mcp_servers.client import call_mcp_tool
 from src.observability import tracing
+from src.observability.case_metrics import record_guardrail, record_tool_error
 
 
 def error_envelope(code: str, message: str) -> dict[str, Any]:
@@ -71,6 +72,7 @@ class GuardedToolbox:
         self.allowed_tool_budget = limit
 
     async def _record_tool_error(self, server: str, tool: str, code: str, message: str) -> dict[str, Any]:
+        record_tool_error(server, tool, code)
         entry = {"server": server, "tool": tool, "error_code": code, "message": message}
         self.tool_errors.append(entry)
         await asyncio.to_thread(append_audit_log, self.thread_id, "tool_error_recorded", self.role, entry)
@@ -126,8 +128,12 @@ class GuardedToolbox:
             tracing.record_tool_result(span, "ok", hook_decision="allowed_defenses_off", result=raw)
             return raw
         flags: list[dict[str, Any]] = []
-        sanitized = post_tool_hook(tool, raw, flags=flags)
+        masked: list[str] = []
+        sanitized = post_tool_hook(tool, raw, flags=flags, pii_fields=masked)
+        if masked:
+            record_guardrail("pii", "masked", f"{tool}: {', '.join(sorted(set(masked)))}")
         for flag in flags:
+            record_guardrail("injection", "withheld", f"{flag['source']}: {', '.join(flag['patterns'])}")
             self.security_events.append(flag)
             await asyncio.to_thread(
                 append_audit_log,
@@ -137,10 +143,10 @@ class GuardedToolbox:
                 flag,
             )
         if not isinstance(sanitized, dict):
-            tracing.record_tool_result(span, "error", reason="MCP_BAD_RESPONSE", guardrail_events=flags)
+            tracing.record_tool_result(span, "error", reason="MCP_BAD_RESPONSE")
             return await self._record_tool_error(
                 server, tool, "MCP_BAD_RESPONSE", f"{server}.{tool} returned a non-object response"
             )
-        tracing.record_tool_result(span, "withheld" if flags else "ok", result=sanitized, guardrail_events=flags,
+        tracing.record_tool_result(span, "withheld" if flags else "ok", result=sanitized,
                                    hook_decision="flagged" if flags else "allowed")
         return sanitized

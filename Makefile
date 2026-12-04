@@ -1,6 +1,6 @@
 # AuditGuard v3 CI, Replay, Evaluation & Run Targets (`make verify`, `make replay`, `make start`, `make stop`, ...).
 
-.PHONY: verify eval-gate replay report retrieval-bench ingest-corpus data data-v3 graphs experiment-log eval-e1 eval-e2 eval-e3 eval-e4 start stop start-local stop-local start-tracing stop-tracing catalogue
+.PHONY: verify eval-gate replay report retrieval-bench ingest-corpus data data-v3 graphs experiment-log eval-e1 eval-e2 eval-e3 eval-e4 start stop start-local stop-local start-tracing stop-tracing alert-tests catalogue
 
 PYTHON ?= python
 
@@ -62,6 +62,12 @@ start:
 
 stop:
 	scripts/stop.sh
+
+# promtool: rule syntax, and every alert fires on its failure and stays silent on healthy traffic.
+PROMTOOL = docker run --rm -v "$(CURDIR)/monitoring:/m:ro" -w /m --entrypoint promtool prom/prometheus:v3.2.1
+alert-tests:
+	$(PROMTOOL) check rules alerts.yml
+	$(PROMTOOL) test rules alerts_test.yml
 
 # API + workbench from the local venv only (SQLite, in-process MCP); PORT=8000 by default.
 start-local:

@@ -35,6 +35,7 @@ from src.memory.store import active_memory, trim_live_context
 from src.memory.subject_history import render_subject_history, subject_history
 from src.reflexion.retrieval import observed_feature_text, select_lessons
 from src.llm.client import LLMClientProtocol
+from src.observability.case_metrics import record_llm_output_error
 from src.models import (
     DispositionWorksheet,
     InvestigationState,
@@ -139,10 +140,12 @@ async def _supervisor_plan(
         return fallback("cost budget: the supervisor plan call's worst-case cost would exceed the case budget")
     parsed_dict = _parse_json_obj(resp.text)
     if parsed_dict is None:
+        record_llm_output_error("invalid_json")
         return fallback("supervisor response contained no JSON object")
     try:
         validated = SupervisorPlanOutput.model_validate(parsed_dict)
     except ValidationError as exc:
+        record_llm_output_error("schema_failure")
         return fallback(f"supervisor plan failed validation: {exc.error_count()} error(s): {exc.errors()[0]['msg']}")
     routing, enriched_ho = build_routing_plan(parsed_dict, validated.handoffs, max_calls)
     return validated.steps, enriched_ho, routing
@@ -302,6 +305,7 @@ async def _supervisor_should_replan(
             verdict = SupervisorReplanCheck.model_validate(raw)
             return verdict if verdict.request_replan else None
         except ValidationError:
+            record_llm_output_error("schema_failure")
             return None
     return None
 

@@ -54,7 +54,7 @@ make verify                    # optional: shows the green gate if asked
 - **Kill and resume:** stop the API mid-run, restart, then `POST /api/v1/investigations/{thread_id}/resume`. It continues from the checkpoint without repeating side effects.
 - **Log out:** click Log out. The old token now gets 401, and Back shows no case data.
 - **Memory erasure:** `DELETE /api/v1/memory/{customer_id}` as a senior reviewer.
-- **Grafana:** stop one MCP container and show the `MCPRepeatedFailures` alert fire.
+- **Grafana:** stop one MCP container and show the `ScrapeTargetDown` alert fire (about a minute later).
 
 ## 5. Backup recording checklist
 

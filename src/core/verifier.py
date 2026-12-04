@@ -361,6 +361,16 @@ def _check_confidence_and_disp(ws: Mapping[str, Any], fail: _FailFn) -> str:
     return disp
 
 
+VerificationObserver = Callable[[Mapping[str, bool]], None]
+_OBSERVERS: list[VerificationObserver] = []
+
+
+def on_verification(observer: VerificationObserver) -> None:
+    """Call `observer(checks)` after every verification (metrics; the core imports no observability code)."""
+    if observer not in _OBSERVERS:
+        _OBSERVERS.append(observer)
+
+
 def verify_worksheet(
     worksheet: Mapping[str, Any],
     evidence_registry: Mapping[str, Any] | None = None,
@@ -423,6 +433,8 @@ def verify_worksheet(
     checks["inr_math_verified"] = paths_ok
     checks["narrative_amounts_grounded"] = prose_ok
     checks["numbers_match_calc"] = (path_errs + prose_errs) == 0 and paths_ok and prose_ok
+    for observer in _OBSERVERS:
+        observer(checks)
 
     return VerificationResult(
         passed=all(checks.values()) and not issues,

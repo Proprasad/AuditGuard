@@ -20,6 +20,7 @@ GENERATED = {
     "HMAC_SECRET": lambda: secrets.token_urlsafe(48),
     "NEXTAUTH_SECRET": lambda: secrets.token_urlsafe(32),
     "LANGFUSE_SALT": lambda: secrets.token_urlsafe(24),
+    "METRICS_TOKEN": lambda: secrets.token_urlsafe(32),  # bearer Prometheus uses to read /metrics
     "GRAFANA_ADMIN_PASSWORD": lambda: secrets.token_urlsafe(18),
     "ANALYST_PASSWORD": lambda: secrets.token_urlsafe(18),
     "REVIEWER_PASSWORD": lambda: secrets.token_urlsafe(18),

@@ -35,6 +35,7 @@ from src.core.policy import BudgetLedger
 from src.db.database import get_db, init_db
 from src.agent.prompts import prompt_text
 from src.guardrails.guardrails import apply_output_guardrails, wrap_untrusted_data
+from src.observability.case_metrics import record_guardrail, record_llm_output_error
 
 SchemaT = TypeVar("SchemaT", bound=BaseModel)
 FLAG_ENABLED, FLAG_MODEL, FLAG_STRONG_MODEL = "llm_enabled", "llm_model", "llm_strong_model"
@@ -334,7 +335,10 @@ def _guard_optional(text: Any) -> Optional[str]:
     val = str(text or "").strip()
     if not val:
         return None
-    return val if apply_output_guardrails(val).allowed else None
+    guard = apply_output_guardrails(val)
+    if not guard.allowed:
+        record_guardrail("output", "blocked", str(guard.blocked_reason))
+    return val if guard.allowed else None
 
 
 def _narrative_evidence_dict(
@@ -425,6 +429,8 @@ async def synthesize_investigation_narrative(
         parsed = _extract_json_dict(raw_content)
         cand = str(parsed.get("rationale") or "").strip()
         guard = apply_output_guardrails(cand)
+        if not guard.allowed:
+            record_guardrail("output", "blocked", str(guard.blocked_reason))
         rationale = f"[Live LLM: {chosen}] {guard.scrubbed_text}" if (cand and guard.allowed) else fallback_rationale
         return {
             "used_live_llm": True,
@@ -464,4 +470,6 @@ async def chat_json(
         raw = str(((data.get("choices") or [{}])[0].get("message") or {}).get("content") or "")
         return schema.model_validate(_extract_json_dict(raw)), LlmCallMeta(used_live_llm=True, model=chosen)
     except (httpx.HTTPError, ValueError, ValidationError, KeyError) as exc:
+        if not isinstance(exc, httpx.HTTPError):  # transport errors are counted by the LLM span
+            record_llm_output_error("schema_failure" if isinstance(exc, ValidationError) else "invalid_json")
         return None, LlmCallMeta(used_live_llm=True, model=chosen, error=f"{type(exc).__name__}: {exc}"[:240])

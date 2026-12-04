@@ -56,7 +56,7 @@ Status as of 2026-12-04.
   - Start: `python scripts/init_env.py`, `make start-tracing`, set `TRACING_EXPORTER=otlp` in `.env`, then `make start`.
   - Run one C2 case and approve it in the workbench; the case header's "Trace" link opens the trace (`docs/tracing.md`).
   - Done when: the screenshot is saved under `docs/submission/` and its path is cited in the report.
-- [ ] **Capture one Prometheus alert firing**, once the audit Wave 1 alerts are deployed. Stop an MCP container under `make start` and screenshot the alert in Grafana.
+- [ ] **Capture one Prometheus alert firing**, once the audit Wave 1 alerts are deployed. Stop an MCP container under `make start` and screenshot the alert in Grafana. (A machine-captured one is in `docs/audit/evidence/alert_mcp_server_down.png`; a person still confirms it.)
 
 ## Everyone
 

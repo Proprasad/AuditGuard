@@ -20,6 +20,7 @@ from src.core.adapters import kyc_summaries
 from src.core.canonical import dec_str, to_confidence
 from src.core.verifier import verify_worksheet
 from src.models import Alert, DispositionDecision, Hypothesis
+from src.observability.case_metrics import record_guardrail
 
 
 def candidate_draft_payload(
@@ -89,6 +90,8 @@ def validate_finish_candidate(
     guard = apply_pending_evidence_guard(
         disp, rationale, sub.missing_evidence, runtime.kyc_profiles, runtime.evidence_registry
     )
+    if guard.applied:
+        record_guardrail("disposition", "deferred", f"{disp.value} -> {guard.disposition.value}")
     disp, rationale = guard.disposition, guard.rationale
     hyps = build_hypotheses_from_finish(sub)
     citations = _resolve_citations(sub, runtime)

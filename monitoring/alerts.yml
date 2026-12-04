@@ -1,3 +1,5 @@
+# Thresholds come from config/alerts.yaml through the `auditguard_alert_threshold` gauge (the API exports it).
+# Unit tests: monitoring/alerts_test.yml (`make alert-tests`). Runbook lines are shown in Grafana (Alerting).
 groups:
   - name: auditguard_alerts
     rules:
@@ -6,30 +8,157 @@ groups:
           (
             sum(rate(auditguard_citations_verified_total{status="failed"}[5m]))
             /
-            clamp_min(sum(rate(auditguard_citations_verified_total[5m])), 1)
-          ) > 0.02
+            clamp_min(sum(rate(auditguard_citations_verified_total[5m])), 1e-9)
+          ) > scalar(max(auditguard_alert_threshold{name="citation_failure_ratio"}))
         for: 5m
         labels:
           severity: critical
         annotations:
-          summary: "Citation verification failure rate exceeded 2% (below 98% SLO)"
-          description: "More than 2% of regulatory/evidence citations failed verification over the last 5 minutes."
+          summary: "Citation verification failure rate is above its threshold (98% SLO)"
+          description: "Too many worksheet citations failed verification over the last 5 minutes."
+          runbook: "Open the case in Grafana (One case), read the failed verifier checks, and compare the cited clause IDs with the corpus."
 
       - alert: HighInvestigationLatency
-        expr: histogram_quantile(0.95, sum(rate(auditguard_investigation_duration_seconds_bucket[5m])) by (le)) > 45
+        expr: |
+          histogram_quantile(0.95, sum(rate(auditguard_investigation_latency_seconds_bucket[5m])) by (le)) > scalar(max(auditguard_alert_threshold{name="latency_slo_seconds"}))
         for: 5m
         labels:
           severity: warning
         annotations:
-          summary: "Investigation p95 latency exceeded 45s"
-          description: "95th percentile investigation latency is above the 45-second C2 SLO."
+          summary: "Investigation p95 latency is above the C2 SLO"
+          description: "p95 run latency over 5 minutes. Expected on a local model; on a hosted model it means slow LLM calls or tools."
+          runbook: "Compare the LLM and tool latency panels; check provider status or the local model server's load."
+
+      - alert: InvestigationsStuck
+        expr: |
+          histogram_quantile(0.95, sum(rate(auditguard_investigation_latency_seconds_bucket[10m])) by (le)) > scalar(max(auditguard_alert_threshold{name="latency_p95_seconds"}))
+        for: 10m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Investigation p95 latency is far above normal, also for a local model"
+          description: "p95 run latency over 10 minutes is above the hard limit."
+          runbook: "Find the slow node in the trace; restart the model server or the slow MCP container, then resume the thread."
 
       - alert: MCPRepeatedFailures
         expr: |
-          sum by (server, tool) (increase(auditguard_mcp_tool_calls_total{status!="ok"}[5m])) >= 5
+          sum by (server, tool) (increase(auditguard_mcp_tool_calls_total{status!="ok"}[5m])) >= scalar(max(auditguard_alert_threshold{name="mcp_repeated_failures"}))
         for: 2m
         labels:
           severity: critical
         annotations:
           summary: "MCP tool {{ $labels.server }}.{{ $labels.tool }} is failing repeatedly"
-          description: "5 or more failed calls in 5 minutes (timeouts, unavailable server or tool errors). Investigations fall back to degraded evidence; check the MCP server health and logs by correlation_id."
+          description: "Several failed calls in 5 minutes (timeouts, unavailable server or tool errors). Investigations fall back to degraded evidence."
+          runbook: "Check the MCP container's health and its logs by correlation_id; restart it with docker compose restart."
+
+      - alert: LLMErrorRateHigh
+        expr: |
+          (
+            sum(rate(auditguard_llm_errors_total[5m]))
+            /
+            clamp_min(
+              sum(rate(auditguard_llm_errors_total[5m])) + sum(rate(auditguard_llm_calls_total{status="ok"}[5m])), 1e-9
+            )
+          ) > scalar(max(auditguard_alert_threshold{name="llm_error_ratio"}))
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: "LLM error rate is above its threshold"
+          description: "Failed or unusable LLM answers (timeout, rate limit, unavailable, invalid JSON, schema failure, truncated)."
+          runbook: "Read the reason in the LLM errors panel. unavailable: start the model server. truncated: raise max_tokens. rate_limit: lower concurrency."
+
+      - alert: ToolErrorRateHigh
+        expr: |
+          (
+            sum(rate(auditguard_tool_errors_total{reason!~"hook_denied|budget"}[5m]))
+            /
+            clamp_min(
+              sum(rate(auditguard_tool_errors_total{reason!~"hook_denied|budget"}[5m]))
+              + sum(rate(auditguard_mcp_tool_calls_total{status="ok"}[5m])), 1e-9
+            )
+          ) > scalar(max(auditguard_alert_threshold{name="tool_error_ratio"}))
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Agent tool error rate is above its threshold"
+          description: "Failed agent tool calls over 5 minutes. Calls refused by a hook are not failures and are excluded."
+          runbook: "Read server, tool and reason in the tool errors panel; mcp_down means the container is stopped or unhealthy."
+
+      - alert: CaseCostAboveBudget
+        expr: |
+          histogram_quantile(0.95, sum(rate(auditguard_case_cost_usd_bucket[15m])) by (le)) > scalar(max(auditguard_alert_threshold{name="case_cost_usd"}))
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "p95 LLM cost per case is above the case budget"
+          description: "Fires for paid models only; local models cost 0."
+          runbook: "Check which role spends the tokens in the cost panel, then its prompt size and max_tokens in config/models.yaml."
+
+      - alert: HourlySpendHigh
+        expr: |
+          sum(increase(auditguard_llm_cost_usd_total[1h])) > scalar(max(auditguard_alert_threshold{name="hourly_cost_usd"}))
+        for: 0m
+        labels:
+          severity: critical
+        annotations:
+          summary: "LLM spend in the last hour is above its threshold"
+          description: "Fires for paid models only; local models cost 0."
+          runbook: "Turn the LLM off in Settings if the spend is unexpected, then look for a runaway batch or evaluation."
+
+      - alert: GuardrailBlockSpike
+        expr: |
+          sum by (layer) (increase(auditguard_guardrail_events_total{decision=~"blocked|denied|withheld"}[5m])) > scalar(max(auditguard_alert_threshold{name="guardrail_blocks"}))
+        for: 1m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Guardrail layer {{ $labels.layer }} is blocking unusually often"
+          description: "Possible prompt-injection campaign in transaction memos, or an agent repeatedly asking for tools it may not use."
+          runbook: "Open the guardrail events of the affected cases in Loki; treat injection withholdings as a security incident."
+
+      - alert: RetrievalFallback
+        expr: |
+          sum by (component, backend) (increase(auditguard_retrieval_backend_total{backend=~".*fallback"}[10m])) > scalar(max(auditguard_alert_threshold{name="retrieval_fallbacks"}))
+        for: 1m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Regulatory search is served by {{ $labels.backend }}"
+          description: "The configured re-ranker or vector store was not available, so citations come from a weaker ranking."
+          runbook: "Check the qdrant container and that the image has the [rag] extra; re-run qdrant-ingest if the collection is missing."
+
+      - alert: OfflineFallback
+        expr: |
+          sum by (mode) (increase(auditguard_investigations_total{outcome="offline_fallback"}[10m])) > scalar(max(auditguard_alert_threshold{name="offline_fallbacks"}))
+        for: 0m
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $labels.mode }} ran without its LLM"
+          description: "The worksheet came from the deterministic fallback and is labelled so; it is not an LLM result."
+          runbook: "Check LLM_ENABLED, the LLM switch in Settings, the API key and the model server."
+
+      - alert: ApprovalsPendingTooLong
+        expr: |
+          max(auditguard_oldest_pending_approval_seconds) > scalar(max(auditguard_alert_threshold{name="approval_pending_seconds"}))
+        for: 1m
+        labels:
+          severity: warning
+        annotations:
+          summary: "A case has waited at the human gate longer than the approval token lives"
+          description: "Any approval token prepared for it has expired; the reviewer must prepare a new one."
+          runbook: "Assign a senior reviewer; abandoned test cases can be rejected in the workbench."
+
+      - alert: ScrapeTargetDown
+        expr: |
+          up{job=~"auditguard-.*"} == 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "{{ $labels.instance }} is down"
+          description: "Prometheus cannot read this service's metrics: it is stopped, unhealthy, or METRICS_TOKEN differs."
+          runbook: "docker compose ps and docker compose logs for the service; docker compose up -d starts it again."

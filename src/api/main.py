@@ -10,6 +10,7 @@ from collections.abc import AsyncGenerator, Awaitable, Callable
 from contextlib import asynccontextmanager
 import logging
 import time
+from typing import Any
 
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
@@ -24,6 +25,7 @@ from src.api.users import ensure_seed_users
 from src.config import env_mapping, reload_policy, settings, validate_startup
 from src.db.database import ensure_dev_alerts_seeded, init_db
 from src.mcp_servers.client import close_mcp_client_pool, open_mcp_client_pool
+from src.observability.case_metrics import set_case_log_sink
 from src.observability.correlation import (
     CORRELATION_HEADER,
     bind_correlation_id,
@@ -53,15 +55,21 @@ def _startup_sync() -> None:
     )
 
 
+def _ship_case_record(event: str, message: str, level: str, fields: dict[str, Any]) -> None:
+    emit_loki_log(stream_type="case_flow", event=event, message=message, level=level, extra=fields)
+
+
 @asynccontextmanager
 async def lifespan(_app: FastAPI) -> AsyncGenerator[None, None]:
     """Fail-fast startup: validated secrets/auth, validated PolicyConfig, initialised schema, shared HTTP pools."""
     await asyncio.to_thread(_startup_sync)
     await open_shared_llm_client()
     open_mcp_client_pool()
+    set_case_log_sink(_ship_case_record)  # one Loki record per node, LLM call, tool call and guardrail decision
     try:
         yield
     finally:
+        set_case_log_sink(None)
         await shutdown_background()  # before the pools that running investigations use are closed (AG2-30)
         await close_mcp_client_pool()
         await close_shared_llm_client()

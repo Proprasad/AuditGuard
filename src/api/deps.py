@@ -15,6 +15,7 @@ from src.db import read_repo
 from src.guardrails.guardrails import apply_input_guardrails
 from src.mcp_servers import bank_records
 from src.models import Alert, RiskLevel
+from src.observability.case_metrics import record_guardrail
 
 STATIC_DIR = Path(__file__).resolve().parents[1] / "ui" / "static"
 STATIC_DIR.mkdir(parents=True, exist_ok=True)
@@ -58,6 +59,7 @@ def alert_from_db(alert_id: str) -> Alert:
 def guard_alert_id(alert_id: str) -> None:
     guard = apply_input_guardrails(alert_id)
     if not guard.allowed:
+        record_guardrail("input", "blocked", str(guard.blocked_reason))
         raise HTTPException(status_code=422, detail=f"GUARDRAIL_BLOCKED: {guard.blocked_reason}")
 
 

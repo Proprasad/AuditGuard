@@ -21,6 +21,7 @@ from src.core.corroboration import corroboration_facts
 from src.core.policy import BudgetLedger, PolicyConfig
 from src.guardrails.guardrails import apply_output_guardrails, wrap_untrusted_data
 from src.models import GraphParams, InvestigationState
+from src.observability.case_metrics import record_guardrail
 
 SYSTEM_RULES = prompt_text("reasoning_rules")  # config/prompts/reasoning_rules.yaml
 
@@ -247,4 +248,6 @@ def safe_text(text: str, fallback: str) -> str:
     if not text:
         return fallback
     guard = apply_output_guardrails(text)
+    if not guard.allowed:
+        record_guardrail("output", "blocked", str(guard.blocked_reason))
     return guard.scrubbed_text if guard.allowed else fallback

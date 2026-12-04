@@ -13,11 +13,13 @@ from __future__ import annotations
 
 import asyncio
 from collections import Counter
+from contextvars import ContextVar
 import json
 import logging
 import math
 import os
 from pathlib import Path
+import time
 from typing import Any
 
 from fastmcp import FastMCP
@@ -36,7 +38,7 @@ from src.mcp_servers.retrieval_models import (
     SourceFilter,
 )
 from src.mcp_servers.vector_store import qdrant_candidates
-from src.observability.metrics import RETRIEVAL_BACKEND_TOTAL
+from src.observability.metrics import RETRIEVAL_BACKEND_TOTAL, RETRIEVAL_LATENCY
 from src.mcp_servers.retrieval_text import (
     content_tokens,
     dense_features,
@@ -57,6 +59,7 @@ mcp = FastMCP(
 logger = logging.getLogger("auditguard.compliance_kb")
 _BACKEND_OVERRIDE: str | None = None
 _NEURAL_WARNED = False
+_LAST_RANKER: ContextVar[str] = ContextVar("auditguard_last_ranker", default="none")
 
 
 def set_backend_override(backend: str | None) -> None:
@@ -389,6 +392,7 @@ class HybridRegulatoryIndex:
             configured = ret_cfg.reranker == "weighted" and _active_backend() != "neural"
             used = "weighted" if configured else "weighted-fallback"
         RETRIEVAL_BACKEND_TOTAL.labels(component="reranker", backend=used).inc()
+        _LAST_RANKER.set(used)
         return final, ""
 
     def _neural(self) -> Any:
@@ -466,6 +470,17 @@ def get_regulatory_index() -> HybridRegulatoryIndex:
 
 
 def _sync_search_regulations(params: SearchRegulationsInput) -> SearchRegulationsOutput:
+    """One search, timed under the backend that ranked it (`none`: no ranking ran, e.g. lexical mode or no matches)."""
+    token = _LAST_RANKER.set("none")
+    started = time.perf_counter()
+    try:
+        return _search_regulations(params)
+    finally:
+        RETRIEVAL_LATENCY.labels(backend=_LAST_RANKER.get()).observe(time.perf_counter() - started)
+        _LAST_RANKER.reset(token)
+
+
+def _search_regulations(params: SearchRegulationsInput) -> SearchRegulationsOutput:
     idx = get_regulatory_index()
     query = params.query
     dec = retrieval_settings().decomposition

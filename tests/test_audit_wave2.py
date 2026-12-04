@@ -363,7 +363,7 @@ async def test_mcp_tool_metrics_and_correlation_meta(isolated_operational_db: An
     assert _sample("auditguard_mcp_tool_calls_total", ok_labels) == ok0 + 1
     assert _sample("auditguard_mcp_tool_calls_total", err_labels) == err0 + 1
     dur = {"server": "compliance-kb", "tool": "get_clause_by_id"}
-    assert _sample("auditguard_mcp_tool_duration_seconds_count", dur) >= 2
+    assert _sample("auditguard_tool_latency_seconds_count", dur) >= 2
     assert seen and all(m == {"correlation_id": "mcp-corr-0001"} for m in seen)
 
 
@@ -385,10 +385,11 @@ async def test_llm_call_metrics_recorded_for_replayed_calls(tmp_path: Any) -> No
                     transport=httpx.MockTransport(handler))
     labels = {"model": "openai/gpt-5-mini", "mode": "record", "status": "ok"}
     before = _sample("auditguard_llm_calls_total", labels)
-    tok_before = _sample("auditguard_llm_tokens_total", {"model": "openai/gpt-5-mini", "kind": "prompt"})
+    prompt = {"model": "openai/gpt-5-mini", "role": "none", "direction": "prompt"}
+    tok_before = _sample("auditguard_llm_tokens_total", prompt)
     await rec.chat([{"role": "user", "content": "hi"}], model="openai/gpt-5-mini")
     assert _sample("auditguard_llm_calls_total", labels) == before + 1
-    assert _sample("auditguard_llm_tokens_total", {"model": "openai/gpt-5-mini", "kind": "prompt"}) == tok_before + 100
+    assert _sample("auditguard_llm_tokens_total", prompt) == tok_before + 100
 
     rep = LLMClient(mode="replay", cassette_path=cas, run_id="m2", runs_dir=tmp_path, api_key="")
     rep_labels = {"model": "openai/gpt-5-mini", "mode": "replay", "status": "ok"}

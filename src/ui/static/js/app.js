@@ -25,6 +25,7 @@ const state = {
   runSeq: 0,
   tracePaused: false,
   traceEvents: [],
+  graphPath: [],
   regulationsCache: {},
 };
 
@@ -423,6 +424,10 @@ async function runLiveInvestigation() {
       onEvent: (evName, payload) => {
         if (runSeq !== state.runSeq) return;
         appendTraceEvent(evName, payload);
+        if (evName === "node_completed") {
+          const node = String(payload.node || "");
+          renderGraphPath([...state.graphPath, { node, kind: node.endsWith("replan") ? "replan" : "node" }]);
+        }
       },
       interrupt_required: async (data) => {
         if (runSeq !== state.runSeq) return;
@@ -469,6 +474,7 @@ async function loadTerminalState(runSeq) {
     const thread = await api.getThreadState(state.threadId);
     if (runSeq !== state.runSeq) return null;
     renderTraceLink(thread);
+    renderGraphPath(thread.graph_path || []);
     return thread.state || {};
   } catch (err) {
     if (runSeq === state.runSeq) {
@@ -503,7 +509,16 @@ function updateHeaderMetadata() {
   document.getElementById("sidebarModeLabel").textContent = modeLabel(state.mode);
 }
 
+// The nodes this case really ran, in order (audit area 6): replans and the human gate are highlighted.
+function renderGraphPath(path) {
+  state.graphPath = path;
+  document.getElementById("graphPathList").innerHTML = path
+    .map((p) => `<li class="gp-node gp-${esc(p.kind)}">${esc(p.node)}</li>`)
+    .join("");
+}
+
 function renderRunningSkeleton() {
+  renderGraphPath([]);
   document.getElementById("wfStepsList").innerHTML = `
     <div class="wf-step status-running">
       <div class="wf-step-left"><span class="wf-dot running">●</span><span>Running ${esc(modeLabel(state.mode))}...</span></div>
@@ -988,12 +1003,14 @@ async function handleDecision(action) {
       state.invStatus = "rejected";
       const updated = await api.getThreadState(state.threadId);
       state.invState = updated.state;
+      renderGraphPath(updated.graph_path || []);
       renderFullInvestigationState();
       showGateFeedback(`Disposition rejected and logged to manual review queue.`, "danger");
     } else {
       state.invStatus = "committed";
       const updated = await api.getThreadState(state.threadId);
       state.invState = updated.state;
+      renderGraphPath(updated.graph_path || []);
       renderFullInvestigationState();
       await refreshHealthAndCatalog();
       showGateFeedback(

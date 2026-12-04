@@ -52,6 +52,7 @@ from src.llm.schemas import ChatResponse
 from src.memory.backend import memory_db_path
 from src.memory.store import memory_store
 from src.observability import tracing
+from src.observability.case_metrics import run_attributes
 from src.models import Alert, InvestigationState
 
 logger = logging.getLogger("auditguard.graph")
@@ -494,7 +495,8 @@ async def run_graph(
     config = _config(thread_id, ctx.policy, ctx.mode)
     await _preresolve_llm_switch(ctx)
     store = await asyncio.to_thread(getattr, memory_store, "backend")
-    async with tracing.run_span(thread_id, ctx.mode, _trace_llm_mode(ctx), phase="resume" if resume else "run"), \
+    async with tracing.run_span(thread_id, ctx.mode, _trace_llm_mode(ctx), phase="resume" if resume else "run") \
+            as run_trace, \
             thread_lock(thread_id), open_saver() as saver:
         compiled = select_graph(ctx, thread_id).compile(checkpointer=saver, store=store)
         snapshot = await compiled.aget_state(config)
@@ -519,9 +521,10 @@ async def run_graph(
             if inv and on_node is not None:
                 on_node(inv)
         final = await compiled.aget_state(config)
-    if not final.values:
-        raise RuntimeError("graph finished without state")
-    state = as_state(final.values["inv"])
+        if not final.values:
+            raise RuntimeError("graph finished without state")
+        state = as_state(final.values["inv"])
+        run_trace.set_attributes(run_attributes(ctx.mode, state))
     await asyncio.to_thread(_persist, thread_id, mode, final.values["inv"], "interrupt_required")
     return state
 

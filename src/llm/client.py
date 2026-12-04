@@ -32,7 +32,7 @@ from src.llm.replay import (
 from src.llm.schemas import ChatResponse, TokenUsage, ToolCallRequest
 from src.llm.text_tool_calls import extract_text_tool_calls
 from src.observability import tracing
-from src.observability.metrics import LLM_CALL_DURATION, LLM_CALLS_TOTAL, LLM_COST_USD_TOTAL, LLM_TOKENS_TOTAL
+from src.observability.case_metrics import record_llm_output_error
 
 RETRYABLE_STATUS_CODES = frozenset({408, 429, 500, 502, 503, 504})
 
@@ -59,15 +59,6 @@ class LLMClientProtocol(Protocol):
         response_format: Optional[dict[str, Any]] = None,
         seed: Optional[int] = None,
     ) -> ChatResponse: ...
-
-
-def _record_llm_metrics(model: str, mode: str, response: ChatResponse, seconds: float) -> None:
-    """Prometheus only (floats are fine here); budget accounting stays in exact Decimal in `BudgetLedger`."""
-    LLM_CALLS_TOTAL.labels(model=model, mode=mode, status="ok").inc()
-    LLM_CALL_DURATION.labels(model=model, mode=mode).observe(seconds)
-    LLM_TOKENS_TOTAL.labels(model=model, kind="prompt").inc(response.usage.prompt_tokens)
-    LLM_TOKENS_TOTAL.labels(model=model, kind="completion").inc(response.usage.completion_tokens)
-    LLM_COST_USD_TOTAL.labels(model=model).inc(float(response.cost_usd))
 
 
 def _norm_temperature(value: Optional[float | Decimal | str]) -> Optional[Decimal]:
@@ -300,17 +291,12 @@ class LLMClient:
         )
         cassette_key = compute_cassette_key(envelope)
         version, agent = prompt_header(envelope)
-        started = time.perf_counter()
         with tracing.llm_span(model=chosen_model, llm_mode=self.mode, messages=messages, role=agent,
                               prompt_version=version, temperature=norm_temp, max_tokens=chosen_max_tokens,
                               seed=seed, tool_count=len(tools or []), call_site="LLMClient.chat") as span:
             span.set_attribute("llm.cassette_key", cassette_key)
-            try:
-                response = await self._chat_once(envelope, cassette_key, chosen_model, messages, tools, norm_temp,
-                                                 chosen_max_tokens, response_format, seed)
-            except Exception:
-                LLM_CALLS_TOTAL.labels(model=chosen_model, mode=self.mode, status="error").inc()
-                raise
+            response = await self._chat_once(envelope, cassette_key, chosen_model, messages, tools, norm_temp,
+                                             chosen_max_tokens, response_format, seed)
             usage = response.usage
             tracing.record_llm_result(
                 span, model=response.model, prompt_tokens=usage.prompt_tokens,
@@ -318,7 +304,8 @@ class LLMClient:
                 finish_reason=response.finish_reason, from_cassette=response.from_cassette,
                 output={"text": response.text, "tool_calls": [t.model_dump(mode="json") for t in response.tool_calls]},
             )
-        _record_llm_metrics(chosen_model, self.mode, response, time.perf_counter() - started)
+            if any("_invalid_json" in t.arguments for t in response.tool_calls):
+                record_llm_output_error("invalid_json")
         return response
 
     async def _chat_once(

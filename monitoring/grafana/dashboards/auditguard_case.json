@@ -1,0 +1,325 @@
+{
+ "uid": "auditguard-case",
+ "title": "AuditGuard: one case",
+ "tags": [
+  "auditguard"
+ ],
+ "schemaVersion": 39,
+ "version": 3,
+ "editable": true,
+ "graphTooltip": 1,
+ "refresh": "10s",
+ "time": {
+  "from": "now-1h",
+  "to": "now"
+ },
+ "annotations": {
+  "list": []
+ },
+ "templating": {
+  "list": [
+   {
+    "name": "thread_id",
+    "label": "Thread id (thr-...)",
+    "type": "textbox",
+    "query": "",
+    "current": {
+     "text": "",
+     "value": ""
+    }
+   }
+  ]
+ },
+ "links": [
+  {
+   "title": "Fleet overview",
+   "type": "link",
+   "url": "/d/auditguard-aml-main",
+   "icon": "dashboard",
+   "keepTime": true
+  }
+ ],
+ "panels": [
+  {
+   "id": 1,
+   "type": "logs",
+   "title": "Graph nodes, in order",
+   "datasource": {
+    "type": "loki",
+    "uid": "loki"
+   },
+   "gridPos": {
+    "x": 0,
+    "y": 0,
+    "w": 12,
+    "h": 9
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "expr": "{service_name=\"auditguard\", stream_type=\"case_flow\"} | json | thread_id=\"$thread_id\" | event=\"graph_node\" | line_format \"{{.previous_node}} -> {{.node}}  {{.status}}  {{.latency_s}} s\"",
+     "datasource": {
+      "type": "loki",
+      "uid": "loki"
+     }
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "unit": "short",
+     "color": {
+      "mode": "palette-classic-by-name"
+     }
+    },
+    "overrides": []
+   },
+   "options": {
+    "showTime": true,
+    "sortOrder": "Ascending",
+    "wrapLogMessage": true,
+    "enableLogDetails": true
+   }
+  },
+  {
+   "id": 2,
+   "type": "logs",
+   "title": "Result of the run",
+   "datasource": {
+    "type": "loki",
+    "uid": "loki"
+   },
+   "gridPos": {
+    "x": 12,
+    "y": 0,
+    "w": 12,
+    "h": 9
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "expr": "{service_name=\"auditguard\", stream_type=\"case_flow\"} | json | thread_id=\"$thread_id\" | event=\"run\" | line_format \"{{.outcome}}  {{.disposition}}  {{.tokens}} tokens  USD {{.cost_usd}}  {{.tool_calls}} tool calls  {{.replans}} replans  {{.latency_s}} s\"",
+     "datasource": {
+      "type": "loki",
+      "uid": "loki"
+     }
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "unit": "short",
+     "color": {
+      "mode": "palette-classic-by-name"
+     }
+    },
+    "overrides": []
+   },
+   "options": {
+    "showTime": true,
+    "sortOrder": "Ascending",
+    "wrapLogMessage": true,
+    "enableLogDetails": true
+   }
+  },
+  {
+   "id": 3,
+   "type": "logs",
+   "title": "LLM calls",
+   "datasource": {
+    "type": "loki",
+    "uid": "loki"
+   },
+   "gridPos": {
+    "x": 0,
+    "y": 9,
+    "w": 12,
+    "h": 11
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "expr": "{service_name=\"auditguard\", stream_type=\"case_flow\"} | json | thread_id=\"$thread_id\" | event=\"llm_call\" | line_format \"{{.role}}  {{.model}}  {{.prompt_version}}  in {{.prompt_tokens}}  out {{.completion_tokens}}  {{.latency_s}} s  USD {{.cost_usd}}  retries {{.retries}}  {{.status}}\"",
+     "datasource": {
+      "type": "loki",
+      "uid": "loki"
+     }
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "unit": "short",
+     "color": {
+      "mode": "palette-classic-by-name"
+     }
+    },
+    "overrides": []
+   },
+   "options": {
+    "showTime": true,
+    "sortOrder": "Ascending",
+    "wrapLogMessage": true,
+    "enableLogDetails": true
+   }
+  },
+  {
+   "id": 4,
+   "type": "logs",
+   "title": "Tool calls (MCP)",
+   "datasource": {
+    "type": "loki",
+    "uid": "loki"
+   },
+   "gridPos": {
+    "x": 12,
+    "y": 9,
+    "w": 12,
+    "h": 11
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "expr": "{service_name=\"auditguard\", stream_type=\"case_flow\"} | json | thread_id=\"$thread_id\" | event=\"tool_call\" | line_format \"{{.role}}  {{.server}}.{{.tool}}  {{.status}}  {{.latency_s}} s  {{.reason}}\"",
+     "datasource": {
+      "type": "loki",
+      "uid": "loki"
+     }
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "unit": "short",
+     "color": {
+      "mode": "palette-classic-by-name"
+     }
+    },
+    "overrides": []
+   },
+   "options": {
+    "showTime": true,
+    "sortOrder": "Ascending",
+    "wrapLogMessage": true,
+    "enableLogDetails": true
+   }
+  },
+  {
+   "id": 5,
+   "type": "logs",
+   "title": "Guardrail and verifier decisions",
+   "datasource": {
+    "type": "loki",
+    "uid": "loki"
+   },
+   "gridPos": {
+    "x": 0,
+    "y": 20,
+    "w": 12,
+    "h": 10
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "expr": "{service_name=\"auditguard\", stream_type=\"case_flow\"} | json | thread_id=\"$thread_id\" | event=~\"guardrail|verifier\" | line_format \"{{.message}}\"",
+     "datasource": {
+      "type": "loki",
+      "uid": "loki"
+     }
+    }
+   ],
+   "description": "RBAC, bounds, budget, injection, PII, output and disposition guards, and the deterministic verifier.",
+   "fieldConfig": {
+    "defaults": {
+     "unit": "short",
+     "color": {
+      "mode": "palette-classic-by-name"
+     }
+    },
+    "overrides": []
+   },
+   "options": {
+    "showTime": true,
+    "sortOrder": "Ascending",
+    "wrapLogMessage": true,
+    "enableLogDetails": true
+   }
+  },
+  {
+   "id": 6,
+   "type": "logs",
+   "title": "Approvals and audit trail",
+   "datasource": {
+    "type": "loki",
+    "uid": "loki"
+   },
+   "gridPos": {
+    "x": 12,
+    "y": 20,
+    "w": 12,
+    "h": 10
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "expr": "{service_name=\"auditguard\", stream_type=\"audit_trail\"} | json | thread_id=\"$thread_id\" | line_format \"{{.message}}\"",
+     "datasource": {
+      "type": "loki",
+      "uid": "loki"
+     }
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "unit": "short",
+     "color": {
+      "mode": "palette-classic-by-name"
+     }
+    },
+    "overrides": []
+   },
+   "options": {
+    "showTime": true,
+    "sortOrder": "Ascending",
+    "wrapLogMessage": true,
+    "enableLogDetails": true
+   }
+  },
+  {
+   "id": 7,
+   "type": "logs",
+   "title": "Everything for this case",
+   "datasource": {
+    "type": "loki",
+    "uid": "loki"
+   },
+   "gridPos": {
+    "x": 0,
+    "y": 30,
+    "w": 24,
+    "h": 12
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "expr": "{service_name=\"auditguard\"} | json | thread_id=\"$thread_id\" | line_format \"{{.message}}\"",
+     "datasource": {
+      "type": "loki",
+      "uid": "loki"
+     }
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "unit": "short",
+     "color": {
+      "mode": "palette-classic-by-name"
+     }
+    },
+    "overrides": []
+   },
+   "options": {
+    "showTime": true,
+    "sortOrder": "Ascending",
+    "wrapLogMessage": true,
+    "enableLogDetails": true
+   }
+  }
+ ]
+}

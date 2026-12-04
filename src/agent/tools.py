@@ -38,6 +38,7 @@ from src.db.database import append_audit_log
 from src.guardrails.hooks import AGENT_TOOL_ALLOWLIST, post_tool_hook, pre_tool_hook
 from src.mcp_servers.client import call_mcp_tool
 from src.models import Alert, FundFlowPath, GraphParams, InvestigationPlan
+from src.observability.case_metrics import record_llm_output_error, record_tool_error
 
 __all__ = [
     "TOOL_SPECS",
@@ -209,6 +210,7 @@ class AgentToolRuntime:
         )
 
     async def _record_local_error(self, tool: str, code: str, message: str) -> dict[str, Any]:
+        record_tool_error("agent-tools", tool, code)
         entry = {"server": "agent-tools", "tool": tool, "error_code": code, "message": message}
         self.box.tool_errors.append(entry)
         await asyncio.to_thread(append_audit_log, self.box.thread_id, "tool_error_recorded", self.role, entry)
@@ -392,6 +394,7 @@ class AgentToolRuntime:
         try:
             self.finish_submission = FinishInvestigationInput.model_validate(merged)
         except ValidationError as exc:
+            record_llm_output_error("schema_failure")
             return error_envelope("FINISH_VALIDATION_ERROR", str(exc)[:600])
         return {"status": "ok", "accepted_for_verification": True}
 

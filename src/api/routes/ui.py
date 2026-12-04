@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import asyncio
-import hmac
 import logging
 from typing import Any, Optional
 
@@ -14,14 +13,14 @@ from starlette.responses import Response
 
 from src.api.auth import Principal, create_jwt_token, revoke_jwt_token, verify_jwt_token
 from src.api.deps import ANALYST, STATIC_DIR, TokenRequest
+from src.api.metrics import refresh_scrape_gauges
 from src.api.ratelimit import enforce_login_limit
 from src.api.users import authenticate
-from src.config import settings
 from src.db.database import init_db, utc_now_iso
+from src.observability.scrape_auth import bearer_token, scrape_allowed
 
 logger = logging.getLogger("auditguard.api")
 router = APIRouter()
-_LOCAL_SCRAPER_HOSTS = {"127.0.0.1", "::1", "localhost", "testclient"}
 
 
 def _read_workbench_html() -> Optional[str]:
@@ -69,16 +68,9 @@ async def health() -> dict[str, Any]:
 
 
 def _metrics_authorized(request: Request, authorization: Optional[str]) -> bool:
-    configured = settings.metrics_token.get_secret_value().strip() if settings.metrics_token else ""
-    has_bearer = bool(authorization and authorization.lower().startswith("bearer "))
-    bearer = authorization.split(" ", 1)[1].strip() if (authorization and has_bearer) else ""
-    if configured:
-        if bearer and hmac.compare_digest(bearer, configured):
-            return True
-    else:
-        host = request.client.host if request.client else ""
-        if host in _LOCAL_SCRAPER_HOSTS or host.startswith(("172.", "192.168.", "10.")):
-            return True
+    if scrape_allowed(request.client.host if request.client else "", authorization):
+        return True
+    bearer = bearer_token(authorization)
     if bearer:
         try:
             verify_jwt_token(bearer)
@@ -92,4 +84,5 @@ def _metrics_authorized(request: Request, authorization: Optional[str]) -> bool:
 async def metrics(request: Request, authorization: Optional[str] = Header(default=None)) -> Response:
     if not await asyncio.to_thread(_metrics_authorized, request, authorization):
         raise HTTPException(status_code=401, detail="UNAUTHORIZED: metrics access denied")
+    await asyncio.to_thread(refresh_scrape_gauges)
     return Response(generate_latest(), media_type=CONTENT_TYPE_LATEST)

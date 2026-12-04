@@ -24,10 +24,11 @@ from src.api.deps import (
     require_alert_open,
     require_thread,
 )
+from src.api.metrics import FIRST_SSE_EVENT
 from src.api.services import approval as approval_service
 from src.api.services import runner
 from src.api.services.erasure import ErasureBlocked, ErasureIncomplete, erase_customer
-from src.api.services.threads import get_thread, thread_view
+from src.api.services.threads import get_thread, graph_path, thread_view
 from src.config import get_policy, settings
 from src.core.canonical import NumericError, to_confidence
 from src.db.database import list_checkpoints, read_events
@@ -39,6 +40,8 @@ from src.models import (
     InvestigateResponse,
     PrepareDecisionRequest,
 )
+from src.observability.loki_shipper import emit_loki_log
+from src.observability.metrics import APPROVALS_TOTAL
 from src.observability.tracing import trace_id_for
 
 logger = logging.getLogger("auditguard.api")
@@ -118,11 +121,15 @@ async def _event_stream(
     deadline = time.monotonic() + float(timeouts.sse_stream_seconds)
     poll_s = float(timeouts.sse_poll_interval_seconds)
     last = after_id
+    opened = time.monotonic()
     while time.monotonic() < deadline:
         if await request.is_disconnected():
             return
         events = await asyncio.to_thread(read_events, thread_id, last)
         for ev in events:
+            if opened:
+                FIRST_SSE_EVENT.observe(time.monotonic() - opened)
+                opened = 0.0
             last = ev["event_id"]
             name = ev["event"]
             payload = {k: v for k, v in ev.items() if k not in ("event", "created_at")}
@@ -169,6 +176,16 @@ async def prepare_human_decision(
         ) from exc
 
 
+def _record_gate_action(thread_id: str, action: str, actor: str, code: str = "") -> None:
+    """Count one human gate action and add it to the case's log (the durable audit entry is written by the commit)."""
+    APPROVALS_TOTAL.labels(action=action).inc()
+    emit_loki_log(
+        stream_type="audit_trail", event="human_gate_action", level="WARNING" if code else "INFO",
+        message=f"[HUMAN GATE] {action} by {actor} {code}".rstrip(),
+        extra={"thread_id": thread_id, "action": action, "actor": actor, "error_code": code},
+    )
+
+
 @router.post("/api/v1/investigations/{thread_id}/decision", dependencies=api_deps)
 async def submit_human_decision(
     thread_id: str,
@@ -190,11 +207,15 @@ async def submit_human_decision(
         if request.action == "edit":
             if request.edit is None:
                 raise approval_service.DecisionError(422, "EMPTY_EDIT", "edit payload is required")
-            return await asyncio.to_thread(approval_service.apply_edit, thread, request.edit, principal.sub)
-        if request.action == "approve":
-            return await approval_service.approve(thread, request, principal.sub)
-        return await approval_service.reject(thread, request, principal.sub)
+            result = await asyncio.to_thread(approval_service.apply_edit, thread, request.edit, principal.sub)
+        elif request.action == "approve":
+            result = await approval_service.approve(thread, request, principal.sub)
+        else:
+            result = await approval_service.reject(thread, request, principal.sub)
+        _record_gate_action(thread_id, request.action, principal.sub)
+        return result
     except approval_service.DecisionError as exc:
+        _record_gate_action(thread_id, f"{request.action}_refused", principal.sub, exc.code)
         raise HTTPException(
             status_code=exc.status_code,
             detail={"code": exc.code, "message": exc.message, "discrepancies": exc.extra},
@@ -209,8 +230,9 @@ async def get_investigation_state(thread_id: str, principal: Principal = ANALYST
         raise HTTPException(status_code=404, detail="Thread not found")
     trace_id = await asyncio.to_thread(trace_id_for, thread_id)  # joins the case to its trace (audit area 10)
     template = settings.tracing_ui_trace_url if settings.tracing_exporter == "otlp" else ""
-    return {**thread, "trace_id": trace_id, "trace_url": template.format(trace_id=trace_id) if trace_id and template
-            else ""}
+    path = await asyncio.to_thread(graph_path, thread_id, str(thread["status"]))
+    trace_url = template.format(trace_id=trace_id) if trace_id and template else ""
+    return {**thread, "graph_path": path, "trace_id": trace_id, "trace_url": trace_url}
 
 
 def _render_report_html(thread_id: str, rec: dict[str, Any]) -> str:

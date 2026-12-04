@@ -183,8 +183,14 @@ services:
     image: prom/prometheus:v3.2.1
     ports:
       - "127.0.0.1:9090:9090"
-    extra_hosts:
-      - "host.docker.internal:host-gateway"
+    # The scrape token reaches Prometheus as a file; an .env without METRICS_TOKEN still works (private-network access).
+    environment:
+      METRICS_TOKEN: ${METRICS_TOKEN:-}
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - >-
+        umask 077; printf '%s' "$$METRICS_TOKEN" > /tmp/metrics_token;
+        exec /bin/prometheus --config.file=/etc/prometheus/prometheus.yml --storage.tsdb.path=/prometheus
     volumes:
       - ./monitoring/prometheus.yml:/etc/prometheus/prometheus.yml
       - ./monitoring/alerts.yml:/etc/prometheus/alerts.yml

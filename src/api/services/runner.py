@@ -10,7 +10,7 @@ from typing import Any
 import uuid
 
 from src.agent.planning import TOOL_EVENT_NODE
-from src.api.metrics import CITATIONS_VERIFIED, INVESTIGATION_DURATION, INVESTIGATIONS_TOTAL, TOOL_CALLS_TOTAL
+from src.api.metrics import CITATIONS_VERIFIED, TOOL_CALLS_TOTAL
 from src.core.canonical import dec_str
 from src.db import case_repo
 from src.db.database import append_audit_log, append_event, get_db, save_checkpoint, utc_now_iso
@@ -253,6 +253,9 @@ def live_callback(thread_id: str, alert: Alert, mode: str) -> Callable[[str, dic
     """Translate LangGraph node completions into durable SSE events as they happen (not after the run)."""
 
     def on_node(node: str, inv: dict[str, Any]) -> None:
+        if node != TOOL_EVENT_NODE:
+            emit(thread_id, alert.alert_id, mode, "node_completed",
+                 {"category": "graph", "node": node, "message": f"Graph node {node} completed"})
         for ev_name, payload in _node_events(node, inv):
             emit(thread_id, alert.alert_id, mode, ev_name, payload)
 
@@ -337,7 +340,6 @@ def _finalize_thread_db(thread_id: str, alert: Alert, mode: str, state: Investig
         payload_hash=payload_hash,
     )
     CITATIONS_VERIFIED.labels(status="failed" if failed else "passed").inc(len(worksheet.regulatory_citations))
-    INVESTIGATIONS_TOTAL.labels(mode=mode, disposition=worksheet.recommended_disposition.value).inc()
 
     # Minimal by design (audit AG2-28): the event log is durable and streamed to every analyst, so it carries IDs,
     # the hash and counters only. Clients load the full state (transactions, KYC, narrative) from the role-checked
@@ -382,7 +384,6 @@ async def run_thread(thread_id: str, alert: Alert, mode: str, resume: bool = Fal
         return "error"
 
     duration = time.perf_counter() - started
-    INVESTIGATION_DURATION.labels(mode=mode).observe(duration)
     TOOL_CALLS_TOTAL.labels(mode=mode).inc(state.tool_calls_used)
     return await asyncio.to_thread(_finalize_thread_db, thread_id, alert, mode, state, duration)
 

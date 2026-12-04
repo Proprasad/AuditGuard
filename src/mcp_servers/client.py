@@ -51,7 +51,7 @@ from src.config import PROJECT_ROOT, get_policy, settings
 from src.mcp_servers.http_auth import MCP_TOKEN_HEADER, mcp_service_token
 from src.observability import tracing
 from src.observability.correlation import current_correlation_id
-from src.observability.metrics import MCP_TOOL_CALLS_TOTAL, MCP_TOOL_DURATION
+from src.observability.metrics import MCP_TOOL_CALLS_TOTAL
 
 # Failures of the MCP transport or the remote tool, returned as an `MCP_UNAVAILABLE` envelope. A failed connection or
 # session surfaces as one of these (anyio task groups may wrap it in an exception group; see `_leaf`). Anything else
@@ -325,7 +325,6 @@ async def call_mcp_tool(
         span.set_attributes({"auditguard.status": "ok" if status == "ok" else "error", "mcp.status": status,
                              "mcp.latency_s": round(elapsed, 6)})
     MCP_TOOL_CALLS_TOTAL.labels(server=server, tool=tool, status=status).inc()
-    MCP_TOOL_DURATION.labels(server=server, tool=tool).observe(elapsed)
     return result
 
 
