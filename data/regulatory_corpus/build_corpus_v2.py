@@ -15,6 +15,7 @@ import json
 from pathlib import Path
 from typing import Any
 
+from data.regulatory_corpus.corpus_review import apply_reviews
 from data.regulatory_corpus.corpus_enrichment import ensure_chunk_word_range
 from data.regulatory_corpus.corpus_fiu_sop import build_fiu_and_sop_passages
 from data.regulatory_corpus.corpus_pmla import RETRIEVAL_DATE, build_pmla_and_pmlr_passages
@@ -37,7 +38,9 @@ def collect_all_passages() -> list[dict[str, Any]]:
         *build_rbi_fatf_passages(),
         *build_fiu_and_sop_passages(),
     ]
-    passages = [ensure_chunk_word_range(rec, MIN_WORDS, MAX_WORDS) for rec in raw_passages]
+    # Human review decisions (verified / corrected / rejected) from review_log.jsonl; none = unchanged corpus.
+    reviewed = apply_reviews(raw_passages)
+    passages = [ensure_chunk_word_range(rec, MIN_WORDS, MAX_WORDS) for rec in reviewed]
     seen_ids: set[str] = set()
     errors: list[str] = []
     for rec in passages:
@@ -92,7 +95,9 @@ def _render_checklist(passages: list[dict[str, Any]]) -> str:
         f"- **Total Passages:** `{len(passages)}` "
         f"(`{sum(1 for p in passages if p['source_type'] == 'regulatory')}` regulatory, "
         f"`{sum(1 for p in passages if p['source_type'] == 'internal')}` internal SOPs)",
-        "- **Status:** `PENDING [HUMAN] REVIEW` (`human_verified: false` on all regulatory passages)",
+        f"- **Status:** `{sum(1 for p in passages if p['source_type'] == 'regulatory' and p.get('human_verified'))}`"
+        f" of `{sum(1 for p in passages if p['source_type'] == 'regulatory')}` regulatory passages human-verified "
+        "(review with `python -m src.cli corpus next`; decisions in `review_log.jsonl`)",
         "",
         "> **Action Required (`[HUMAN]`):** Verify exact section, rule, clause, and paragraph numbering",
         "> against official Gazette of India / India Code / RBI / FIU-IND / FATF originals before",

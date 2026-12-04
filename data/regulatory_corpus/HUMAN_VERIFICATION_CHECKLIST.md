@@ -2,7 +2,7 @@
 
 - **Generated / Retrieved:** `2026-11-24`
 - **Total Passages:** `167` (`147` regulatory, `20` internal SOPs)
-- **Status:** `PENDING [HUMAN] REVIEW` (`human_verified: false` on all regulatory passages)
+- **Status:** `0` of `147` regulatory passages human-verified (review with `python -m src.cli corpus next`; decisions in `review_log.jsonl`)
 
 > **Action Required (`[HUMAN]`):** Verify exact section, rule, clause, and paragraph numbering
 > against official Gazette of India / India Code / RBI / FIU-IND / FATF originals before

@@ -20,6 +20,8 @@ from typing import TYPE_CHECKING, Any, Optional, cast
 import typer
 from typer.models import OptionInfo
 
+from src.cli_corpus import corpus_app
+from src.cli_labels import labels_app
 from src.cli_lessons import lessons_app
 
 if TYPE_CHECKING:
@@ -29,6 +31,8 @@ if TYPE_CHECKING:
 
 app = typer.Typer(name="auditguard", help="AuditGuard AML Investigation CLI")
 app.add_typer(lessons_app)
+app.add_typer(corpus_app)
+app.add_typer(labels_app)
 
 
 def _opt_str(val: Any) -> Optional[str]:
