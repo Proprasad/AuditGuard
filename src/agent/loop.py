@@ -18,6 +18,7 @@ from typing import Any, Optional
 from src.agent.llm_budget import budgeted_chat
 from src.agent.planning import RunContext, all_security_notes, emit_tool_event, resolve_model_for_role
 from src.agent.planning import sync_budget, tool_error_notes
+from src.agent.finish_feedback import verification_repair_feedback
 from src.agent.finish_validation import candidate_draft_payload, validate_finish_candidate
 from src.agent.loop_context import alert_user_message, offer_observed_lessons, retrieve_frozen_lessons, tool_message
 from src.agent.prompts import render_c1_system_prompt
@@ -248,17 +249,7 @@ async def handle_finish_attempt(
 
     runtime.finish_submission = None
     if can_retry and ctx.ledger.try_critique_retry().allowed:
-        ver_feedback: dict[str, Any] = {
-            "status": "error",
-            "error_code": "VERIFICATION_FAILED",
-            "errors": v_errors,
-            "known_evidence_ids": sorted(runtime.evidence_registry.keys())[:50],
-            "instruction": (
-                "Repair every verification error above: quote ONLY exact INR numbers from tool results, "
-                "cite ONLY IDs in known_evidence_ids, include retrieved regulatory_citations, remove any "
-                "guilt claims, and call `finish` again."
-            ),
-        }
+        ver_feedback = verification_repair_feedback(v_errors, discrepancies, runtime.evidence_registry)
         return None, tool_message(tc, ver_feedback), repairs_used + 1, ""
     return None, None, repairs_used, f"verifier rejected finish after repair: {'; '.join(v_errors)[:140]}"
 
