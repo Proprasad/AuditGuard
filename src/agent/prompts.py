@@ -122,6 +122,11 @@ def load_prompt_template(name: str) -> PromptTemplate:
     return PromptTemplate.model_validate(raw)
 
 
+def prompt_text(name: str) -> str:
+    """The exact template text of `config/prompts/<name>.yaml` (no version header; version kept in the file)."""
+    return load_prompt_template(name).template
+
+
 def _versioned(tpl: PromptTemplate, body: str) -> str:
     return f"[PROMPT_VERSION={tpl.version} | AGENT={tpl.agent}]\n{body}"
 

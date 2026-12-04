@@ -21,6 +21,7 @@ from typing import Any, Optional
 
 from pydantic import Field
 
+from src.agent.prompts import prompt_text
 from src.config import get_policy
 from src.core.canonical import canonical_sha256, parse_utc_timestamp, to_money
 from src.llm.client import LLMClientProtocol
@@ -259,15 +260,7 @@ async def reflect_on_failure_trace(
             "amount_tolerance": [str(gb.amount_tolerance.default), str(gb.amount_tolerance.max)],
         },
     }
-    sys_msg = (
-        "You are an AML Investigation Process Reflector.\n"
-        "Given ONLY the sanitized execution trace below (no ground-truth labels are provided), diagnose "
-        "why the investigation trace may have been incomplete or miscalibrated, and write ONE generalizable "
-        "procedural lesson within policy bounds (`time_window_days`, `max_hops`, `amount_tolerance`, "
-        "`check_commercial_registry`, `get_counterparty_history`, `calc`).\n"
-        "NEVER mention specific account/transaction/case IDs.\n"
-        'Return JSON ONLY: {"trigger_precondition": "...", "observed_failure": "...", "actionable_rule": "..."}'
-    )
+    sys_msg = prompt_text("reflector")  # config/prompts/reflector.yaml
     resp = await llm_client.chat(
         [
             {"role": "system", "content": sys_msg},
