@@ -338,19 +338,20 @@ def _sample(name: str, labels: dict[str, str]) -> float:
 
 @pytest.mark.asyncio
 async def test_mcp_tool_metrics_and_correlation_meta(isolated_operational_db: Any, monkeypatch: Any) -> None:
-    import fastmcp
+    from mcp import ClientSession
 
     from src.mcp_servers.client import call_mcp_tool
     from src.observability.correlation import bind_correlation_id
 
+    # The MCP request `_meta` the server receives on every tools/call (the session the adapter tools invoke).
     seen: list[Any] = []
-    real_call = fastmcp.Client.call_tool
+    real_call = ClientSession.call_tool
 
-    async def spy(self: Any, name: str, arguments: Any = None, **kw: Any) -> Any:
+    async def spy(self: Any, name: str, arguments: Any = None, *args: Any, **kw: Any) -> Any:
         seen.append(kw.get("meta"))
-        return await real_call(self, name, arguments, **kw)
+        return await real_call(self, name, arguments, *args, **kw)
 
-    monkeypatch.setattr(fastmcp.Client, "call_tool", spy)
+    monkeypatch.setattr(ClientSession, "call_tool", spy)
     ok_labels = {"server": "compliance-kb", "tool": "get_clause_by_id", "status": "ok"}
     err_labels = {"server": "compliance-kb", "tool": "get_clause_by_id", "status": "CLAUSE_NOT_FOUND"}
     calls = "auditguard_mcp_tool_calls_total"

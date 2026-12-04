@@ -42,7 +42,7 @@ flowchart TB
 
     LG --> Hooks["Pre-Tool Hooks (Per-Agent RBAC · Policy Bounds · BudgetLedger)<br/>Post-Tool Hooks (Extended PII Masking · Injection Withholding)<br/>LLM boundary: every tool result in one XML-escaped untrusted_data envelope"]
 
-    subgraph MCP["4 Typed FastMCP Servers via fastmcp.Client (In-Memory | Streamable HTTP /mcp)"]
+    subgraph MCP["4 Typed FastMCP Servers via LangChain MCP Adapters (In-Memory | Streamable HTTP /mcp)"]
         S1["compliance-kb (READ — Retrieval v2)<br/>165 Passages (145 Reg + 20 Internal SOP) · BM25 + Dense SVD + RRF + Reranker + Abstention"]
         S2["graph-engine (COMPUTE)<br/>nx.MultiDiGraph + Aggregate-Root Decimal Conservation & Run Diff"]
         S3["bank-records (READ-ONLY)<br/>?mode=ro + query_only + 5s Deadline (<=200 rows) + Counterparty History"]
@@ -82,7 +82,7 @@ sequenceDiagram
     participant API as FastAPI Router + Services
     participant Graph as Compiled LangGraph (c0/rule/c1/c2)
     participant LLM as OpenRouterClient / CassetteStore
-    participant MCP as FastMCP Fleet (fastmcp.Client)
+    participant MCP as FastMCP Fleet (LangChain MCP Adapters)
     participant Ver as Verifier v2 (Fail-Closed)
     participant DB as SQLite WAL
 

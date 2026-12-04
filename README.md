@@ -2,7 +2,7 @@
 
 > **Primary Architectural Principle:** *The detector proposes. The agent investigates. The evidence supports. The human decides.*
 
-AuditGuard v3 is an agentic Anti-Money Laundering (AML) investigation and decision-support system for ambiguous Indian scatter-gather fund-flow networks. It pairs **real tool-calling LLM agent loops (`C1` ReAct & `C2` Supervisor + 4 RBAC Specialists)** and **fair deterministic baselines (`C0` Fixed & `rule_engine`)** inside compiled **LangGraph `StateGraph` workflows with native `interrupt()` human gating**, **`nx.MultiDiGraph` + exact `decimal.Decimal` fund-flow & deduplicated aggregate-root conservation math**, **4 least-privilege FastMCP servers (`fastmcp.Client`)**, **Retrieval v2 (165 verifiable passages, BM25 + Dense SVD + RRF + Reranker with calibrated abstention)**, **Verifier v2 (6 fail-closed deterministic checks)**, and **single-use HMAC-SHA256 disposition commits**.
+AuditGuard v3 is an agentic Anti-Money Laundering (AML) investigation and decision-support system for ambiguous Indian scatter-gather fund-flow networks. It pairs **real tool-calling LLM agent loops (`C1` ReAct & `C2` Supervisor + 4 RBAC Specialists)** and **fair deterministic baselines (`C0` Fixed & `rule_engine`)** inside compiled **LangGraph `StateGraph` workflows with native `interrupt()` human gating**, **`nx.MultiDiGraph` + exact `decimal.Decimal` fund-flow & deduplicated aggregate-root conservation math**, **4 least-privilege FastMCP servers (called through `langchain-mcp-adapters`)**, **Retrieval v2 (165 verifiable passages, BM25 + Dense SVD + RRF + Reranker with calibrated abstention)**, **Verifier v2 (6 fail-closed deterministic checks)**, and **single-use HMAC-SHA256 disposition commits**.
 
 ---
 
