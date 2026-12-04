@@ -356,6 +356,7 @@ async def _drive_tool_loop(
             model=model_id,
             temperature=spec.temperature,
             max_tokens=spec.max_tokens,
+            role="c1_investigator",
         )
         if resp is None:
             forced_reason = "cost budget: the next LLM call's worst-case cost would exceed max_cost_usd_per_case"

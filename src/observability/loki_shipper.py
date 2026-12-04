@@ -93,6 +93,10 @@ def emit_loki_log(
     }
     if (cid := current_correlation_id()) and "correlation_id" not in record:
         record["correlation_id"] = cid
+    from src.observability.tracing import current_trace_id  # lazy: tracing imports the redaction module too
+
+    if (tid := current_trace_id()) and "trace_id" not in record:
+        record["trace_id"] = tid
     line_str = json.dumps(record, default=str)
     try:
         _EXECUTOR.submit(_post_to_loki, labels, line_str, ts_ns)

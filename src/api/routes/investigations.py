@@ -28,7 +28,7 @@ from src.api.services import approval as approval_service
 from src.api.services import runner
 from src.api.services.erasure import ErasureBlocked, ErasureIncomplete, erase_customer
 from src.api.services.threads import get_thread, thread_view
-from src.config import get_policy
+from src.config import get_policy, settings
 from src.core.canonical import NumericError, to_confidence
 from src.db.database import list_checkpoints, read_events
 from src.models import (
@@ -39,6 +39,7 @@ from src.models import (
     InvestigateResponse,
     PrepareDecisionRequest,
 )
+from src.observability.tracing import trace_id_for
 
 logger = logging.getLogger("auditguard.api")
 router = APIRouter()
@@ -206,7 +207,10 @@ async def get_investigation_state(thread_id: str, principal: Principal = ANALYST
     thread = await asyncio.to_thread(thread_view, thread_id, viewer)
     if thread is None:
         raise HTTPException(status_code=404, detail="Thread not found")
-    return thread
+    trace_id = await asyncio.to_thread(trace_id_for, thread_id)  # joins the case to its trace (audit area 10)
+    template = settings.tracing_ui_trace_url if settings.tracing_exporter == "otlp" else ""
+    return {**thread, "trace_id": trace_id, "trace_url": template.format(trace_id=trace_id) if trace_id and template
+            else ""}
 
 
 def _render_report_html(thread_id: str, rec: dict[str, Any]) -> str:

@@ -86,3 +86,5 @@ class TranscriptEntry(StrictModel):
     # From the `[PROMPT_VERSION=x | AGENT=y]` header of the system prompt (audit AG-24); "" when absent.
     prompt_version: str = ""
     prompt_agent: str = ""
+    # Audit area 10: the trace this call belongs to (joins the transcript to the trace, Loki and the audit log).
+    trace_id: str = ""

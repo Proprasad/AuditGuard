@@ -18,7 +18,7 @@ COPY scripts ./scripts
 
 # Install Python dependencies (Chainlit UI, dev checks, and the [rag] extra for compliance-kb's cross-encoder and
 # Qdrant client; CPU-only torch wheels)
-RUN pip install --no-cache-dir --extra-index-url https://download.pytorch.org/whl/cpu -e ".[ui,dev,rag]"
+RUN pip install --no-cache-dir --extra-index-url https://download.pytorch.org/whl/cpu -e ".[ui,dev,rag,observability]"
 
 # Create non-root user
 # /app/var holds the SQLite DB (a named volume in docker-compose); created here so the volume is owned by the app user

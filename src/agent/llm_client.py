@@ -22,6 +22,7 @@ import os
 from pathlib import Path
 import re
 import sqlite3
+import time
 from typing import Any, Optional, TypeVar
 
 from dotenv import dotenv_values
@@ -266,6 +267,36 @@ def _extract_json_dict(raw_content: str) -> dict[str, Any]:
     return parsed
 
 
+async def _traced_post(
+    base_url: str, key: str, payload: dict[str, Any], *, role: str, call_site: str
+) -> dict[str, Any]:
+    """POST one chat completion inside an `llm` trace span (audit area 10); raises like the bare request did."""
+    from src.llm.replay import prompt_header
+    from src.observability import tracing
+
+    messages = list(payload.get("messages") or [])
+    version, agent = prompt_header({"messages": messages})
+    model = str(payload.get("model", ""))
+    started = time.perf_counter()
+    with tracing.llm_span(model=model, llm_mode="live", messages=messages, role=agent or role, prompt_version=version,
+                          temperature=payload.get("temperature"), max_tokens=payload.get("max_tokens"),
+                          call_site=call_site) as span:
+        async with _http_client() as client:
+            resp = await client.post(f"{base_url}/chat/completions", headers=_headers(key), json=payload)
+            resp.raise_for_status()
+            data: dict[str, Any] = resp.json()
+        usage = data.get("usage") or {}
+        p_toks, c_toks = int(usage.get("prompt_tokens", 0)), int(usage.get("completion_tokens", 0))
+        choice = (data.get("choices") or [{}])[0]
+        tracing.record_llm_result(
+            span, model=str(data.get("model", model)), prompt_tokens=p_toks, completion_tokens=c_toks,
+            cost_usd=get_policy().estimate_cost_usd(model, p_toks, c_toks), latency_s=time.perf_counter() - started,
+            finish_reason=str(choice.get("finish_reason") or "stop"),
+            output={"text": (choice.get("message") or {}).get("content")},
+        )
+    return data
+
+
 def _record_usage(data: dict[str, Any], chosen_model: str, ledger: BudgetLedger) -> tuple[int, Decimal]:
     usage = data.get("usage") or {}
     p_toks = int(usage.get("prompt_tokens", 0))
@@ -285,10 +316,7 @@ async def ping_openrouter(model: Optional[str] = None) -> dict[str, Any]:
     base_url = (os.getenv("OPENAI_BASE_URL") or settings.openai_base_url).rstrip("/")
     payload = _build_payload(chosen, "c1_investigator", [{"role": "user", "content": "Reply with exact word: READY"}])
     try:
-        async with _http_client() as client:
-            resp = await client.post(f"{base_url}/chat/completions", headers=_headers(key), json=payload)
-            resp.raise_for_status()
-            data = resp.json()
+        data = await _traced_post(base_url, key, payload, role="c1_investigator", call_site="ping")
         msg = (data.get("choices") or [{}])[0].get("message") or {}
         reply = str(msg.get("content") or "").strip()
         usage = data.get("usage") or {}
@@ -391,10 +419,7 @@ async def synthesize_investigation_narrative(
     base_url = (os.getenv("OPENAI_BASE_URL") or settings.openai_base_url).rstrip("/")
     payload = _build_payload(chosen, role, messages)
     try:
-        async with _http_client() as client:
-            resp = await client.post(f"{base_url}/chat/completions", headers=_headers(key), json=payload)
-            resp.raise_for_status()
-            data = resp.json()
+        data = await _traced_post(base_url, key, payload, role=role, call_site="generate_narrative")
         total_toks, est_cost = _record_usage(data, chosen, ledger)
         raw_content = str(((data.get("choices") or [{}])[0].get("message") or {}).get("content") or "")
         parsed = _extract_json_dict(raw_content)
@@ -434,10 +459,7 @@ async def chat_json(
     base_url = (os.getenv("OPENAI_BASE_URL") or settings.openai_base_url).rstrip("/")
     payload = _build_payload(chosen, role, messages)
     try:
-        async with _http_client() as client:
-            resp = await client.post(f"{base_url}/chat/completions", headers=_headers(key), json=payload)
-            resp.raise_for_status()
-            data = resp.json()
+        data = await _traced_post(base_url, key, payload, role=role, call_site="chat_json")
         _record_usage(data, chosen, ledger)
         raw = str(((data.get("choices") or [{}])[0].get("message") or {}).get("content") or "")
         return schema.model_validate(_extract_json_dict(raw)), LlmCallMeta(used_live_llm=True, model=chosen)

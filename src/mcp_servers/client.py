@@ -49,6 +49,7 @@ from mcp.types import Tool as MCPTool
 
 from src.config import PROJECT_ROOT, get_policy, settings
 from src.mcp_servers.http_auth import MCP_TOKEN_HEADER, mcp_service_token
+from src.observability import tracing
 from src.observability.correlation import current_correlation_id
 from src.observability.metrics import MCP_TOOL_CALLS_TOTAL, MCP_TOOL_DURATION
 
@@ -316,10 +317,15 @@ async def call_mcp_tool(
 ) -> dict[str, Any]:
     """Invoke `tool` on `server` through the MCP protocol. Never raises for transport/tool failures."""
     started = time.perf_counter()
-    result = await _call_mcp_tool(server, tool, params, timeout_s)
-    status = str(result.get("error_code") or "error") if result.get("status") == "error" else "ok"
+    with tracing.span("mcp", f"mcp {server}.{tool}", {"mcp.server": server, "mcp.tool": tool,
+                                                       "mcp.transport": settings.mcp_transport}) as span:
+        result = await _call_mcp_tool(server, tool, params, timeout_s)
+        status = str(result.get("error_code") or "error") if result.get("status") == "error" else "ok"
+        elapsed = time.perf_counter() - started
+        span.set_attributes({"auditguard.status": "ok" if status == "ok" else "error", "mcp.status": status,
+                             "mcp.latency_s": round(elapsed, 6)})
     MCP_TOOL_CALLS_TOTAL.labels(server=server, tool=tool, status=status).inc()
-    MCP_TOOL_DURATION.labels(server=server, tool=tool).observe(time.perf_counter() - started)
+    MCP_TOOL_DURATION.labels(server=server, tool=tool).observe(elapsed)
     return result
 
 

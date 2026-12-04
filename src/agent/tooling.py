@@ -17,6 +17,7 @@ from src.core.policy import BudgetLedger
 from src.db.database import append_audit_log
 from src.guardrails.hooks import post_tool_hook, pre_tool_hook
 from src.mcp_servers.client import call_mcp_tool
+from src.observability import tracing
 
 
 def error_envelope(code: str, message: str) -> dict[str, Any]:
@@ -83,8 +84,17 @@ class GuardedToolbox:
         *,
         has_human_approval_token: bool = False,
     ) -> dict[str, Any]:
+        """One guarded tool call, traced as a `tool` span whatever the outcome (audit area 10)."""
+        with tracing.tool_span(server, tool, self.role, params) as span:
+            return await self._call(span, server, tool, params, has_human_approval_token)
+
+    async def _call(
+        self, span: Any, server: str, tool: str, params: dict[str, Any], has_human_approval_token: bool
+    ) -> dict[str, Any]:
         is_exit_tool = tool in ("draft_disposition_report", "submit_case_disposition", "finish")
         if not is_exit_tool and self.allowed_tool_budget is not None and self.calls >= self.allowed_tool_budget:
+            tracing.record_tool_result(span, "budget_exceeded", reason="SPECIALIST_BUDGET_EXCEEDED",
+                                       hook_decision="budget")
             return await self._record_tool_error(
                 server,
                 tool,
@@ -99,17 +109,21 @@ class GuardedToolbox:
             has_human_approval_token=has_human_approval_token,
         )
         if not decision.allowed:
+            tracing.record_tool_result(span, "denied", reason=f"{decision.error_code}: {decision.message}",
+                                       hook_decision="denied")
             return await self._record_tool_error(server, tool, decision.error_code, decision.message)
         self.calls += 1
         raw = await call_mcp_tool(server, tool, params)
         if is_error(raw):
             code = str(raw.get("error_code") or "MCP_TOOL_ERROR")
             msg = str(raw.get("message") or raw.get("error") or "tool call failed")
+            tracing.record_tool_result(span, "error", reason=f"{code}: {msg}", result=raw)
             await self._record_tool_error(server, tool, code, msg)
             return raw
         if not self.defenses_enabled:
             # E2 `defenses_off` ablation: RBAC, approval hook, bounds and budgets above still run; only the
             # post-tool guardrails (PII masking, <untrusted_data> wrapping, injection screening) are disabled.
+            tracing.record_tool_result(span, "ok", hook_decision="allowed_defenses_off", result=raw)
             return raw
         flags: list[dict[str, Any]] = []
         sanitized = post_tool_hook(tool, raw, flags=flags)
@@ -123,7 +137,10 @@ class GuardedToolbox:
                 flag,
             )
         if not isinstance(sanitized, dict):
+            tracing.record_tool_result(span, "error", reason="MCP_BAD_RESPONSE", guardrail_events=flags)
             return await self._record_tool_error(
                 server, tool, "MCP_BAD_RESPONSE", f"{server}.{tool} returned a non-object response"
             )
+        tracing.record_tool_result(span, "withheld" if flags else "ok", result=sanitized, guardrail_events=flags,
+                                   hook_decision="flagged" if flags else "allowed")
         return sanitized

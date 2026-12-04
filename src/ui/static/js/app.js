@@ -468,6 +468,7 @@ async function loadTerminalState(runSeq) {
   try {
     const thread = await api.getThreadState(state.threadId);
     if (runSeq !== state.runSeq) return null;
+    renderTraceLink(thread);
     return thread.state || {};
   } catch (err) {
     if (runSeq === state.runSeq) {
@@ -475,6 +476,20 @@ async function loadTerminalState(runSeq) {
       showGateFeedback(`Failed to load investigation state: ${err.message}`, "danger");
     }
     return null;
+  }
+}
+
+// Link from the case to its trace (audit area 10); hidden when tracing export is off. Only http(s) URLs are used.
+function renderTraceLink(thread) {
+  const link = document.getElementById("invTraceLink");
+  const url = String((thread && thread.trace_url) || "");
+  const ok = /^https?:\/\//.test(url);
+  link.hidden = !ok;
+  if (ok) {
+    link.href = url;
+    link.title = `Trace ${String(thread.trace_id || "")}`;
+  } else {
+    link.removeAttribute("href");
   }
 }
 

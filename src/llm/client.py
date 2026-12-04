@@ -27,9 +27,11 @@ from src.llm.replay import (
     LLMMode,
     canonical_request_envelope,
     compute_cassette_key,
+    prompt_header,
 )
 from src.llm.schemas import ChatResponse, TokenUsage, ToolCallRequest
 from src.llm.text_tool_calls import extract_text_tool_calls
+from src.observability import tracing
 from src.observability.metrics import LLM_CALL_DURATION, LLM_CALLS_TOTAL, LLM_COST_USD_TOTAL, LLM_TOKENS_TOTAL
 
 RETRYABLE_STATUS_CODES = frozenset({408, 429, 500, 502, 503, 504})
@@ -250,8 +252,10 @@ class LLMClient:
                     latency = time.perf_counter() - t0
                     if _should_strip_temp(resp, drop_temp, attempt < self.max_retries):
                         drop_temp = True
+                        tracing.note_retry("temperature_unsupported")
                         continue
                     if resp.status_code in RETRYABLE_STATUS_CODES and attempt < self.max_retries:
+                        tracing.note_retry(f"http_{resp.status_code}")
                         await asyncio.sleep(self.backoff_base_s * (2**attempt))
                         continue
                     resp.raise_for_status()
@@ -259,6 +263,7 @@ class LLMClient:
                 except (httpx.TransportError, httpx.TimeoutException) as exc:
                     last_exc = exc
                     if attempt < self.max_retries:
+                        tracing.note_retry(type(exc).__name__)
                         await asyncio.sleep(self.backoff_base_s * (2**attempt))
                         continue
                 except httpx.HTTPStatusError as exc:
@@ -294,13 +299,25 @@ class LLMClient:
             seed=seed,
         )
         cassette_key = compute_cassette_key(envelope)
+        version, agent = prompt_header(envelope)
         started = time.perf_counter()
-        try:
-            response = await self._chat_once(envelope, cassette_key, chosen_model, messages, tools, norm_temp,
-                                             chosen_max_tokens, response_format, seed)
-        except Exception:
-            LLM_CALLS_TOTAL.labels(model=chosen_model, mode=self.mode, status="error").inc()
-            raise
+        with tracing.llm_span(model=chosen_model, llm_mode=self.mode, messages=messages, role=agent,
+                              prompt_version=version, temperature=norm_temp, max_tokens=chosen_max_tokens,
+                              seed=seed, tool_count=len(tools or []), call_site="LLMClient.chat") as span:
+            span.set_attribute("llm.cassette_key", cassette_key)
+            try:
+                response = await self._chat_once(envelope, cassette_key, chosen_model, messages, tools, norm_temp,
+                                                 chosen_max_tokens, response_format, seed)
+            except Exception:
+                LLM_CALLS_TOTAL.labels(model=chosen_model, mode=self.mode, status="error").inc()
+                raise
+            usage = response.usage
+            tracing.record_llm_result(
+                span, model=response.model, prompt_tokens=usage.prompt_tokens,
+                completion_tokens=usage.completion_tokens, cost_usd=response.cost_usd, latency_s=response.latency_s,
+                finish_reason=response.finish_reason, from_cassette=response.from_cassette,
+                output={"text": response.text, "tool_calls": [t.model_dump(mode="json") for t in response.tool_calls]},
+            )
         _record_llm_metrics(chosen_model, self.mode, response, time.perf_counter() - started)
         return response
 

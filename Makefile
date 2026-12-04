@@ -1,6 +1,6 @@
 # AuditGuard v3 CI, Replay, Evaluation & Run Targets (`make verify`, `make replay`, `make start`, `make stop`, ...).
 
-.PHONY: verify eval-gate replay report retrieval-bench ingest-corpus data data-v3 graphs experiment-log eval-e1 eval-e2 eval-e3 eval-e4 start stop start-local stop-local catalogue
+.PHONY: verify eval-gate replay report retrieval-bench ingest-corpus data data-v3 graphs experiment-log eval-e1 eval-e2 eval-e3 eval-e4 start stop start-local stop-local start-tracing stop-tracing catalogue
 
 PYTHON ?= python
 
@@ -69,6 +69,14 @@ start-local:
 
 stop-local:
 	scripts/stop.sh --local
+
+# Self-hosted Langfuse for traces (audit area 10), beside the stack; then TRACING_EXPORTER=otlp in .env.
+start-tracing:
+	docker compose -f docker-compose.yml -f docker-compose.tracing.yml --profile tracing up -d
+
+stop-tracing:
+	docker compose -f docker-compose.yml -f docker-compose.tracing.yml --profile tracing stop \
+		langfuse-web langfuse-worker langfuse-db langfuse-clickhouse langfuse-redis langfuse-minio
 
 catalogue:
 	$(PYTHON) -m eval.tool_catalogue

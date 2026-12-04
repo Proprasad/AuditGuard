@@ -120,6 +120,9 @@ CREATE TABLE IF NOT EXISTS thread_checkpoints (
     status TEXT NOT NULL, worksheet_id TEXT, payload_hash TEXT,
     state_json TEXT NOT NULL, updated_at TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS trace_links (
+    thread_id TEXT PRIMARY KEY, trace_id TEXT NOT NULL, span_id TEXT NOT NULL, created_at TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS entity_profiles (
     customer_id TEXT PRIMARY KEY, profile_json TEXT NOT NULL, updated_at TEXT NOT NULL
 );

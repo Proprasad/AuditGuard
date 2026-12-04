@@ -133,6 +133,8 @@ services:
       MCP_BANK_RECORDS_HOST: mcp-bank-records
       MCP_CASE_ACTIONS_HOST: mcp-case-actions
       LOKI_URL: http://loki:3100
+      # Traces go to langfuse-web when TRACING_EXPORTER=otlp in .env and docker-compose.tracing.yml is up (area 10)
+      TRACING_OTLP_ENDPOINT: ${TRACING_OTLP_ENDPOINT:-http://langfuse-web:3000/api/public/otel/v1/traces}
     volumes:
       - auditguard_db:/app/var
     ports:

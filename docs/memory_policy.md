@@ -39,5 +39,6 @@
 
   Any failure writes a `customer_erasure_failed` audit row (hashed customer id, stage, error type) and returns `503 ERASURE_INCOMPLETE`. Erasure is idempotent, so retrying completes it.
 - **Not covered by erasure:**
-  - LLM run transcripts under `runs/<run_id>/transcripts.jsonl` (local evaluation artefacts).
+  - LLM run transcripts under `runs/<run_id>/transcripts.jsonl` (local evaluation artefacts; written already redacted, see `docs/tracing.md`).
+  - Exported trace spans (redacted before export; removed by the trace backend's retention).
   - Log lines already shipped to Loki (PII-redacted at source by `src/observability/redaction.py`; removed by Loki retention, not by this API).

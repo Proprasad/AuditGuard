@@ -26,3 +26,6 @@ LLM_CALLS_TOTAL = Counter("auditguard_llm_calls_total", "LLM chat calls", ["mode
 LLM_CALL_DURATION = Histogram("auditguard_llm_call_duration_seconds", "LLM chat call latency", ["model", "mode"])
 LLM_TOKENS_TOTAL = Counter("auditguard_llm_tokens_total", "LLM tokens by kind", ["model", "kind"])
 LLM_COST_USD_TOTAL = Counter("auditguard_llm_cost_usd_total", "Recorded LLM cost in USD", ["model"])
+TRACE_EXPORT_ERRORS_TOTAL = Counter(
+    "auditguard_trace_export_errors_total", "Spans the trace exporter failed to deliver (runs continue)", ["exporter"]
+)

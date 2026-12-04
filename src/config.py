@@ -74,6 +74,15 @@ class Settings(BaseSettings):
     api_rate_limit_per_min: int = 600
     auth_rate_limit_per_min: int = 10
 
+    # Tracing (audit area 10): spans are always created (every run has a trace id); export is opt-in.
+    # "otlp" sends them to an OTLP/HTTP endpoint, by default the self-hosted Langfuse of docker-compose.tracing.yml.
+    tracing_exporter: Literal["none", "otlp"] = "none"
+    tracing_otlp_endpoint: str = "http://127.0.0.1:3000/api/public/otel/v1/traces"
+    langfuse_public_key: Optional[SecretStr] = None
+    langfuse_secret_key: Optional[SecretStr] = None
+    # Workbench link to a case's trace; "" hides the link. Langfuse resolves /trace/<id> to the project's trace page.
+    tracing_ui_trace_url: str = "http://localhost:3000/trace/{trace_id}"
+
     # MCP (call timeouts load dynamically from PolicyConfig.timeouts.mcp_call_seconds)
     mcp_transport: Literal["inprocess", "http", "stdio"] = "inprocess"
     mcp_host: str = "localhost"

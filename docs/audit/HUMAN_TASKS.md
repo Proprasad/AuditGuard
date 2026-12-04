@@ -52,6 +52,10 @@ Status as of 2026-12-04.
 - [ ] **Check the held-out cases against the written policy** (guide separation): sign the line in `docs/CONTRIBUTIONS.md`.
 - [ ] **Do not write red-team attacks** (separation): confirm in `docs/CONTRIBUTIONS.md`.
 - [ ] **Browser check:** log out in the workbench and confirm the login overlay returns, the old token gets 401, and Back shows no case data (`make start-local`, then `http://127.0.0.1:8000/`).
+- [ ] **Screenshot one full C2 trace** in Langfuse: supervisor → specialists → tools → reporter → approval.
+  - Start: `python scripts/init_env.py`, `make start-tracing`, set `TRACING_EXPORTER=otlp` in `.env`, then `make start`.
+  - Run one C2 case and approve it in the workbench; the case header's "Trace" link opens the trace (`docs/tracing.md`).
+  - Done when: the screenshot is saved under `docs/submission/` and its path is cited in the report.
 - [ ] **Capture one Prometheus alert firing**, once the audit Wave 1 alerts are deployed. Stop an MCP container under `make start` and screenshot the alert in Grafana.
 
 ## Everyone

@@ -133,6 +133,7 @@ async def _supervisor_plan(
         model=model_id,
         temperature=spec.temperature,
         max_tokens=spec.max_tokens,
+        role="c2_supervisor",
     )
     if resp is None:
         return fallback("cost budget: the supervisor plan call's worst-case cost would exceed the case budget")
@@ -184,6 +185,7 @@ async def _run_evidence_specialist(
             model=model_id,
             temperature=spec.temperature,
             max_tokens=spec.max_tokens,
+            role=role,
         )
         if resp is None:
             break
@@ -290,6 +292,7 @@ async def _supervisor_should_replan(
         model=model_id,
         temperature=spec.temperature,
         max_tokens=512,
+        role="c2_supervisor",
     )
     if resp is None:
         return None
@@ -371,7 +374,7 @@ async def _run_reporter_critic(
             break
         resp = await budgeted_chat(
             ctx, llm_client, messages, tools=tools, model=model_id, temperature=spec.temperature,
-            max_tokens=spec.max_tokens,
+            max_tokens=spec.max_tokens, role="reporter_critic",
         )
         if resp is None:
             forced_reason = "cost budget exhausted before reporter_critic finish"
