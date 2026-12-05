@@ -1,12 +1,13 @@
 """
 Refit the weighted reranker's feature weights (`retrieval.rerank_weights`) on the TUNE split only (RAG review D1:
-the weighted reranker is the keyless fallback when the cross-encoder is unavailable). Test is never used to fit.
+the weighted reranker is now only an experiment arm: the shipped pipeline always uses the cross-encoder).
+Test is never used to fit.
 
 Coordinate search: each weight (not `id_hit`) is scaled by a grid of multipliers while the others stay fixed; a
 candidate is kept when it improves, on tune, (nDCG@5, MRR, Recall@5) in that order. Two passes. Prints the refit
 weights and tune/test metrics with paired 95% CIs against the current weights.
 
-    python -m eval.retrieval_weights_refit --pipeline-config config/experiments/retrieval/W2-keyless.yaml
+    python -m eval.retrieval_weights_refit --pipeline-config config/experiments/retrieval/<weighted-reranker arm>.yaml
 """
 
 from __future__ import annotations

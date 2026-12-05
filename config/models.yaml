@@ -250,26 +250,23 @@ lesson_retrieval:
   min_overlap: 3
 
 retrieval:
-  # builtin = hand-built SVD dense + weighted reranker (default, no extra deps);
-  # neural  = sentence-transformers bi-encoder + cross-encoder (needs the [rag] extra; falls back to builtin).
+  # builtin = the models named by dense_encoder / reranker below (required); neural = embedding_model + reranker_model
+  # (experiment arms only).
   backend: "builtin"
   embedding_model: "BAAI/bge-small-en-v1.5"
   reranker_model: "cross-encoder/ms-marco-MiniLM-L-6-v2"
   # Empty since 2026-12-05: the dense arm is all-MiniLM-L6-v2, which takes no prefix (as measured in R2b-minilm-l6).
   # Set the bge prefix ("Represent this sentence for searching relevant passages: ") only when switching to a bge encoder.
   embedding_query_prefix: ""
-  # sha256 of compliance_kb DOMAIN_CONCEPTS + stopwords. A test fails if the hand-written synonym table changes
-  # without re-measuring retrieval and updating this value (audit AG-08).
-  expansion_table_sha256: "ec1609946ec366bbfbbc8766ebaadff485d44d9c84f42ca194d3dd9b991f49ce"
+  # sha256 of the BM25 stopword list (retrieval_lexicon.py). A test fails if it changes without re-measuring retrieval
+  # and updating this value (audit AG-08). The synonym table fed only the LSA arm and was removed with it (2026-12-05).
+  stopwords_sha256: "4f567f2af1f9fe0e4bacdcf025ac26197cf47251f2730d77ce4ffdb56f4566c4"
   rrf_k: 60
   top_k_dense: 20
   top_k_bm25: 20
   top_k_final: 5
   bm25_k1: "1.5"
   bm25_b: "0.75"
-  dense_blend:
-    svd: "0.40"
-    subword: "0.60"
   # Final hybrid score = weighted sum of normalised signals (+ id_hit when the query names the clause id).
   rerank_weights:
     rrf: "0.35"
@@ -297,19 +294,16 @@ retrieval:
   # shortlist, abstaining when its top score < 0.13 (midpoint of the tune-split margin 0.037-0.222); synonym table
   # off (D2). D4 (keep 1-digit tokens) is NOT shipped: it made the rule engine's agent queries (which carry amounts
   # and day counts) retrieve PMLR-2005-R8-P02 instead of the benign corroboration clause on two dev cases.
-  # Without the [rag] extra the keyless profile below applies.
-  # 2026-12-05 (project owner): the semantic arm is the all-MiniLM-L6-v2 bi-encoder (384-d), stored in Qdrant in the
-  # Compose stack (RETRIEVAL_VECTOR_STORE=qdrant, scripts/ingest_corpus.py). LSA ("builtin") stays the keyless profile
-  # for CI, replay and evals without model weights. Measured trade-off before the switch: RAG_REVIEW.md section 11.
+  # 2026-12-05 (project owner): ONE pipeline for the app, evaluations, replay, tests and CI: the all-MiniLM-L6-v2
+  # bi-encoder (384-d) encodes the passages and queries, its vectors live in Qdrant, and the MiniLM-L-6 cross-encoder
+  # reranks. There is no keyless profile, and the LSA arm is removed: retrieval_settings() refuses any other setup.
+  # Measured trade-off before the switch: RAG_REVIEW.md section 11.
   dense_encoder: "sentence-transformers/all-MiniLM-L6-v2"
   embedding_doc_prefix: ""
   reranker: "cross-encoder/ms-marco-MiniLM-L-6-v2"
   rerank_shortlist: 30
   abstention_signal: "reranker"
   reranker_abstain_min: "0.13"
-  dense_dim: 96
-  dense_feature_weight: 2
-  use_domain_concepts: false
   keep_short_number_tokens: false
   query_filter: "none"
   doc_family_triggers:
@@ -328,16 +322,11 @@ retrieval:
     sub_query_weight: "0.8"
     full_query_top_k: 8
     sub_query_top_k: 6
-  vector_store: "numpy"  # "qdrant" in docker-compose (RETRIEVAL_VECTOR_STORE); NumPy exact search offline / in CI
+  # Always Qdrant. QDRANT_URL picks the instance: the Compose server (HNSW, `qdrant-ingest` job), or by default
+  # ":memory:", Qdrant's embedded local mode, which compliance-kb fills from the corpus when the process starts.
+  vector_store: "qdrant"
   qdrant_collection_prefix: "compliance_kb"
   qdrant_hnsw_ef: 256
-  # What runs without the [rag] extra (and what evals, replay and tests pin via RETRIEVAL_PROFILE=keyless).
-  keyless_profile:
-    backend: "builtin"
-    dense_encoder: "builtin"
-    reranker: "weighted"
-    abstention_signal: "builtin"
-    vector_store: "numpy"
 
 agent_limits:
   c1_max_turns: 12

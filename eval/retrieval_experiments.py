@@ -64,14 +64,13 @@ def load_split() -> dict[str, set[str]]:
     return {"tune": tune, "test": test, "all": tune | test}
 
 
-# Retrieval settings shipped before the Wave 2 defaults (2026-12-04). Wave 1 arms (`base: wave1`) merge onto these, so
-# their recorded results stay reproducible after config/models.yaml changed.
+# Retrieval settings shipped before the Wave 2 defaults (2026-12-04). Wave 1 arms (`base: wave1`) merge onto these.
+# Their recorded results used the LSA dense arm, removed on 2026-12-05: re-running them now measures MiniLM instead.
 WAVE1_BASE: dict[str, Any] = {
     "reranker": "weighted",
     "rerank_shortlist": 15,
     "abstention_signal": "builtin",
     "reranker_abstain_min": "0",
-    "use_domain_concepts": True,
     "keep_short_number_tokens": False,
     "vector_store": "numpy",
 }

@@ -1,13 +1,12 @@
 """
 Neural retrieval models for compliance-kb (audit AG-07, RAG review Wave 1).
 
-Two independent, optional pieces, each loaded once per process and cached:
-  * a sentence-transformers bi-encoder for the dense arm (L2-normalised cosine; asymmetric query / passage prefixes);
-  * a cross-encoder for the final rerank of the RRF shortlist (logits mapped to 0..1 with a sigmoid).
-They are selected by `retrieval.dense_encoder` / `retrieval.reranker`, or both at once by `retrieval.backend: neural`
-(`embedding_model` + `reranker_model`). Abstention stays on the calibrated builtin signals unless
-`retrieval.abstention_signal: reranker`. Needs the `[rag]` extra; when it is missing or a model cannot load,
-`NeuralBackendUnavailable` is raised and compliance-kb falls back to the builtin path with one warning.
+Two pieces, each loaded once per process and cached:
+  * the sentence-transformers bi-encoder of the dense arm (all-MiniLM-L6-v2; L2-normalised vectors, stored in Qdrant);
+  * the cross-encoder for the final rerank of the RRF shortlist (logits mapped to 0..1 with a sigmoid).
+They are selected by `retrieval.dense_encoder` / `retrieval.reranker` (or `backend: neural` in experiment arms). When
+sentence-transformers is missing or a model cannot load, `NeuralBackendUnavailable` is raised and the search fails:
+there is no fallback (the LSA arm was removed on 2026-12-05).
 """
 
 from __future__ import annotations

@@ -24,12 +24,12 @@ report:
 	$(PYTHON) -m eval.report
 	$(PYTHON) -m src.cli retrieval-bench --report
 
-# Retrieval benchmark in both profiles: keyless (what CI and evals run) and default (cross-encoder; needs [rag]).
+# Retrieval benchmark on the one shipped pipeline (MiniLM in Qdrant + cross-encoder) and its single-arm baselines.
 retrieval-bench:
-	$(PYTHON) -m src.cli retrieval-bench --report --profile keyless
-	$(PYTHON) -m src.cli retrieval-bench --report --profile default
+	$(PYTHON) -m src.cli retrieval-bench --report
 
-# Load the corpus into Qdrant (idempotent). Compose runs this as the qdrant-ingest service.
+# Load the corpus into a Qdrant server (idempotent). Compose runs this as the qdrant-ingest service; the embedded
+# default (QDRANT_URL=:memory:) is filled by compliance-kb itself.
 ingest-corpus:
 	$(PYTHON) scripts/ingest_corpus.py
 

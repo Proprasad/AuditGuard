@@ -239,7 +239,7 @@ def test_case_specific_regulatory_query_formulation_and_verifier_citations_exist
 
 def test_cli_retrieval_bench_report_prints_all_metrics() -> None:
     runner = CliRunner()
-    res = runner.invoke(cli_app, ["retrieval-bench", "--report", "--profile", "keyless"])  # default needs [rag]
+    res = runner.invoke(cli_app, ["retrieval-bench", "--report"])
     assert res.exit_code == 0, res.stdout
     for expected in (
         "bm25_only",

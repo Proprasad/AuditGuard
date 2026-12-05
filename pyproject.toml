@@ -32,13 +32,17 @@ dependencies = [
     # <1.46: that release made get_logger() keyword-only, and FastAPI 0.165 calls it positionally on every request
     "opentelemetry-api>=1.26.0,<1.46",
     "opentelemetry-sdk>=1.26.0,<1.46",
+    # Retrieval (required since 2026-12-05, no fallback): the all-MiniLM-L6-v2 bi-encoder and MiniLM-L-6
+    # cross-encoder, with the passage vectors in Qdrant (a server, or embedded local mode). Install torch from the
+    # CPU wheel index (--extra-index-url https://download.pytorch.org/whl/cpu) to avoid CUDA builds.
+    "qdrant-client>=1.11.0",
+    "sentence-transformers>=3.0.0",
 ]
 
 [project.optional-dependencies]
+# rank-bm25 only cross-checks our BM25 scorer in a test; the retrieval models and Qdrant client are core dependencies
 rag = [
-    "qdrant-client>=1.11.0",
     "rank-bm25>=0.2.2",
-    "sentence-transformers>=3.0.0",
 ]
 # RAGAS evaluation metrics (eval/ragas_eval.py); not needed by the app or CI
 eval = [

@@ -2,8 +2,8 @@
 RAG review Wave 3: properties of the compliance-kb pipeline the review relies on (docs/audit/RAG_REVIEW.md).
 
 BM25 correctness, RRF rank origin, encoder symmetry and query-only prefixes, cross-encoder confined to the RRF
-shortlist, labelled keyless fallbacks, and the adversarial boundaries (retrieved text stays untrusted; citations must
-be retrieved in this run). Fake sentence-transformers models keep these tests offline.
+shortlist, failing closed instead of falling back, and the adversarial boundaries (retrieved text stays untrusted;
+citations must be retrieved in this run). Fake sentence-transformers models keep these tests offline.
 """
 
 from __future__ import annotations
@@ -18,6 +18,7 @@ import pytest
 from prometheus_client import REGISTRY
 
 from eval.retrieval_experiments import arm_policy
+from src.config import get_policy
 from src.core.verifier import verify_worksheet
 from src.guardrails.hooks import decode_llm_tool_content, llm_tool_content
 from src.mcp_servers import compliance_kb as kb
@@ -66,22 +67,10 @@ def test_bm25_matches_rank_bm25_with_lucene_idf() -> None:
 
 def test_rrf_ranks_start_at_one() -> None:
     # With rrf_k = 0, a 0-based rank would divide by zero; 1-based ranks give the top passage 1/1 + 1/1.
-    set_retrieval_override(arm_policy({"rrf_k": 0, "dense_encoder": "builtin", "reranker": "weighted"}))
+    set_retrieval_override(arm_policy({"rrf_k": 0}))
     hits = kb._sync_search_regulations(kb.SearchRegulationsInput(
         query="tipping off prohibition for reporting entities", mode="hybrid_rrf"))
     assert hits.clauses and hits.clauses[0].relevance_score == 1.0
-
-
-def test_builtin_queries_and_passages_share_one_normalised_space() -> None:
-    idx = kb.get_regulatory_index()
-    assert np.allclose(np.linalg.norm(idx.doc_dense_matrix, axis=1), 1.0, atol=1e-5)
-    assert np.allclose(np.linalg.norm(idx.tfidf_unit, axis=1), 1.0, atol=1e-5)
-    hits = 0
-    for i, c in enumerate(idx.clauses):
-        q_dense, q_unit = idx._encode_query_dense(f"{c.clause_id} {c.title} {c.category.replace('_', ' ')} {c.text}")
-        assert abs(float(np.linalg.norm(q_dense)) - 1.0) < 1e-5 and abs(float(np.linalg.norm(q_unit)) - 1.0) < 1e-5
-        hits += int(np.argmax(idx.tfidf_unit @ q_unit) == i)
-    assert hits == len(idx.clauses), "a passage's own text, encoded as a query, retrieves that passage"
 
 
 # --------------------------------------------------------------------------- neural parts (fake models)
@@ -138,7 +127,7 @@ def test_cross_encoder_scores_only_the_rrf_shortlist(fake_models: None) -> None:
 
 
 def test_missing_rag_extra_fails_closed_instead_of_falling_back(monkeypatch: Any) -> None:
-    """No fallback (2026-12-05): the default profile (MiniLM + cross-encoder) without the [rag] extra fails."""
+    """No fallback (2026-12-05): without sentence-transformers the search fails (there is no LSA arm to fall to)."""
     from src.mcp_servers.compliance_kb import RetrievalBackendUnavailable
 
     def unavailable() -> Any:
@@ -146,28 +135,52 @@ def test_missing_rag_extra_fails_closed_instead_of_falling_back(monkeypatch: Any
 
     monkeypatch.setattr(neural_retrieval, "_st", unavailable)
     query = "structuring cash deposits below the reporting threshold"
-    set_retrieval_override(arm_policy({"dense_encoder": "builtin", "reranker": "weighted",
-                                       "abstention_signal": "builtin"}))
-    assert _search(query), "the keyless profile is a configuration, not a fallback, and still works"
-    set_retrieval_override(arm_policy({}))  # the default profile asks for the bi-encoder and the cross-encoder
+    set_retrieval_override(arm_policy({}))  # the shipped pipeline asks for the bi-encoder and the cross-encoder
     with pytest.raises(RetrievalBackendUnavailable):
         _search(query)
 
 
 def test_unreachable_qdrant_fails_closed_instead_of_using_numpy(monkeypatch: Any) -> None:
     from src.config import settings
+    from src.mcp_servers import vector_store
     from src.mcp_servers.vector_store import VectorStoreUnavailable
 
-    monkeypatch.setattr(settings, "qdrant_url", "http://127.0.0.1:6599")  # nothing listens here
     query = "beneficial ownership identification for companies"
-    keyless = {"dense_encoder": "builtin", "reranker": "weighted", "abstention_signal": "builtin"}
-    set_retrieval_override(arm_policy(keyless))
-    assert _search(query), "NumPy exact search when it is the configured vector store"
-    set_retrieval_override(arm_policy({**keyless, "vector_store": "qdrant"}))
+    before_ok = _metric("vector_store", "qdrant")
+    assert _search(query), "the shipped pipeline searches the embedded Qdrant it filled itself"
+    assert _metric("vector_store", "qdrant") > before_ok
+    monkeypatch.setattr(settings, "qdrant_url", "http://127.0.0.1:6599")  # a server URL where nothing listens
+    vector_store._SEARCHERS.clear()
     before = _metric("vector_store", "unavailable")
-    with pytest.raises(VectorStoreUnavailable):
-        _search(query)
+    try:
+        with pytest.raises(VectorStoreUnavailable):
+            _search(query)
+    finally:
+        vector_store._SEARCHERS.clear()
     assert _metric("vector_store", "unavailable") == before + 1
+
+
+def test_the_lsa_dense_arm_cannot_be_configured() -> None:
+    from pydantic import ValidationError
+
+    for value in ("builtin", "lsa", ""):
+        with pytest.raises(ValidationError, match="LSA dense arm was removed"):
+            arm_policy({"dense_encoder": value})
+
+
+@pytest.mark.parametrize("override", [
+    {"vector_store": "numpy"}, {"reranker": "weighted"},
+    {"abstention_signal": "builtin"}, {"backend": "neural"},
+])
+def test_any_other_pipeline_than_minilm_in_qdrant_is_refused(monkeypatch: Any, override: dict[str, str]) -> None:
+    from src.core.policy import RetrievalPolicy
+    from src.mcp_servers import retrieval_text
+
+    cfg = get_policy().retrieval
+    bad = RetrievalPolicy.model_validate({**cfg.model_dump(mode="json"), **override})
+    monkeypatch.setattr(retrieval_text, "get_policy", lambda: type("P", (), {"retrieval": bad})())
+    with pytest.raises(retrieval_text.RetrievalConfigError):
+        retrieval_text.retrieval_settings()
 
 
 # --------------------------------------------------------------------------- adversarial boundaries

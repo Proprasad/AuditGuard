@@ -104,10 +104,10 @@ async def test_dashboard_percentiles_match_the_evaluation_report() -> None:
 
 async def test_retrieval_latency_is_labelled_by_ranking_backend() -> None:
     name = "auditguard_retrieval_latency_seconds_count"
-    before = _value(name, backend="weighted-fallback") + _value(name, backend="weighted")
+    before = _value(name, backend="cross-encoder")
     await GuardedToolbox("c1_single", get_policy().new_ledger(), "thr-ret").call(
         "compliance-kb", "search_regulations", {"query": "structuring of cash deposits below the reporting threshold"})
-    assert _value(name, backend="weighted-fallback") + _value(name, backend="weighted") == before + 1
+    assert _value(name, backend="cross-encoder") == before + 1, "ranked by the MiniLM cross-encoder, no fallback"
 
 
 # ── Errors ──────────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -144,7 +144,9 @@ async def test_truncated_and_invalid_llm_output_are_errors_too() -> None:
 
 async def test_a_stopped_mcp_server_raises_the_tool_error_counter(monkeypatch: Any) -> None:
     monkeypatch.setattr(settings, "mcp_transport", "http")
-    monkeypatch.setenv("MCP_COMPLIANCE_KB_PORT", "9")  # nothing listens here: a stopped container
+    # nothing listens on port 9: a stopped container (settings is read at import, so patch it, not the env var;
+    # otherwise a running Compose stack on 8010 answers and the test does not see a stopped server)
+    monkeypatch.setattr(settings, "mcp_compliance_kb_port", 9)
     labels = {"server": "compliance-kb", "tool": "get_clause_by_id", "reason": "mcp_down"}
     before = _value("auditguard_tool_errors_total", **labels)
     res = await GuardedToolbox("c1_single", get_policy().new_ledger(), "thr-down").call(

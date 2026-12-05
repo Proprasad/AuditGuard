@@ -58,8 +58,8 @@ def _render_retrieval_section(ret: Mapping[str, Any]) -> str:
         f"- **Configured Default Pipeline:** `{ret['default_mode']}`",
         f"- **Empirical Best Pipeline:** `{ret['empirical_best_mode']}`",
         f"- **Default >= BM25 on Recall@1:** `{ret['default_beats_or_ties_bm25_r1']}`",
-        f"- **Retrieval profile:** `{ret.get('retrieval_profile', 'default')}` (keyless = no [rag] extra: weighted "
-        "reranker, builtin abstention; the cross-encoder default is measured in `docs/audit/RAG_REVIEW.md`)",
+        f"- **Retrieval pipeline:** `{ret.get('retrieval_pipeline', ret.get('retrieval_profile', 'unrecorded'))}` "
+        "(the one configuration the app, evaluations and replay run; no keyless profile since 2026-12-05)",
         "",
     ]
     lines += _retrieval_table(ret.get("results") or {}, ret.get("default_mode"), "All queries")
@@ -172,10 +172,9 @@ def _render_limitations_section() -> str:
             "Since 2026-12-05 all agent roles default to `openai/gpt-5-mini` and the judge to "
             "`google/gemini-3.1-flash-lite` (cross-family), both via OpenRouter; earlier results used local Qwen "
             "and Gemma. Full held-out x 3-repeat live LLM E1/E3/E4 sweeps have not been run.",
-            "5. **Dense Retriever Offline Backend:** In CI without multi-GB neural weights installed, "
-            "`compliance-kb` uses L2-normalized float32 SVD semantic embeddings over word + character "
-            "3/4-gram + domain concept features; an optional BGE-M3 neural backend can be substituted "
-            "when `sentence_transformers` is installed.",
+            "5. **One Retrieval Pipeline Everywhere:** since 2026-12-05 the app, evaluations, replay and CI all "
+            "use BM25 + `all-MiniLM-L6-v2` vectors in Qdrant (embedded outside Compose) + the MiniLM-L-6 "
+            "cross-encoder. The LSA dense arm was removed; results recorded before that date used it.",
             "6. **Prompt Rules Mirror The Labelling Logic:** the C1 decision rules "
             "(`config/prompts/c1_investigator.yaml`) and the C2 reporter rules restate how the datasets were "
             "labelled (pending documents -> `request_info`; turnover covering the flows at least 5 times -> "

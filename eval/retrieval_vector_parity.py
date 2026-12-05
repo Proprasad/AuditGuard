@@ -1,12 +1,12 @@
 """
 R8: vector-store parity (RAG review). Qdrant HNSW vs the NumPy exact dense search compliance-kb uses.
 
-For one dense encoder, every passage vector is upserted into a Qdrant collection (HNSW, dot product; the builtin LSA
-blend `svd·w_svd + subword·w_sub` is stored as one concatenated vector scaled by sqrt(weight), so the dot product
-reproduces it exactly). Each benchmark query is searched in Qdrant and with NumPy; the report counts queries whose
-top-`depth` passage IDs (the dense candidate depth RRF consumes) are identical, plus per-query latency.
+For one dense encoder (a sentence-transformers model; the LSA arm was removed on 2026-12-05), every passage vector is
+upserted into a Qdrant collection (HNSW, dot product). Each benchmark query is searched in Qdrant and with NumPy;
+the report counts queries whose top-`depth` passage IDs (the dense candidate depth RRF consumes) are identical,
+plus per-query latency.
 
-    python -m eval.retrieval_vector_parity --url http://127.0.0.1:6334 --encoder builtin
+    python -m eval.retrieval_vector_parity --url http://127.0.0.1:6334   # all-MiniLM-L6-v2
     python -m eval.retrieval_vector_parity --url http://127.0.0.1:6334 --encoder BAAI/bge-small-en-v1.5 \
         --query-prefix "Represent this sentence for searching relevant passages: "
 """
@@ -15,7 +15,6 @@ from __future__ import annotations
 
 import argparse
 import json
-import math
 import time
 from pathlib import Path
 from typing import Any
@@ -24,25 +23,13 @@ import numpy as np
 
 from eval.retrieval_experiments import arm_policy, load_queries
 from src.mcp_servers import compliance_kb as kb
-from src.mcp_servers.retrieval_text import retrieval_settings, set_retrieval_override
-
-
-def _builtin_vectors(idx: Any) -> tuple[np.ndarray[Any, Any], Any]:
-    blend = retrieval_settings().dense_blend
-    ws, wt = math.sqrt(float(blend.svd)), math.sqrt(float(blend.subword))
-    docs = np.hstack([idx.doc_dense_matrix * ws, idx.tfidf_unit * wt]).astype(np.float32)
-
-    def encode(query: str) -> np.ndarray[Any, Any]:
-        q_dense, q_unit = idx._encode_query_dense(query)
-        return np.concatenate([q_dense * ws, q_unit * wt]).astype(np.float32)
-
-    return docs, encode
+from src.mcp_servers.retrieval_text import set_retrieval_override
 
 
 def _neural_vectors(idx: Any) -> tuple[np.ndarray[Any, Any], Any]:
     neural = idx._neural()
-    if neural is None or not neural.has_encoder:
-        raise SystemExit("encoder unavailable: install the [rag] extra")
+    if not neural.has_encoder:
+        raise SystemExit("no dense encoder configured")
     return neural.doc_embeddings().astype(np.float32), lambda q: np.asarray(neural.query_embedding(q), np.float32)
 
 
@@ -53,7 +40,7 @@ def run_parity(url: str, encoder: str, query_prefix: str, doc_prefix: str, depth
                                        "embedding_doc_prefix": doc_prefix}))
     try:
         idx = kb.get_regulatory_index()
-        docs, encode = _builtin_vectors(idx) if encoder == "builtin" else _neural_vectors(idx)
+        docs, encode = _neural_vectors(idx)
         ids = [c.clause_id for c in idx.clauses]
         client = QdrantClient(url=url, timeout=30)
         name = "rag_review_parity"
@@ -110,7 +97,7 @@ def run_parity(url: str, encoder: str, query_prefix: str, doc_prefix: str, depth
 def main() -> None:
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--url", default="http://127.0.0.1:6334")
-    p.add_argument("--encoder", default="builtin")
+    p.add_argument("--encoder", default="sentence-transformers/all-MiniLM-L6-v2")
     p.add_argument("--query-prefix", default="")
     p.add_argument("--doc-prefix", default="")
     p.add_argument("--depth", type=int, default=20)

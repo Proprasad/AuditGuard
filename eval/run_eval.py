@@ -50,7 +50,7 @@ from src.agent.llm_client import is_live_llm_active
 from src.core.canonical import loads_json
 from src.core.verifier import verify_worksheet
 from src.llm.client import LLMClient, LLMClientError, LLMClientProtocol
-from src.mcp_servers.retrieval_text import active_profile
+from src.mcp_servers.retrieval_text import pipeline_label
 from src.mcp_servers import bank_records
 from src.memory.store import memory_store
 
@@ -630,9 +630,6 @@ def run(
 ) -> dict[str, Any]:
     """Run unified evaluation experiments E1-E4 on an isolated temporary DB, honouring the YAML config."""
     os.environ.pop("SQLITE_DB_PATH", None)
-    # Evaluations pin the keyless retrieval profile unless RETRIEVAL_PROFILE is set explicitly: cassettes then replay
-    # identically with or without the optional [rag] extra (recorded in the run manifest).
-    os.environ.setdefault("RETRIEVAL_PROFILE", "keyless")
     eval_db = prepare_isolated_eval_db()
     cfg_name, exp_config = _load_experiment_yaml(config)
 
@@ -674,7 +671,7 @@ def run(
         seed=seed_v,
         limit=lim_v,
     )
-    manifest["retrieval_profile"] = active_profile()
+    manifest["retrieval_pipeline"] = pipeline_label()
     _start_run_bookkeeping(run_dir, manifest, resume_v)
     if eff_split in FROZEN_PLAYBOOK_SPLITS:
         assert_playbook_frozen_for_eval()

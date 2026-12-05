@@ -203,7 +203,6 @@ def test_magic_numbers_live_in_policy_with_unchanged_values() -> None:
     assert (p.reflector.temperature, p.reflector.max_tokens) == (Decimal("0.1"), 2048)
     r = p.retrieval
     assert (r.bm25_k1, r.bm25_b) == (Decimal("1.5"), Decimal("0.75"))
-    assert (r.dense_blend.svd, r.dense_blend.subword) == (Decimal("0.40"), Decimal("0.60"))
     w = r.rerank_weights
     assert (w.rrf, w.bm25, w.dense, w.coverage, w.bigram, w.title, w.id_hit) == tuple(
         Decimal(x) for x in ("0.35", "0.25", "0.20", "0.10", "0.06", "0.04", "0.35")
@@ -803,8 +802,8 @@ def test_default_retrieval_backend_is_builtin() -> None:
     from src.config import get_policy
 
     r = get_policy().retrieval
-    assert r.backend == "builtin"
-    assert r.embedding_model and r.reranker_model
+    assert r.backend == "builtin", "builtin = the models named by dense_encoder / reranker"
+    assert r.dense_encoder == "sentence-transformers/all-MiniLM-L6-v2" and r.embedding_model and r.reranker_model
 
 
 def test_neural_backend_fails_closed_when_rag_extra_missing(monkeypatch: Any) -> None:
@@ -815,7 +814,7 @@ def test_neural_backend_fails_closed_when_rag_extra_missing(monkeypatch: Any) ->
 
     idx = compliance_kb.get_regulatory_index()
     query = "structuring cash deposits below the CTR threshold"
-    assert idx.search(query, top_k=5), "the keyless profile still ranks with its configured LSA arm"
+    assert idx.search(query, top_k=5), "the shipped pipeline (MiniLM in Qdrant + cross-encoder) ranks"
 
     def unavailable(*_a: Any, **_k: Any) -> Any:
         raise neural_retrieval.NeuralBackendUnavailable("sentence-transformers not installed")
@@ -830,7 +829,9 @@ def test_neural_backend_fails_closed_when_rag_extra_missing(monkeypatch: Any) ->
 
 
 def test_neural_backend_ranks_with_embeddings_and_cross_encoder(monkeypatch: Any) -> None:
-    from src.mcp_servers import compliance_kb, neural_retrieval
+    import numpy as np
+
+    from src.mcp_servers import compliance_kb, neural_retrieval, vector_store
 
     idx = compliance_kb.get_regulatory_index()
     target = len(idx.clauses) - 1
@@ -839,29 +840,33 @@ def test_neural_backend_ranks_with_embeddings_and_cross_encoder(monkeypatch: Any
         has_encoder = True  # both neural parts present (backend: neural)
         has_reranker = True
 
-        def dense_scores_all(self, _query: str) -> list[float]:
-            return [1.0 if i == target else 0.01 for i in range(len(idx.clauses))]
+        def doc_embeddings(self) -> Any:  # what is ingested into (embedded) Qdrant
+            return np.array([[1.0, 0.0] if i == target else [0.0, 1.0] for i in range(len(idx.clauses))])
+
+        def query_embedding(self, _query: str) -> list[float]:
+            return [1.0, 0.0]
 
         def rerank(self, _query: str, candidates: list[int]) -> list[tuple[int, float]]:
             return sorted(((i, 0.99 if i == target else 0.10) for i in candidates), key=lambda x: -x[1])
 
     monkeypatch.setattr(neural_retrieval, "get_neural_retriever", lambda *_a, **_k: StubNeural())
     compliance_kb.set_backend_override("neural")
+    vector_store._SEARCHERS.clear()  # a fresh in-memory Qdrant, ingested with the stub's vectors
     try:
         hits = idx.search("suspicious transaction report filing obligations FIU-IND", top_k=3)
     finally:
         compliance_kb.set_backend_override(None)
+        vector_store._SEARCHERS.clear()
     assert hits and hits[0].clause_id == idx.clauses[target].clause_id and hits[0].relevance_score == 0.99
 
 
-def test_query_expansion_table_is_frozen() -> None:
+def test_stopword_list_is_frozen() -> None:
     from src.config import get_policy
     from src.core.canonical import canonical_sha256
-    from src.mcp_servers.compliance_kb import _STOPWORDS, DOMAIN_CONCEPTS
+    from src.mcp_servers.compliance_kb import _STOPWORDS
 
-    tables = {"concepts": DOMAIN_CONCEPTS, "stopwords": sorted(_STOPWORDS)}
-    assert canonical_sha256(tables) == get_policy().retrieval.expansion_table_sha256, (
-        "the hand-written synonym table changed: re-measure retrieval, then update retrieval.expansion_table_sha256"
+    assert canonical_sha256({"stopwords": sorted(_STOPWORDS)}) == get_policy().retrieval.stopwords_sha256, (
+        "the hand-written BM25 stopword list changed: re-measure retrieval, then update retrieval.stopwords_sha256"
     )
 
 

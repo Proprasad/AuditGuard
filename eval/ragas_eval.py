@@ -6,8 +6,7 @@ passage IDs `search_regulations` returns, against the benchmark's `expected_ids`
 precision divides by the number of passages returned; our P@5 divides by 5, so they differ when fewer than 5 come back.
 RAGAS recall should equal our context recall@5 exactly; any disagreement is printed.
 
-    python -m eval.ragas_eval                       # keyless profile (what CI runs)
-    RETRIEVAL_PROFILE=default python -m eval.ragas_eval --output runs/rag_review/ragas_default.json
+    python -m eval.ragas_eval --output runs/rag_review/ragas.json   # the shipped pipeline (MiniLM in Qdrant)
 
 Needs the optional `[eval]` extra (`ragas`).
 """
@@ -17,7 +16,6 @@ from __future__ import annotations
 import argparse
 import asyncio
 import json
-import os
 from pathlib import Path
 from typing import Any
 
@@ -34,7 +32,7 @@ def evaluate(top_k: int = 5) -> dict[str, Any]:
     from ragas.metrics import IDBasedContextPrecision, IDBasedContextRecall
 
     from src.mcp_servers import compliance_kb as kb
-    from src.mcp_servers.retrieval_text import active_profile
+    from src.mcp_servers.retrieval_text import pipeline_label
 
     precision, recall = IDBasedContextPrecision(), IDBasedContextRecall()
     split = load_split()
@@ -51,7 +49,7 @@ def evaluate(top_k: int = 5) -> dict[str, Any]:
         p5, ctx_rec = _ours(ret, exp)
         rows[str(q["query_id"])] = {"ragas_precision": float(r_prec), "ragas_recall": float(r_rec),
                                     "p5": p5, "ctx_recall": ctx_rec, "n_returned": len(ret)}
-    summary: dict[str, Any] = {"retrieval_profile": active_profile(), "top_k": top_k, "splits": {}}
+    summary: dict[str, Any] = {"retrieval_pipeline": pipeline_label(), "top_k": top_k, "splits": {}}
     for name in ("tune", "test", "all"):
         sel = [v for k, v in rows.items() if k in split[name]]
         n = max(len(sel), 1)
@@ -71,7 +69,6 @@ def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--output", default=None)
     a = ap.parse_args()
-    os.environ.setdefault("RETRIEVAL_PROFILE", "keyless")
     res = evaluate()
     if a.output:
         Path(a.output).write_text(json.dumps(res, indent=1), encoding="utf-8")

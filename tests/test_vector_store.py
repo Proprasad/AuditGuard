@@ -1,6 +1,6 @@
 """
 Qdrant vector store for compliance-kb (RAG review D7). Uses qdrant-client's in-process `:memory:` mode, so no server
-is needed; skipped when the optional `[rag]` extra is not installed (keyless CI).
+is needed.
 """
 
 from __future__ import annotations
@@ -12,7 +12,6 @@ from typing import Any
 import numpy as np
 import pytest
 
-pytest.importorskip("qdrant_client")
 
 from qdrant_client import QdrantClient  # noqa: E402
 

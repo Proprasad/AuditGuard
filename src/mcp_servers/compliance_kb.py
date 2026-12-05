@@ -2,11 +2,11 @@
 MCP Server: compliance-kb (READ). Tools: `search_regulations`, `get_clause_by_id`. Settings: `config/models.yaml ->
 retrieval` (RAG review: docs/audit/RAG_REVIEW.md).
 
-Pipelines: `bm25_only` (Okapi BM25), `dense_only` (LSA: SVD over TF-IDF + sub-word n-grams, or a bi-encoder),
-`hybrid_rrf` (Reciprocal Rank Fusion of both) and `hybrid_rrf_rerank` (default: the RRF shortlist re-ranked by a
-cross-encoder, abstaining on a low cross-encoder score; without the [rag] extra the weighted feature reranker and the
-calibrated BM25/dense/coverage abstention run instead, labelled in `auditguard_retrieval_backend_total`). Dense
-candidates come from Qdrant when `retrieval.vector_store: qdrant`, else from in-process NumPy exact search.
+Pipelines: `bm25_only` (Okapi BM25), `dense_only` (the all-MiniLM-L6-v2 bi-encoder, searched in Qdrant),
+`hybrid_rrf` (Reciprocal Rank Fusion of both) and `hybrid_rrf_rerank` (default: the RRF shortlist re-ranked by the
+MiniLM cross-encoder, abstaining on a low cross-encoder score). Since 2026-12-05 this is the only configuration the app,
+evaluations, replay and tests run; a missing model or Qdrant fails the search (no NumPy or weighted fallback). The
+weighted reranker and NumPy exact search remain only for experiment arms that measure them; the LSA arm is removed.
 """
 
 from __future__ import annotations
@@ -23,11 +23,10 @@ import time
 from typing import Any
 
 from fastmcp import FastMCP
-import numpy as np
 
 from src.mcp_servers import neural_retrieval
 from src.mcp_servers.annotations import READ_ONLY_TOOL
-from src.mcp_servers.retrieval_lexicon import _STOPWORDS, DOMAIN_CONCEPTS
+from src.mcp_servers.retrieval_lexicon import _STOPWORDS
 from src.mcp_servers.retrieval_models import (
     DEFAULT_RETRIEVAL_MODE,
     GetClauseInput,
@@ -41,7 +40,6 @@ from src.mcp_servers.vector_store import qdrant_candidates
 from src.observability.metrics import RETRIEVAL_BACKEND_TOTAL, RETRIEVAL_LATENCY
 from src.mcp_servers.retrieval_text import (
     content_tokens,
-    dense_features,
     doc_family_filter,
     on_settings_change,
     retrieval_settings,
@@ -64,14 +62,12 @@ class RetrievalBackendUnavailable(RuntimeError):
     fails, so a run can never silently rank with a different backend than the one configured (owner, 2026-12-05)."""
 
 
-# LSA attributes, built on first use only. With a learned dense encoder configured they are never built.
-_LSA_ATTRS = frozenset({"feat_to_col", "vec_idf", "svd_proj", "doc_dense_matrix", "tfidf_unit"})
 _BACKEND_OVERRIDE: str | None = None
 _LAST_RANKER: ContextVar[str] = ContextVar("auditguard_last_ranker", default="none")
 
 
 def set_backend_override(backend: str | None) -> None:
-    """Process-level override of `retrieval.backend` (used by `retrieval-bench --backend`)."""
+    """Process-level override of `retrieval.backend` (tests and experiments only; the CLI no longer offers it)."""
     global _BACKEND_OVERRIDE
     _BACKEND_OVERRIDE = backend
 
@@ -80,27 +76,26 @@ def _active_backend() -> str:
     return _BACKEND_OVERRIDE or retrieval_settings().backend
 
 
-def _neural_models() -> tuple[str | None, str | None]:
-    """(bi-encoder, cross-encoder) model ids in use; None means the builtin LSA arm / feature reranker."""
+def _neural_models() -> tuple[str, str | None]:
+    """(bi-encoder, cross-encoder) model ids in use; no cross-encoder only for a weighted / plain-RRF experiment arm."""
     cfg = retrieval_settings()
     if _active_backend() == "neural":
         return cfg.embedding_model, cfg.reranker_model
-    encoder = None if cfg.dense_encoder == "builtin" else cfg.dense_encoder
     reranker = None if cfg.reranker in ("weighted", "none") else cfg.reranker
-    return encoder, reranker
+    return cfg.dense_encoder, reranker
 
 
-_content_tokens, _dense_features = content_tokens, dense_features  # see src/mcp_servers/retrieval_text.py
+_content_tokens = content_tokens  # see src/mcp_servers/retrieval_text.py
 __all__ = [
-    "DEFAULT_RETRIEVAL_MODE", "DOMAIN_CONCEPTS", "GetClauseInput", "RegulationClause", "RetrievalMode",
+    "DEFAULT_RETRIEVAL_MODE", "GetClauseInput", "RegulationClause", "RetrievalMode",
     "SearchRegulationsInput", "SearchRegulationsOutput", "SourceFilter", "_STOPWORDS", "set_retrieval_override",
 ]
 
 
 class HybridRegulatoryIndex:
-    """BM25 + Dense SVD Semantic Vector + RRF + Cross-Feature Reranker with Calibrated Abstention."""
+    """BM25 + MiniLM vectors in Qdrant + RRF + MiniLM cross-encoder rerank, with calibrated abstention."""
 
-    def __init__(self, clauses: list[RegulationClause], dense_dim: int | None = None) -> None:
+    def __init__(self, clauses: list[RegulationClause]) -> None:
         self.clauses = clauses
         self.n_docs = max(len(clauses), 1)
         self.doc_tokens: list[list[str]] = []
@@ -115,47 +110,6 @@ class HybridRegulatoryIndex:
             for t in set(toks):
                 self.doc_freqs[t] += 1
         self.avgdl = sum(self.doc_lens) / self.n_docs if self.doc_lens else 1.0
-        # LSA is the dense arm only when `dense_encoder: builtin` (the keyless CI profile). It is built lazily on first
-        # use, so the default profile (MiniLM in Qdrant) never builds it and cannot fall back to it.
-        self._dense_dim = dense_dim or retrieval_settings().dense_dim
-
-    def __getattr__(self, name: str) -> Any:
-        if name in _LSA_ATTRS:
-            self._build_dense_svd_index(self._dense_dim)
-            return object.__getattribute__(self, name)
-        raise AttributeError(name)
-
-    def _build_dense_svd_index(self, dense_dim: int) -> None:
-        raw_vecs = [
-            _dense_features(f"{c.clause_id} {c.title} {c.category.replace('_', ' ')} {c.text}")
-            for c in self.clauses
-        ]
-        vec_df: Counter[str] = Counter()
-        for fv in raw_vecs:
-            for k in fv:
-                vec_df[k] += 1
-        vocab = sorted(vec_df.keys())
-        self.feat_to_col: dict[str, int] = {k: i for i, k in enumerate(vocab)}
-        self.vec_idf = np.array(
-            [math.log((self.n_docs + 1.0) / (vec_df[k] + 0.5)) + 1.0 for k in vocab],
-            dtype=np.float32,
-        )
-        mat = np.zeros((len(self.clauses), max(len(vocab), 1)), dtype=np.float32)
-        for row_idx, fv in enumerate(raw_vecs):
-            for k, cnt in fv.items():
-                col = self.feat_to_col[k]
-                mat[row_idx, col] = float(cnt) * float(self.vec_idf[col])
-        row_norms = np.linalg.norm(mat, axis=1, keepdims=True)
-        row_norms[row_norms == 0.0] = 1.0
-        tfidf_unit = mat / row_norms
-        k_dim = min(dense_dim, min(tfidf_unit.shape)) if tfidf_unit.size else 1
-        u, s, vt = np.linalg.svd(tfidf_unit, full_matrices=False)
-        self.svd_proj = vt[:k_dim, :].T.astype(np.float32)  # (V, k)
-        dense_docs = (u[:, :k_dim] * s[:k_dim]).astype(np.float32)
-        d_norms = np.linalg.norm(dense_docs, axis=1, keepdims=True)
-        d_norms[d_norms == 0.0] = 1.0
-        self.doc_dense_matrix = dense_docs / d_norms  # (N, k) L2-normalized float32 embeddings
-        self.tfidf_unit = tfidf_unit
 
     def _allowed_indices(
         self, source_type: SourceFilter, query: str = "", as_of_date: str | None = None
@@ -168,19 +122,6 @@ class HybridRegulatoryIndex:
         families = doc_family_filter(query)
         narrowed = [i for i in base if self.clauses[i].clause_id.startswith(families)] if families else []
         return narrowed or base  # a filter that matches nothing falls back to the unfiltered set
-
-    def _encode_query_dense(self, query: str) -> tuple[np.ndarray[Any, Any], np.ndarray[Any, Any]]:
-        fv = _dense_features(query)
-        q_sparse = np.zeros(len(self.feat_to_col), dtype=np.float32)
-        for k, cnt in fv.items():
-            col = self.feat_to_col.get(k)
-            if col is not None:
-                q_sparse[col] = float(cnt) * float(self.vec_idf[col])
-        sn = float(np.linalg.norm(q_sparse)) or 1.0
-        q_unit = q_sparse / sn
-        q_dense = q_unit @ self.svd_proj
-        dn = float(np.linalg.norm(q_dense)) or 1.0
-        return q_dense / dn, q_unit
 
     def bm25_scores_all(self, query: str) -> tuple[list[float], int]:
         q_toks = _content_tokens(query)
@@ -202,16 +143,6 @@ class HybridRegulatoryIndex:
                     total += idf * ((tf * (k1 + 1.0)) / denom)
             scores[idx] = total
         return scores, matched_q_terms
-
-    def dense_scores_all(self, query: str) -> list[float]:
-        if not self.clauses:
-            return []
-        q_dense, q_unit = self._encode_query_dense(query)
-        svd_cos = self.doc_dense_matrix @ q_dense
-        subword_cos = self.tfidf_unit @ q_unit
-        blend = retrieval_settings().dense_blend
-        blended = float(blend.svd) * svd_cos + float(blend.subword) * subword_cos
-        return [float(x) for x in blended]
 
     def _top_term_coverage(self, q_toks: list[str], top_idx: int) -> float:
         q_set = set(q_toks)
@@ -320,9 +251,7 @@ class HybridRegulatoryIndex:
         q_toks = _content_tokens(query)
         bm25_all, matched_terms = self.bm25_scores_all(query)
         neural = self._neural()
-        # The configured dense arm only: a learned encoder when one is configured, LSA only in the keyless profile.
-        uses_encoder = neural is not None and neural.has_encoder
-        dense_all = neural.dense_scores_all(query) if uses_encoder else self.dense_scores_all(query)
+        dense_all = self._dense_scores(query, neural, top_k, source_type)
         best_bm25_idx = max(allowed, key=lambda i: bm25_all[i])
         top_bm25 = bm25_all[best_bm25_idx]
         top_dense = max((dense_all[i] for i in allowed), default=0.0)
@@ -341,11 +270,6 @@ class HybridRegulatoryIndex:
             hits = [(i, round(bm25_all[i] / denom, 4)) for i in ranked if bm25_all[i] > 0]
             return [self.clauses[i].model_copy(update={"relevance_score": s}) for i, s in hits], False, ""
 
-        stored = qdrant_candidates(self, query, max(top_k, retrieval_settings().top_k_dense), source_type)
-        if stored is not None:  # dense candidates from the vector store (same IDs as NumPy exact search: RAG R8)
-            dense_all = [0.0] * len(self.clauses)
-            for pos, score in stored:
-                dense_all[pos] = score
         if mode in ("dense_only", "vector_only"):
             ranked = sorted(allowed, key=lambda i: -dense_all[i])[:top_k]
             hits = [(i, round(max(0.0, dense_all[i]), 4)) for i in ranked if dense_all[i] > 0]
@@ -359,6 +283,16 @@ class HybridRegulatoryIndex:
             top = final[0][1] if final else 0.0
             return [], True, f"Cross-encoder relevance below threshold ({top:.3f} < {floor})."
         return [self.clauses[i].model_copy(update={"relevance_score": s}) for i, s in final], False, ""
+
+    def _dense_scores(self, query: str, neural: Any, top_k: int, source_type: str) -> list[float]:
+        """Dense scores from Qdrant's candidates (0 elsewhere); in-process exact search only for a `numpy` arm."""
+        stored = qdrant_candidates(self, query, max(top_k, retrieval_settings().top_k_dense), source_type)
+        if stored is None:
+            return [float(x) for x in neural.dense_scores_all(query)]
+        dense_all = [0.0] * len(self.clauses)
+        for pos, score in stored:
+            dense_all[pos] = score
+        return dense_all
 
     @staticmethod
     def _abstains_by_reranker(mode: str, neural: Any) -> bool:
@@ -412,10 +346,8 @@ class HybridRegulatoryIndex:
         return final, ""
 
     def _neural(self) -> Any:
-        """The cached neural models in use, or None when none is configured (keyless profile). Fails closed."""
+        """The cached models in use (bi-encoder always; cross-encoder unless an arm drops it). Fails closed."""
         encoder, reranker = _neural_models()
-        if encoder is None and reranker is None:
-            return None
         cfg = retrieval_settings()
         try:
             return neural_retrieval.get_neural_retriever(
@@ -426,7 +358,9 @@ class HybridRegulatoryIndex:
                 cfg.embedding_doc_prefix,
             )
         except neural_retrieval.NeuralBackendUnavailable as exc:
-            logger.error("configured retrieval models unavailable (encoder=%s, reranker=%s): %s", encoder, reranker, exc)
+            logger.error(
+                "configured retrieval models unavailable (encoder=%s, reranker=%s): %s", encoder, reranker, exc
+            )
             raise RetrievalBackendUnavailable(
                 f"configured retrieval models unavailable (encoder={encoder}, reranker={reranker}): {exc}"
             ) from exc

@@ -39,19 +39,17 @@ def _search(query: str, mode: str = "hybrid_rrf_rerank") -> list[str]:
     return [c.clause_id for c in out.clauses]
 
 
-def test_wave2_defaults_keyless_profile_and_wave1_base() -> None:
+def test_shipped_pipeline_is_minilm_in_qdrant_and_wave1_base() -> None:
     r = get_policy().retrieval
     assert (r.reranker, r.rerank_shortlist, r.abstention_signal, str(r.reranker_abstain_min)) == (
         "cross-encoder/ms-marco-MiniLM-L-6-v2", 30, "reranker", "0.13")
-    assert (r.use_domain_concepts, r.keep_short_number_tokens, r.vector_store) == (False, False, "numpy"), \
-        "D2 shipped; D4 not shipped (it changed rule-engine retrieval on dev cases)"
+    assert (r.keep_short_number_tokens, r.vector_store) == (False, "qdrant"), \
+        "D4 not shipped (it changed rule-engine retrieval on dev cases)"
     assert r.dense_encoder == "sentence-transformers/all-MiniLM-L6-v2" and r.decomposition.separators == (";",)
-    keyless = retrieval_settings()  # tests run RETRIEVAL_PROFILE=keyless (conftest), like evals and CI
-    assert (keyless.reranker, keyless.abstention_signal, keyless.vector_store) == ("weighted", "builtin", "numpy")
-    assert keyless.use_domain_concepts is False, "D2 applies to the keyless profile too"
+    assert retrieval_settings() is r, "tests, evaluations and the app run the same pipeline: no keyless profile"
     old = arm_policy({}, base="wave1")
-    assert (old.reranker, old.rerank_shortlist, old.use_domain_concepts, old.keep_short_number_tokens) == (
-        "weighted", 15, True, False)
+    assert (old.reranker, old.rerank_shortlist, old.keep_short_number_tokens, old.dense_encoder) == (
+        "weighted", 15, False, r.dense_encoder), "Wave 1 arms now re-run on MiniLM: the LSA arm is gone"
 
 
 def test_override_is_isolated_and_rebuilds_the_index() -> None:
@@ -59,11 +57,11 @@ def test_override_is_isolated_and_rebuilds_the_index() -> None:
     before = _search(q)
     assert before
     first_index = kb.get_regulatory_index()
-    set_retrieval_override(arm_policy({"bm25_k1": "0.9", "bm25_b": "0.5", "use_domain_concepts": False}))
+    set_retrieval_override(arm_policy({"bm25_k1": "0.9", "bm25_b": "0.5"}))
     assert retrieval_settings().bm25_k1 == get_policy().retrieval.bm25_k1.__class__("0.9")
     assert kb.get_regulatory_index() is not first_index
     set_retrieval_override(None)
-    assert retrieval_settings().reranker == "weighted", "back to the pinned keyless profile"
+    assert retrieval_settings().reranker == "cross-encoder/ms-marco-MiniLM-L-6-v2", "back to the shipped pipeline"
     assert _search(q) == before
 
 
@@ -71,7 +69,7 @@ def test_reranker_none_is_plain_rrf_order() -> None:
     q = "structuring cash deposits below the reporting threshold"
     rrf = _search(q, mode="hybrid_rrf")
     assert rrf, "an in-domain query that reaches ranking"
-    set_retrieval_override(arm_policy({"reranker": "none", "dense_encoder": "builtin"}))
+    set_retrieval_override(arm_policy({"reranker": "none"}))
     assert _search(q, mode="hybrid_rrf_rerank") == rrf
 
 
@@ -84,8 +82,7 @@ def test_short_number_tokens_are_kept_only_when_enabled() -> None:
 
 def test_doc_family_filter_restricts_to_the_named_family_and_falls_back() -> None:
     assert doc_family_filter("RBI KYC periodic updation") == ()  # off by default
-    set_retrieval_override(arm_policy({"query_filter": "doc_family_rules", "dense_encoder": "builtin",
-                                       "reranker": "weighted"}))
+    set_retrieval_override(arm_policy({"query_filter": "doc_family_rules"}))
     assert doc_family_filter("FIU-IND red flags for cash") == ("FIU-IND-",)
     assert set(doc_family_filter("PMLA and RBI obligations")) == {"RBI-", "PMLA-"}
     hits = _search("RBI periodic updation of customer due diligence")
@@ -127,11 +124,7 @@ def test_frozen_split_is_stratified_and_matches_the_benchmark() -> None:
 
 
 def test_r0_default_arm_reproduces_the_shipped_pipeline() -> None:
-    import pytest
-
-    # The shipped default (MiniLM + cross-encoder) has no fallback since 2026-12-05: it needs the [rag] extra.
-    pytest.importorskip("sentence_transformers")
-    arm = load_arm(ARMS / "R0-hybrid_rrf_rerank.yaml")
+    arm = {**load_arm(ARMS / "R0-hybrid_rrf_rerank.yaml"), "base": "current"}  # R0 files keep their Wave-1 base
     assert arm["retrieval"] == {} and arm["mode"] == kb.DEFAULT_RETRIEVAL_MODE
     run = run_arm(arm, [{"query_id": "q", "query": "tipping off prohibition for reporting entities",
                          "query_type": "paraphrase", "expected_ids": ["PMLA-2002-S12-P04"]}])
@@ -158,8 +151,24 @@ def test_labelled_compound_set_measures_decomposition(tmp_path: Path) -> None:
            "expected_ids": ["PMLR-2005-R8-P02"],
            "query": "How many working days to file an STR; may the customer be told a report was filed?"}
     labelled.write_text(json.dumps(row) + "\n")
-    keyless = tmp_path / "keyless.yaml"
-    keyless.write_text("retrieval: {dense_encoder: builtin, reranker: weighted, abstention_signal: builtin}\n")
-    out = run_experiments([keyless], baseline_path=keyless, bench=labelled)["arms"]["keyless"]
+    arm = tmp_path / "weighted.yaml"
+    arm.write_text("retrieval: {reranker: weighted, abstention_signal: builtin}\n")
+    out = run_experiments([arm], baseline_path=arm, bench=labelled)["arms"]["weighted"]
     assert out["summary"]["test"]["n_answerable"] == 1 and set(out["vs_baseline"]) == {"test"}
     assert list(out["summary"]["test"]["by_type"]) == ["compound"]
+
+
+def test_report_cli_honours_bench_and_output(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    """Without --pipeline-config, --bench and --output were silently ignored (the frozen benchmark was scored)."""
+    from eval.retrieval_eval import main
+
+    rows = [json.loads(ln) for ln in Path("eval/retrieval_bench_v2.jsonl").read_text(encoding="utf-8").splitlines()]
+    bench = tmp_path / "bench.jsonl"
+    bench.write_text("".join(json.dumps(r) + "\n" for r in rows[:6]), encoding="utf-8")
+    out = tmp_path / "summary.json"
+    main(["--bench", str(bench), "--output", str(out)])
+    summary = json.loads(out.read_text(encoding="utf-8"))
+    assert summary["benchmark_path"] == str(bench) and summary["total_queries"] == 6
+    assert str(bench) in capsys.readouterr().out
+    with pytest.raises(SystemExit):
+        main(["--split", "test"])

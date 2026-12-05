@@ -60,7 +60,9 @@ class Settings(BaseSettings):
     openai_base_url: str = "https://openrouter.ai/api/v1"  # OpenRouter; a local OpenAI-compatible server via env
 
     # Persistence (the SQLite path is read from the process environment: SQLITE_DB_PATH, src/db/database.py)
-    qdrant_url: str = "http://127.0.0.1:6334"  # compliance-kb vector store when retrieval.vector_store = qdrant
+    # compliance-kb's Qdrant: an http(s) URL (the Compose server, already ingested), ":memory:" (default: embedded local
+    # mode, filled from the corpus at start) or a directory path (embedded, persisted; one process at a time).
+    qdrant_url: str = ":memory:"
 
     # API & auth (bind host and port are `serve` options: python -m src.cli serve --host --port)
     api_secret_key: Optional[SecretStr] = None

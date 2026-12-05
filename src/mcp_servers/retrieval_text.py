@@ -1,49 +1,62 @@
 """
 Text features and per-process retrieval settings for compliance-kb.
 
-* `retrieval_settings()` is `config/models.yaml -> retrieval`; with `RETRIEVAL_PROFILE=keyless` (evaluations, replay,
-  tests) its `keyless_profile` overlay applies. An experiment harness override (`set_retrieval_override`,
-  `python -m eval.retrieval_eval --pipeline-config ...`) takes precedence over both.
-* Tokenisation, sub-word n-grams, domain-concept expansion and the dense feature bag, all driven by those settings.
+* `retrieval_settings()` is `config/models.yaml -> retrieval`, the one pipeline the app, evaluations, replay and tests
+  all run: the MiniLM bi-encoder with its vectors in Qdrant, BM25, RRF and the MiniLM cross-encoder (owner,
+  2026-12-05). It refuses a configuration that names NumPy search, the weighted reranker or no cross-encoder
+  (`RetrievalConfigError`); there is no keyless profile and no fallback. Only an experiment harness override
+  (`set_retrieval_override`, `python -m eval.retrieval_eval --pipeline-config ...`) may select other arms, to measure
+  them.
+* Tokenisation for BM25, driven by those settings.
 * `doc_family_filter`: query words that name a document family (RBI, FIU-IND, PMLA, ...) restrict retrieval to it.
 """
 
 from __future__ import annotations
 
-from collections import Counter
 from collections.abc import Callable
-import os
 import re
-from typing import Any, Optional
+from typing import Optional
 
 from src.config import get_policy
 from src.core.policy import RetrievalPolicy
-from src.mcp_servers.retrieval_lexicon import _STOPWORDS, DOMAIN_CONCEPTS
+from src.mcp_servers.retrieval_lexicon import _STOPWORDS
 
-PROFILE_ENV = "RETRIEVAL_PROFILE"
 _OVERRIDE: Optional[RetrievalPolicy] = None
 _ON_CHANGE: list[Callable[[], None]] = []
-_KEYLESS: dict[int, RetrievalPolicy] = {}
 
 
-def active_profile() -> str:
-    """`keyless` when RETRIEVAL_PROFILE=keyless (evaluations, replay, tests), else `default`."""
-    return "keyless" if os.getenv(PROFILE_ENV, "").strip().lower() == "keyless" else "default"
+class RetrievalConfigError(RuntimeError):
+    """The configured retrieval pipeline is not MiniLM encoding + Qdrant search + cross-encoder reranking."""
 
 
-def _keyless(base: RetrievalPolicy) -> RetrievalPolicy:
-    cached = _KEYLESS.get(id(base))
-    if cached is None:
-        merged: dict[str, Any] = {**base.model_dump(mode="json"), **base.keyless_profile}
-        cached = _KEYLESS[id(base)] = RetrievalPolicy.model_validate(merged)
-    return cached
+def shipped_pipeline_problems(cfg: RetrievalPolicy) -> list[str]:
+    """Why `cfg` is not the required pipeline (empty when it is)."""
+    problems = []
+    if cfg.backend != "builtin":
+        problems.append(f"backend={cfg.backend!r} (use dense_encoder and reranker instead)")
+    if cfg.reranker in ("weighted", "none"):
+        problems.append(f"reranker={cfg.reranker!r} instead of a cross-encoder")
+    if cfg.abstention_signal != "reranker":
+        problems.append(f"abstention_signal={cfg.abstention_signal!r} instead of the cross-encoder score")
+    if cfg.vector_store != "qdrant":
+        problems.append(f"vector_store={cfg.vector_store!r} instead of qdrant")
+    return problems
 
 
 def retrieval_settings() -> RetrievalPolicy:
     if _OVERRIDE is not None:
         return _OVERRIDE
     base = get_policy().retrieval
-    return _keyless(base) if active_profile() == "keyless" else base
+    problems = shipped_pipeline_problems(base)
+    if problems:
+        raise RetrievalConfigError("retrieval must be MiniLM + Qdrant + cross-encoder: " + "; ".join(problems))
+    return base
+
+
+def pipeline_label() -> str:
+    """What ranks the searches of this process, for run manifests and reports."""
+    cfg = retrieval_settings()
+    return f"{cfg.dense_encoder} in {cfg.vector_store} + {cfg.reranker}"
 
 
 def on_settings_change(callback: Callable[[], None]) -> None:
@@ -76,28 +89,6 @@ def content_tokens(text: str) -> list[str]:
         elif len(t) >= 2 and t not in _STOPWORDS:
             out.append(t)
     return out
-
-
-def ngrams(word: str) -> list[str]:
-    padded = f"<{word}>"
-    return [f"g:{padded[i : i + n]}" for n in (3, 4) for i in range(max(0, len(padded) - n + 1))]
-
-
-def concept_tokens(word: str) -> list[str]:
-    if not retrieval_settings().use_domain_concepts:
-        return []
-    return [f"c:{syn}" for stem, syns in DOMAIN_CONCEPTS.items() if word.startswith(stem) for syn in syns]
-
-
-def dense_features(text: str) -> Counter[str]:
-    weight = retrieval_settings().dense_feature_weight
-    feats: Counter[str] = Counter()
-    for w in content_tokens(text):
-        feats[f"w:{w}"] += weight
-        feats.update(ngrams(w))
-        for tok in concept_tokens(w):
-            feats[tok] += weight
-    return feats
 
 
 def doc_family_filter(query: str) -> tuple[str, ...]:

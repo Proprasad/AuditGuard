@@ -164,11 +164,6 @@ class LessonRetrieval(_Strict):
     min_overlap: int = Field(gt=0)
 
 
-class DenseBlend(_Strict):
-    svd: Decimal
-    subword: Decimal
-
-
 class RerankWeights(_Strict):
     rrf: Decimal
     bm25: Decimal
@@ -208,28 +203,24 @@ class RetrievalPolicy(_Strict):
     embedding_model: str
     reranker_model: str
     embedding_query_prefix: str = ""
-    expansion_table_sha256: str
+    stopwords_sha256: str
     rrf_k: int
     top_k_dense: int
     top_k_bm25: int
     top_k_final: int
     bm25_k1: Decimal
     bm25_b: Decimal
-    dense_blend: DenseBlend
     rerank_weights: RerankWeights
     abstention: AbstentionThresholds
-    # Experiment knobs (RAG review Wave 1); every default reproduces the pipeline measured before they existed.
     # `dense_encoder` / `reranker` pick the dense arm and the final ranking independently of `backend`
-    # (`backend: neural` still means `embedding_model` + `reranker_model`).
-    dense_encoder: str = "builtin"  # "builtin" (SVD/LSA) or a sentence-transformers model id
+    # (`backend: neural` still means `embedding_model` + `reranker_model`). The LSA arm ("builtin") was removed on
+    # 2026-12-05, so the dense arm is always a sentence-transformers model.
+    dense_encoder: str = "sentence-transformers/all-MiniLM-L6-v2"
     embedding_doc_prefix: str = ""  # passage-side prefix for asymmetric encoders (e5: "passage: ")
     reranker: str = "weighted"  # "weighted" (feature sum), "none" (RRF order) or a cross-encoder model id
     rerank_shortlist: int = Field(default=15, ge=1)  # RRF candidates passed to the final ranking
     abstention_signal: Literal["builtin", "reranker"] = "builtin"
     reranker_abstain_min: Decimal = Decimal("0")  # top cross-encoder score below this abstains (signal=reranker)
-    dense_dim: int = Field(default=96, ge=2)
-    dense_feature_weight: int = Field(default=2, ge=1)
-    use_domain_concepts: bool = True
     keep_short_number_tokens: bool = False  # keep 1-character digit tokens ("Rule 9", "3(1)(b)")
     # Narrower variant: keep a 1-digit token only right after one of these words ("Rule 9", "Section 3"); empty = off.
     section_number_words: tuple[str, ...] = ()
@@ -237,14 +228,19 @@ class RetrievalPolicy(_Strict):
     # passage_id prefix -> query words that restrict retrieval to that document family (query_filter rules)
     doc_family_triggers: dict[str, tuple[str, ...]] = Field(default_factory=dict)
     decomposition: DecompositionPolicy = Field(default_factory=DecompositionPolicy)
-    # Dense candidates from Qdrant (HNSW, `scripts/ingest_corpus.py`) instead of in-process NumPy exact search;
-    # unreachable Qdrant falls back to NumPy with one warning (RAG review D7).
-    vector_store: Literal["numpy", "qdrant"] = "numpy"
+    # Dense candidates come from Qdrant (required since 2026-12-05; "numpy" exists only for experiment arms).
+    vector_store: Literal["numpy", "qdrant"] = "qdrant"
     qdrant_collection_prefix: str = "compliance_kb"
     qdrant_hnsw_ef: int = Field(default=256, ge=16)
-    # Keyless profile (`RETRIEVAL_PROFILE=keyless`): what an install without the [rag] extra runs. Evaluations,
-    # the replay suite and the tests pin it so cassettes and numbers never depend on optional packages or models.
-    keyless_profile: dict[str, Any] = Field(default_factory=dict)
+
+    @field_validator("dense_encoder")
+    @classmethod
+    def _no_lsa(cls, v: str) -> str:
+        if v.strip().lower() in ("", "builtin", "lsa"):
+            raise ValueError(
+                "the LSA dense arm was removed (2026-12-05): dense_encoder must name a sentence-transformers model"
+            )
+        return v
 
 
 class AgentLimits(_Strict):

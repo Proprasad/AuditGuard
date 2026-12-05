@@ -1,25 +1,25 @@
 """
-Qdrant vector store for compliance-kb's dense arm (RAG review D7). Optional: needs the `[rag]` extra (qdrant-client).
+Qdrant vector store for compliance-kb's dense arm (RAG review D7; required since 2026-12-05).
 
-* `corpus_vectors(index)`: the passage vectors and a query encoder for the active dense arm. The builtin LSA blend
-  `svd·w_svd + subword·w_sub` is stored as one concatenated vector scaled by sqrt(weight), so a dot-product search
-  reproduces the in-process score exactly; a bi-encoder stores its normalised embedding.
+* `corpus_vectors(index)`: the passage vectors (the bi-encoder's normalised embeddings) and a query encoder.
 * `collection_name(...)`: content-addressed (corpus text + vector config), so a changed corpus or encoder never reads
   stale vectors.
 * `ingest(client, index)`: idempotent. Points are keyed by `uuid5(passage_id)`, so a re-run creates no duplicates
   and a changed passage is updated in place; points for passages no longer in the corpus are deleted. Payload:
   passage_id, source_type, category, effective_date, doc_title, clause_number (keyword-indexed for pre-filtering).
 * `QdrantDenseSearch`: HNSW search with an optional `source_type` pre-filter, returning (corpus position, score).
-* `qdrant_candidates(...)`: what compliance-kb calls when `retrieval.vector_store: qdrant`; None (NumPy exact search,
-  one warning, `auditguard_retrieval_backend_total{component="vector_store",backend="numpy-fallback"}`) when Qdrant
-  or qdrant-client is unavailable or the collection is not ingested.
+* `open_client(url)`: `settings.qdrant_url` is an http(s) URL (the Compose server, filled by the `qdrant-ingest` job),
+  `:memory:` (default: Qdrant's embedded local mode) or a directory (embedded, persisted). An embedded store belongs
+  to this process, so compliance-kb ingests the corpus into it on first use; a server must already be ingested.
+* `qdrant_candidates(...)`: the dense candidates compliance-kb ranks with. There is no fallback: an unreachable server,
+  a missing collection or missing qdrant-client raises `VectorStoreUnavailable` (and counts
+  `auditguard_retrieval_backend_total{component="vector_store",backend="unavailable"}`).
 """
 
 from __future__ import annotations
 
 import hashlib
 import logging
-import math
 import uuid
 from collections.abc import Callable
 from typing import Any, Optional
@@ -46,24 +46,18 @@ def point_id(passage_id: str) -> str:
 
 
 def corpus_vectors(index: Any) -> tuple[np.ndarray[Any, Any], Encoder, str]:
-    """(passage vectors, query encoder, vector-config tag) for the dense arm compliance-kb is configured with."""
+    """(passage vectors, query encoder, vector-config tag) for the configured bi-encoder (MiniLM by default)."""
+    from src.mcp_servers.compliance_kb import _neural_models  # the encoder actually in use (backend override)
+
+    from src.mcp_servers.neural_retrieval import get_neural_retriever
+
     cfg = retrieval_settings()
-    wants_encoder = cfg.dense_encoder != "builtin" or cfg.backend == "neural"  # never load a reranker just for vectors
-    neural = index._neural() if wants_encoder else None
-    if neural is not None and neural.has_encoder:
-        tag = f"{cfg.dense_encoder or cfg.embedding_model}|{cfg.embedding_query_prefix}|{cfg.embedding_doc_prefix}"
-        return (neural.doc_embeddings().astype(np.float32),
-                lambda q: np.asarray(neural.query_embedding(q), np.float32), tag)
-    ws, wt = math.sqrt(float(cfg.dense_blend.svd)), math.sqrt(float(cfg.dense_blend.subword))
-    docs = np.hstack([index.doc_dense_matrix * ws, index.tfidf_unit * wt]).astype(np.float32)
-
-    def encode(query: str) -> np.ndarray[Any, Any]:
-        q_dense, q_unit = index._encode_query_dense(query)
-        return np.concatenate([q_dense * ws, q_unit * wt]).astype(np.float32)
-
-    tag = (f"builtin|dim={cfg.dense_dim}|w={cfg.dense_feature_weight}|concepts={cfg.use_domain_concepts}"
-           f"|digits={cfg.keep_short_number_tokens}|blend={cfg.dense_blend.svd},{cfg.dense_blend.subword}")
-    return docs, encode, tag
+    encoder = _neural_models()[0]
+    texts = [f"{c.title}. {c.text}" for c in index.clauses]  # as compliance-kb encodes them; no reranker is loaded
+    neural = get_neural_retriever(texts, encoder, None, cfg.embedding_query_prefix, cfg.embedding_doc_prefix)
+    tag = f"{encoder}|{cfg.embedding_query_prefix}|{cfg.embedding_doc_prefix}"
+    return (neural.doc_embeddings().astype(np.float32),
+            lambda q: np.asarray(neural.query_embedding(q), np.float32), tag)
 
 
 def collection_name(prefix: str, index: Any, tag: str) -> str:
@@ -123,14 +117,34 @@ def ingest(client: Any, index: Any, prefix: str, *, m: int = 16, ef_construct: i
             "dims": int(docs.shape[1])}
 
 
+def is_embedded(url: str) -> bool:
+    """True for Qdrant's embedded local mode (`:memory:` or a directory), False for an http(s) server."""
+    return not url.startswith(("http://", "https://"))
+
+
+def open_client(url: str) -> Any:
+    """A Qdrant client for `url`: a server, `:memory:`, or a local storage directory."""
+    try:
+        from qdrant_client import QdrantClient
+    except ImportError as exc:  # declared in pyproject dependencies; only a broken install lacks it
+        raise VectorStoreUnavailable("qdrant-client is not installed") from exc
+    if url == ":memory:":
+        return QdrantClient(location=":memory:")
+    if is_embedded(url):
+        return QdrantClient(path=url)
+    return QdrantClient(url=url, timeout=10)
+
+
 class QdrantDenseSearch:
     """Dense candidates from an ingested collection (HNSW), with an optional source_type pre-filter."""
 
-    def __init__(self, client: Any, index: Any, prefix: str, hnsw_ef: int) -> None:
+    def __init__(self, client: Any, index: Any, prefix: str, hnsw_ef: int, *, ingest_missing: bool = False) -> None:
         self._models = _models()
         self._client = client
         _, self._encode, tag = corpus_vectors(index)
         self.collection = collection_name(prefix, index, tag)
+        if ingest_missing and not client.collection_exists(self.collection):
+            ingest(client, index, prefix)
         if not client.collection_exists(self.collection):
             raise VectorStoreUnavailable(f"collection {self.collection} not ingested (run scripts/ingest_corpus.py)")
         self._pos = {c.clause_id: i for i, c in enumerate(index.clauses)}
@@ -166,20 +180,19 @@ def _fallback_errors() -> tuple[type[BaseException], ...]:
 
 
 def _searcher(index: Any, prefix: str, hnsw_ef: int) -> QdrantDenseSearch:
-    key = (id(index), settings.qdrant_url, prefix)
+    url = settings.qdrant_url
+    key = (id(index), url, prefix)
     found = _SEARCHERS.get(key)
     if found is None:
-        from qdrant_client import QdrantClient
-
-        found = _SEARCHERS[key] = QdrantDenseSearch(QdrantClient(url=settings.qdrant_url, timeout=10), index, prefix,
-                                                    hnsw_ef)
+        found = _SEARCHERS[key] = QdrantDenseSearch(open_client(url), index, prefix, hnsw_ef,
+                                                    ingest_missing=is_embedded(url))
     return found
 
 
 def qdrant_candidates(index: Any, query: str, limit: int, source_type: str) -> Optional[list[tuple[int, float]]]:
-    """Dense candidates from Qdrant, or None when `vector_store` is not `qdrant` (NumPy exact search by config).
+    """Dense candidates from Qdrant, or None only for an experiment arm that measures `vector_store: numpy`.
 
-    No fallback (owner, 2026-12-05): when Qdrant is configured but unreachable or not ingested, the search fails with
+    No fallback (owner, 2026-12-05): when Qdrant is unreachable or not ingested, the search fails with
     VectorStoreUnavailable instead of quietly using NumPy."""
     cfg = retrieval_settings()
     if cfg.vector_store != "qdrant":

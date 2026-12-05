@@ -22,10 +22,22 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
+      # Retrieval always runs the MiniLM bi-encoder + cross-encoder with vectors in (embedded) Qdrant: no keyless
+      # profile. CPU-only torch wheels; the two models are cached between runs.
+      - name: Cache retrieval models
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/huggingface
+          key: hf-minilm-l6-v1
       - name: Install dependencies
         run: |
           python -m pip install --upgrade pip
-          python -m pip install -e ".[ui,dev]" fastmcp prometheus-client uvicorn pytest-asyncio
+          python -m pip install --extra-index-url https://download.pytorch.org/whl/cpu \
+            -e ".[ui,dev,rag]" fastmcp prometheus-client uvicorn pytest-asyncio
+      - name: Download retrieval models
+        run: |
+          python -c "from sentence_transformers import SentenceTransformer; SentenceTransformer('sentence-transformers/all-MiniLM-L6-v2')"
+          python -c "from sentence_transformers import CrossEncoder; CrossEncoder('cross-encoder/ms-marco-MiniLM-L-6-v2')"
       - name: Generate deterministic datasets (v1 + golden_v2 + red_team_v2)
         run: |
           python -m data.synthetic_generator

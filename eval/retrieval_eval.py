@@ -16,7 +16,7 @@ import math
 from pathlib import Path
 from typing import Any
 
-from src.mcp_servers.retrieval_text import active_profile
+from src.mcp_servers.retrieval_text import pipeline_label
 from src.mcp_servers.compliance_kb import (
     DEFAULT_RETRIEVAL_MODE,
     RetrievalMode,
@@ -158,7 +158,7 @@ def run_retrieval_benchmark(bench_path: Path = BENCH_V2_PATH) -> dict[str, Any]:
         "default_mode": DEFAULT_RETRIEVAL_MODE,
         "empirical_best_mode": best_mode,
         "default_beats_or_ties_bm25_r1": default_r1 >= bm25_r1,
-        "retrieval_profile": active_profile(),
+        "retrieval_pipeline": pipeline_label(),
         "results": results,
         "split_results": split_results,
     }
@@ -200,10 +200,16 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--baseline", default=None, help="arm YAML the paired CIs compare against")
     parser.add_argument("--output", default=None, help="JSON results path")
     parser.add_argument("--bench", default=None, help="labelled JSONL to use instead of the frozen benchmark")
-    parser.add_argument("--split", default="test", choices=("tune", "test", "all"), help="split for the table")
+    parser.add_argument("--split", default=None, choices=("tune", "test", "all"),
+                        help="split for the arm table (with --pipeline-config; default test)")
     args = parser.parse_args(argv)
     if not args.pipeline_config:
-        print(format_retrieval_report(run_retrieval_benchmark()))
+        if args.split:  # the 4-pipeline report covers the whole benchmark (plus tune/test for the frozen one)
+            parser.error("--split applies to --pipeline-config arms; the 4-pipeline report covers every query")
+        summary = run_retrieval_benchmark(Path(args.bench) if args.bench else BENCH_V2_PATH)
+        if args.output:
+            Path(args.output).write_text(json.dumps(summary, indent=2), encoding="utf-8")
+        print(format_retrieval_report(summary))
         return
     from eval.retrieval_experiments import format_table, run_experiments
 
@@ -213,7 +219,7 @@ def main(argv: list[str] | None = None) -> None:
         Path(args.output) if args.output else None,
         Path(args.bench) if args.bench else None,
     )
-    print(format_table(results, args.split))
+    print(format_table(results, args.split or "test"))
 
 
 if __name__ == "__main__":
