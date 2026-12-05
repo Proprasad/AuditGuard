@@ -22,6 +22,7 @@ from typing import Any
 import yaml
 
 from eval.run_eval import run as run_eval_cmd
+from src.config import use_default_models
 
 SMOKE_CASSETTE = Path("eval/cassettes/e1_smoke_v3_10.jsonl")
 SMOKE_BASELINE = Path("eval/baselines/e1_smoke_expected.json")
@@ -157,6 +158,7 @@ def verify_deterministic_held_out_gate(
 
 
 def run_all_gates() -> dict[str, Any]:
+    use_default_models()
     smoke = verify_smoke_replay_gate()
     legacy = verify_smoke_replay_gate(LEGACY_V2_SMOKE_CASSETTE, LEGACY_V2_SMOKE_BASELINE, LEGACY_V2_SMOKE_SPLIT)
     det = verify_deterministic_held_out_gate()

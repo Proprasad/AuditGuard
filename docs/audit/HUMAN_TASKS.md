@@ -21,7 +21,7 @@ Status as of 2026-12-04.
   - Tool: `python -m src.cli labels retrieval eval/retrieval_held_out_nl.jsonl --annotator "Gaurav Gangrade"` (shows candidate passages; you decide).
   - Role 1 only: nobody who tunes retrieval may look at these rows.
   - Done when: every row has `labelled_by` and IDs that exist in the corpus. The one-shot held-out check is then run again.
-- [ ] **Label the compound-query set** used to measure decomposition, once `eval/retrieval_bench_compound_draft.jsonl` exists (audit Wave 2).
+- [ ] **Label the compound-query set** used to measure decomposition, in `eval/retrieval_bench_compound_draft.jsonl` (24 queries, no labels yet).
   - Tool: `python -m src.cli labels retrieval eval/retrieval_bench_compound_draft.jsonl --annotator "Gaurav Gangrade"`.
 - [ ] **Confirm authorship** in `docs/CONTRIBUTIONS.md`: who wrote the held-out cases and the red-team attacks (git shows the attack generator committed by Prasad), and who produced the `golden_v3_sg` workbooks.
 - [ ] **Slides and a backup demo recording** (`docs/submission/demo_script.md`).
@@ -43,7 +43,8 @@ Status as of 2026-12-04.
   - Inspect: `python -m src.cli lessons review LES-22267B`.
   - Decide: `lessons accept|reject|edit <id> --reviewer "Prasad Pawar" --reason ...`.
   - Freeze: `lessons freeze --reviewer "Prasad Pawar"`.
-  - Note: the audit withdraws the script approvals in Wave 3, so until you review them E3 runs with an empty playbook.
+  - Note: Wave 3 withdrew the script approvals (status `pending_review`), so until you review them E3 runs with an empty playbook.
+  - The playbook is frozen, so unfreeze it first: `lessons unfreeze --reviewer "Prasad Pawar" --reason "first human review"`.
   - Done when: every approved lesson has a named `reviewer`. Record your review time for the E3 lesson-cost line.
 - [ ] **Do not write or edit held-out cases** (separation): confirm in `docs/CONTRIBUTIONS.md`.
 

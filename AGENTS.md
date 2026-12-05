@@ -42,7 +42,7 @@ AuditGuard never autonomously files STRs or freezes accounts; every committed ca
 ## 2. Repository Structure
 
 ### Root Layout
-- `pyproject.toml`: Package metadata, dependencies, optional extras (`llm`, `rag`, `ui`, `observability`, `dev`, `full`), Ruff, Mypy, and Pytest configuration.
+- `pyproject.toml`: Package metadata, dependencies, optional extras (`rag`, `eval`, `ui`, `observability`, `dev`, `full`), Ruff, Mypy, and Pytest configuration.
 - `Makefile`: Standard CI and evaluation targets (`verify`, `replay`, `report`, `data`, `eval-e1`..`eval-e4`).
 - `.github/workflows/ci.yml`: GitHub Actions workflow running Python 3.11, dataset generation, and `make verify`.
 - `Dockerfile` & `docker-compose.yml`: Multi-service container stack (shared SQLite volume, Qdrant on 127.0.0.1:6334 with a one-shot `qdrant-ingest` job, 4 HTTP FastMCP servers, FastAPI API, Chainlit UI, Loki, Prometheus, Grafana).

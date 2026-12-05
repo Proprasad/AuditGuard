@@ -35,10 +35,6 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-llm = [
-    "langchain>=0.3.0",
-    "langchain-openai>=0.2.0",
-]
 rag = [
     "qdrant-client>=1.11.0",
     "rank-bm25>=0.2.2",
@@ -59,7 +55,6 @@ observability = [
 dev = [
     "pytest>=8.3.0",
     "pytest-asyncio>=0.23.0",
-    "pytest-cov>=5.0.0",
     "respx>=0.21.0",
     "ruff>=0.6.0",
     "mypy>=1.11.0",
@@ -67,7 +62,7 @@ dev = [
     "openpyxl>=3.1.0",  # data/generator_v3/import_xlsx.py (re-importing the golden_v3_sg handover workbooks)
 ]
 full = [
-    "auditguard[llm,rag,ui,observability,dev]",
+    "auditguard[rag,ui,observability,dev]",
 ]
 
 [project.scripts]

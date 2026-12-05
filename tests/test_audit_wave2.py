@@ -200,7 +200,7 @@ def test_magic_numbers_live_in_policy_with_unchanged_values() -> None:
     assert (lim.c1_max_turns, lim.c2_specialist_max_turns) == (12, 4)
     assert (lim.c2_replan_handoff_budget, lim.c2_replan_max_turns) == (2, 2)
     assert p.approval.token_ttl_seconds == 900
-    assert (p.reflector.temperature, p.reflector.max_tokens) == (Decimal("0.1"), 512)
+    assert (p.reflector.temperature, p.reflector.max_tokens) == (Decimal("0.1"), 2048)
     r = p.retrieval
     assert (r.bm25_k1, r.bm25_b) == (Decimal("1.5"), Decimal("0.75"))
     assert (r.dense_blend.svd, r.dense_blend.subword) == (Decimal("0.40"), Decimal("0.60"))

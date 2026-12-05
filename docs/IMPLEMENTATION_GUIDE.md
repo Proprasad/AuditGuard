@@ -31,7 +31,7 @@ pip install -e ".[dev]"
 
 Optional extras (Chainlit UI, extra RAG/LLM/observability packages):
 ```powershell
-pip install -e ".[llm,rag,ui,observability]"
+pip install -e ".[rag,ui,observability]"
 ```
 
 ---

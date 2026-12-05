@@ -1,6 +1,6 @@
 # Prompt rules and the code that enforces them
 
-Audit area 3. The model is told the rules in its prompt, but no rule depends on the model obeying: each one has a deterministic control. The rules are the C1 prompt's constraints (`config/prompts/c1_investigator.yaml`, version 2.4.0); the C2 supervisor, specialist and reporter prompts restate the same rules.
+Audit area 3. The model is told the rules in its prompt, but no rule depends on the model obeying: each one has a deterministic control. The rules are the C1 prompt's constraints (`config/prompts/c1_investigator.yaml`, version 2.5.0); the C2 supervisor, specialist and reporter prompts restate the same rules.
 
 | # | Prompt rule (C1) | Enforcing control | What happens if the model breaks it |
 |---|---|---|---|

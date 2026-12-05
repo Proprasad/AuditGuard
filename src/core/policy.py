@@ -37,7 +37,6 @@ class _Strict(BaseModel):
 
 
 class ModelSpec(_Strict):
-    provider: str
     model_id: str
     temperature: Decimal
     max_tokens: int = Field(gt=0)

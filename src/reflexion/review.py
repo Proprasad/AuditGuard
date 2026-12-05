@@ -23,6 +23,9 @@ from src.reflexion.loop import PROMPT_FACING_LESSON_FIELDS, label_leak_findings
 
 DEFAULT_PLAYBOOK = "config/reflexion_playbook.json"
 DECISIONS = ("approved", "rejected")
+# `pending_review`: an approval that was withdrawn and needs a person (like `pending`, but it does not block an
+# already frozen playbook from loading; its lessons are never offered to agents).
+UNDECIDED = ("pending", "pending_review")
 __all__ = ["DEFAULT_PLAYBOOK", "ReviewError", "decide", "edit", "freeze", "list_lessons", "load", "playbook_sha256",
            "unfreeze"]
 
@@ -69,7 +72,8 @@ def _replace(data: dict[str, Any], lesson: dict[str, Any]) -> None:
 
 def list_lessons(path: str | Path = DEFAULT_PLAYBOOK, status: Optional[str] = None) -> list[dict[str, Any]]:
     lessons = load(path)["lessons"]
-    return [les for les in lessons if status in (None, "all") or les.get("status", "pending") == status]
+    wanted = UNDECIDED if status == "pending" else (status,)
+    return [les for les in lessons if status in (None, "all") or les.get("status", "pending") in wanted]
 
 
 def decide(path: str | Path, lesson_id: str, status: str, *, reviewer: str, reason: str) -> dict[str, Any]:
@@ -123,7 +127,7 @@ def freeze(path: str | Path, *, reviewer: str) -> str:
     data = load(path)
     if data.get("frozen"):
         raise ReviewError("playbook is already frozen")
-    pending = [les["lesson_id"] for les in data["lessons"] if les.get("status", "pending") == "pending"]
+    pending = [les["lesson_id"] for les in data["lessons"] if les.get("status", "pending") in UNDECIDED]
     if pending:
         raise ReviewError(f"cannot freeze with pending lessons: {pending}")
     digest = playbook_sha256(data["lessons"])

@@ -44,8 +44,18 @@ CI_METRICS = ("r5", "ndcg5", "mrr")
 WARMUP_QUERY = "suspicious transaction report for structured cash deposits"
 
 
-def load_queries() -> list[dict[str, Any]]:
-    return [json.loads(ln) for ln in BENCH_PATH.read_text(encoding="utf-8").splitlines() if ln.strip()]
+def load_queries(path: Path = BENCH_PATH) -> list[dict[str, Any]]:
+    return [json.loads(ln) for ln in path.read_text(encoding="utf-8").splitlines() if ln.strip()]
+
+
+def load_labelled(path: Path) -> list[dict[str, Any]]:
+    """A hand-labelled benchmark (e.g. the compound-query set). Unlabelled rows would count as unanswerable, so they
+    are refused: run `python -m src.cli labels retrieval <file> --annotator NAME` first."""
+    rows = load_queries(path)
+    missing = [str(r["query_id"]) for r in rows if r.get("needs_human_labels") or "expected_ids" not in r]
+    if missing or not rows:
+        raise ValueError(f"{path}: {len(missing)} of {len(rows)} queries have no human labels yet")
+    return rows
 
 
 def load_split() -> dict[str, set[str]]:
@@ -188,7 +198,7 @@ def summarise(rows: dict[str, dict[str, Any]], ids: set[str]) -> dict[str, Any]:
     )
     out["by_type"] = {
         t: {m: round(float(np.mean([v[m] for v in ans if v["type"] == t])), 4) for m in ("r5", "ndcg5", "mrr")}
-        for t in ("paraphrase", "multi_clause")
+        for t in sorted({v["type"] for v in ans})
     }
     return out
 
@@ -208,9 +218,13 @@ def paired_ci(
 
 
 def run_experiments(
-    arm_paths: list[Path], baseline_path: Optional[Path] = None, output: Optional[Path] = None
+    arm_paths: list[Path], baseline_path: Optional[Path] = None, output: Optional[Path] = None,
+    bench: Optional[Path] = None,
 ) -> dict[str, Any]:
-    queries, split = load_queries(), load_split()
+    """Arms over the frozen benchmark, or over the labelled set `bench` (reported as one split, `test`)."""
+    queries = load_labelled(bench) if bench else load_queries()
+    ids = {str(q["query_id"]) for q in queries}
+    split = {"test": ids, "all": ids} if bench else load_split()
     base_run = run_arm(load_arm(baseline_path), queries) if baseline_path else None
     results: dict[str, Any] = {"split_counts": {s: len(v) for s, v in split.items()}, "arms": {}}
     if base_run:
@@ -224,7 +238,7 @@ def run_experiments(
         if base_run:
             entry["vs_baseline"] = {
                 s: {m: paired_ci(base_run["rows"], run["rows"], split[s], m) for m in CI_METRICS}
-                for s in ("tune", "test")
+                for s in ("tune", "test") if s in split
             }
         entry["rows"] = run["rows"]
         results["arms"][run["arm"]["id"]] = entry

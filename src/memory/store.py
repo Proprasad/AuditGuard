@@ -38,7 +38,7 @@ class ReflexionLesson(BaseModel):
     trigger_precondition: str
     observed_failure: str
     actionable_rule: str
-    status: str = "pending"  # pending | approved | rejected
+    status: str = "pending"  # pending | pending_review (approval withdrawn) | approved | rejected
     reviewer_rationale: str = ""
     created_at: str = Field(default_factory=utc_now_iso)
     # Human review record (`auditguard lessons ...`); kept in the playbook JSON, the reviewed artifact.

@@ -56,8 +56,8 @@ This document checks the project against the capstone guide's requirements: comm
 
 | Row | Guide default (per prompt) | AuditGuard | Verdict | Fix |
 |---|---|---|---|---|
-| Models | Open or hosted LLM | Local Qwen3.5-9B (oMLX), all LLM roles | PASS | — |
-| Judge | Different family, calibrated | gemma-4-e2b (cross-family), blinded, position-swap test | PARTIAL: kappa pending (human labels) | 13 |
+| Models | Open or hosted LLM | `openai/gpt-5-mini` via OpenRouter, all agent roles (local Qwen until 2026-12-05) | PASS | — |
+| Judge | Different family, calibrated | `google/gemini-3.1-flash-lite` (cross-family; local gemma-4-e2b until 2026-12-05), blinded, position-swap test | PARTIAL: kappa pending (human labels) | 13 |
 | Orchestration | LangGraph | LangGraph | PASS | — |
 | Tools | FastMCP + `langchain-mcp-adapters`; stdio in dev, HTTP in Docker | Adapters for in-process and HTTP | PARTIAL: no stdio | 4 |
 | Retrieval | BM25 + learned embeddings in a vector store + reranker | BM25 + LSA in Qdrant/NumPy + cross-encoder | PARTIAL: no learned embedding (Wave 1: none beat LSA) | 2 |

@@ -23,6 +23,7 @@ from src.core.policy import PolicyConfig, PolicyConfigError, load_policy
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 DEV_ENVS = ("development", "test")
+MODEL_ENV_KEYS = ("OPENAI_MODEL", "OPENAI_STRONG_MODEL", "OPENAI_SPECIALIST_MODEL", "JUDGE_MODEL")
 INSECURE_MARKERS = (
     "change-in-prod",
     "changeme",
@@ -56,15 +57,12 @@ class Settings(BaseSettings):
     llm_enabled: bool = False
     openrouter_api_key: Optional[SecretStr] = None
     openai_api_key: Optional[SecretStr] = None
-    openai_base_url: str = "http://127.0.0.1:8888/v1"  # local OpenAI-compatible server (oMLX); OpenRouter via env
+    openai_base_url: str = "https://openrouter.ai/api/v1"  # OpenRouter; a local OpenAI-compatible server via env
 
-    # Persistence
-    sqlite_db_path: str = "data/auditguard.db"
+    # Persistence (the SQLite path is read from the process environment: SQLITE_DB_PATH, src/db/database.py)
     qdrant_url: str = "http://127.0.0.1:6334"  # compliance-kb vector store when retrieval.vector_store = qdrant
 
-    # API & auth
-    api_host: str = "127.0.0.1"
-    api_port: int = 8000
+    # API & auth (bind host and port are `serve` options: python -m src.cli serve --host --port)
     api_secret_key: Optional[SecretStr] = None
     hmac_secret: Optional[SecretStr] = None
     metrics_token: Optional[SecretStr] = None
@@ -183,6 +181,18 @@ def reload_policy() -> PolicyConfig:
     return get_policy()
 
 
+def use_default_models() -> None:
+    """
+    Ignore model overrides from the environment and `.env` for the rest of this process. The committed cassettes were
+    recorded with the `config/models.yaml` models, so the replay gates must use those whatever `.env` selects.
+    """
+    active = [k for k in MODEL_ENV_KEYS if env_mapping().get(k)]
+    for key in active:
+        os.environ[key] = ""  # empty = not applied, and os.environ wins over .env
+    if active:
+        reload_policy()
+
+
 __all__ = [
     "PolicyConfig",
     "PolicyConfigError",
@@ -194,5 +204,6 @@ __all__ = [
     "get_settings",
     "reload_policy",
     "settings",
+    "use_default_models",
     "validate_startup",
 ]

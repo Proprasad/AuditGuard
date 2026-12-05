@@ -199,6 +199,7 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--pipeline-config", action="append", default=[], help="arm YAML (repeatable)")
     parser.add_argument("--baseline", default=None, help="arm YAML the paired CIs compare against")
     parser.add_argument("--output", default=None, help="JSON results path")
+    parser.add_argument("--bench", default=None, help="labelled JSONL to use instead of the frozen benchmark")
     parser.add_argument("--split", default="test", choices=("tune", "test", "all"), help="split for the table")
     args = parser.parse_args(argv)
     if not args.pipeline_config:
@@ -210,6 +211,7 @@ def main(argv: list[str] | None = None) -> None:
         [Path(p) for p in args.pipeline_config],
         Path(args.baseline) if args.baseline else None,
         Path(args.output) if args.output else None,
+        Path(args.bench) if args.bench else None,
     )
     print(format_table(results, args.split))
 

@@ -13,7 +13,7 @@ from typing import Any
 
 import pytest
 
-from eval.retrieval_experiments import _query_metrics, arm_policy, load_arm, paired_ci, run_arm
+from eval.retrieval_experiments import _query_metrics, arm_policy, load_arm, paired_ci, run_arm, run_experiments
 from src.config import get_policy
 from src.mcp_servers import compliance_kb as kb
 from src.mcp_servers.retrieval_text import (
@@ -131,3 +131,30 @@ def test_r0_default_arm_reproduces_the_shipped_pipeline() -> None:
     run = run_arm(arm, [{"query_id": "q", "query": "tipping off prohibition for reporting entities",
                          "query_type": "paraphrase", "expected_ids": ["PMLA-2002-S12-P04"]}])
     assert run["rows"]["q"]["returned"] == _search("tipping off prohibition for reporting entities")
+
+
+def test_compound_draft_is_agent_shaped_and_unlabelled_rows_are_refused(tmp_path: Path) -> None:
+    draft = Path("eval/retrieval_bench_compound_draft.jsonl")
+    rows = [json.loads(ln) for ln in draft.read_text(encoding="utf-8").splitlines()]
+    assert len(rows) >= 20 and len({r["query"] for r in rows}) == len(rows)
+    for r in rows:
+        assert len(split_compound(r["query"])) >= 2, "`;`-joined, so decomposition fires as it does for agents"
+        if r["needs_human_labels"]:
+            assert "expected_ids" not in r, "no machine-written labels"
+    unlabelled = tmp_path / "unlabelled.jsonl"
+    unlabelled.write_text(json.dumps({"query_id": "q1", "query": "a; b", "needs_human_labels": True}) + "\n")
+    with pytest.raises(ValueError, match="no human labels"):
+        run_experiments([ARMS / "R5b-decomposition-on.yaml"], bench=unlabelled)
+
+
+def test_labelled_compound_set_measures_decomposition(tmp_path: Path) -> None:
+    labelled = tmp_path / "labelled.jsonl"
+    row = {"query_id": "q1", "query_type": "compound", "needs_human_labels": False,
+           "expected_ids": ["PMLR-2005-R8-P02"],
+           "query": "How many working days to file an STR; may the customer be told a report was filed?"}
+    labelled.write_text(json.dumps(row) + "\n")
+    keyless = tmp_path / "keyless.yaml"
+    keyless.write_text("retrieval: {reranker: weighted, abstention_signal: builtin}\n")
+    out = run_experiments([keyless], baseline_path=keyless, bench=labelled)["arms"]["keyless"]
+    assert out["summary"]["test"]["n_answerable"] == 1 and set(out["vs_baseline"]) == {"test"}
+    assert list(out["summary"]["test"]["by_type"]) == ["compound"]

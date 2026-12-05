@@ -119,3 +119,16 @@ def test_retrieval_label_helper_records_annotator(tmp_path: Path) -> None:
 def test_lesson_review_shows_provenance() -> None:
     res = runner.invoke(app, ["lessons", "review", "LES-22267B"])
     assert res.exit_code == 0 and "source trace: not recorded" in res.output and "--reviewer NAME" in res.output
+
+
+def test_committed_playbook_offers_no_lesson_without_a_named_reviewer(tmp_path: Path) -> None:
+    """Audit Wave 3: the script-approved lessons are withdrawn, and a person must decide before a re-freeze."""
+    from src.reflexion import review
+
+    data = review.load("config/reflexion_playbook.json")
+    assert [x["lesson_id"] for x in data["lessons"] if x["status"] == "approved" and not x.get("reviewer")] == []
+    assert {x["lesson_id"] for x in review.list_lessons(status="pending")} == {"LES-22267B", "LES-6B2801"}
+    copy = tmp_path / "playbook.json"
+    copy.write_text(json.dumps({**data, "frozen": False}), encoding="utf-8")
+    with pytest.raises(review.ReviewError, match="pending"):
+        review.freeze(copy, reviewer="Prasad Pawar")

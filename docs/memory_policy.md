@@ -29,6 +29,10 @@
   - **Reflexion lessons** (`src/reflexion/retrieval.py`): an approved lesson is offered only when its trigger precondition shares at least `lesson_retrieval.min_overlap` (3) content words with a description of what the investigation has **observed**, capped at `lesson_retrieval.top_k` (2). In practice that is after the first graph scan: C1 gets one note after the tool turn, and the C2 supervisor sees them at the replan check.
   - **Playbook review:** only human reviewers change the playbook, via `auditguard lessons ...`. A frozen playbook carries `frozen_sha256` and is refused if edited afterwards.
 - **Evaluation note:** episodes are written only by a human approval commit, which evaluation runs never perform. So E1/E3 "memory on" and "memory off" arms see the same (empty) subject history; the read path is exercised by tests and by live use.
+- **Dev-only memory fixture:** `config/experiments/E3_dev_memory.yaml` seeds about half of the dev customers with one or two **synthetic** earlier episodes (`eval/memory_fixture.py`), so the two arms can differ on dev.
+  - No person approved these episodes, so any result that uses them must say so.
+  - Their dispositions come from a hash of the customer ID, not from the case labels.
+  - Every split except dev is refused.
 
 ## 3. Correction & Deletion (Right to be Forgotten)
 - `DELETE /api/v1/memory/{customer_id}` (`senior_reviewer`+ JWT required) invokes `erase_customer()`. It purges or redacts entity profiles, case episodes, customer PII, registry records, transaction memos, worksheets, cases, checkpoints, events, audit logs and LangGraph saver checkpoints.

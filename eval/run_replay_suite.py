@@ -36,7 +36,7 @@ from eval.verify_gates import (
     SMOKE_SPLIT,
     verify_summary_has_yaml_metrics,
 )
-from src.config import get_policy
+from src.config import get_policy, use_default_models
 
 FRESH_CASSETTE = Path("eval/cassettes/e1_fresh_holdout_30.jsonl")  # archived: C1 prompt 2.2.0, not replayable
 FRESH_LLM_ARCHIVED = "e1_fresh_holdout_llm_archived_summary.json"
@@ -54,6 +54,7 @@ def run_replay_suite(
 ) -> dict[str, Any]:
     """Execute the full offline keyless replay suite and regenerate `docs/evaluation_report.md`."""
     os.environ.setdefault("RETRIEVAL_PROFILE", "keyless")  # the retrieval benchmark too: no optional models
+    use_default_models()
     bundle_dir.mkdir(parents=True, exist_ok=True)
     e1_yaml = yaml.safe_load(Path("config/experiments/E1.yaml").read_text(encoding="utf-8"))
     e2_yaml = yaml.safe_load(Path("config/experiments/E2.yaml").read_text(encoding="utf-8"))

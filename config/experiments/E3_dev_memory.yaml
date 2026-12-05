@@ -1,0 +1,21 @@
+experiment_id: "E3_dev_memory"
+name: "Memory fixture (dev only)"
+description: "Memory ON vs OFF on dev cases with the synthetic dev memory fixture (eval/memory_fixture.py). Not a held-out result."
+split: "dev"
+repeats: 1
+memory_fixture: "dev"
+modes:
+  - "c1_single"
+  - "c2_multi"
+variants:
+  - name: "memory_off"
+    reflexion_enabled: false
+    memory_enabled: false
+  - name: "memory_on"
+    reflexion_enabled: false
+    memory_enabled: true
+metrics:
+  - "disposition_accuracy"
+  - "weighted_error_cost"
+  - "false_close_rate"
+  - "cost_usd"

@@ -343,16 +343,9 @@ The tests live in `tests/test_rag_wave3.py`, `tests/test_vector_store.py` and `t
 
 The `;` decomposition is not covered by the benchmark (no query contains `;`), and HyDE was not built.
 
-### Pending: smoke cassettes
+### Smoke cassettes: re-recorded on 2026-12-05
 
-D2 changes what agents retrieve, so the C1/C2 smoke cassettes (v3 and v2) no longer replay. `verify_smoke_replay_gate` fails until they are re-recorded. The user asked not to run the recording in this wave. Re-record command (local Qwen, concurrency 1, about 2.5–3 h):
-
-```bash
-python -m eval.run_eval --config E1 --split dev    --repeats 1 --limit 10 --llm record --cassette eval/cassettes/e1_smoke_v3_10.jsonl.new --concurrency 1 --seed 42
-python -m eval.run_eval --config E1 --split v2_dev --repeats 1 --limit 10 --llm record --cassette eval/cassettes/e1_smoke_10.jsonl.new --concurrency 1 --seed 42
-```
-
-Then move the `.new` files into place, rebuild `eval/baselines/e1_smoke_expected*.json` from a replay, and run `make replay`.
+D2 and the C1 prompt 2.5.0 changed what agents see, so the C1/C2 smoke cassettes (v3 and v2) were re-recorded once with the local Qwen model, and again the same day with `openai/gpt-5-mini` when it became the default agent model. Both replay offline exactly as recorded, and the baselines in `eval/baselines/` match them. Results and caveats are in the 2026-12-05 amendment of `docs/preregistration.md`.
 
 ### Held-out NL check (run once on 2026-12-04 with the user's approval; aggregates only, no row read)
 
@@ -374,3 +367,64 @@ Aggregate diagnostics:
 - **Restricted to the 13 queries with valid labels:** R@1 0.308, R@5 0.423, and 2 abstentions.
 - **Abstention:** the default abstained on 5 of the 28 answerable queries.
 - **Reading:** even on valid labels, recall on unseen natural phrasing is far below the benchmark test split (0.976). The benchmark queries were written by the corpus authors and the pipeline was tuned on them; this held-out set measures generalisation and shows a large gap. With n = 13, the estimate is wide, but the gap is not noise.
+
+## 11. Audit Wave 2: learned encoder, compound queries, RAGAS (2026-12-05)
+
+This section covers `docs/audit/FULL_AUDIT.md` areas 1, 2 and 8. Raw results are in `runs/rag_review/wave2_audit/`.
+
+### Learned bi-encoder: measured, not adopted
+
+Each encoder replaced the LSA dense arm under the current default (MiniLM-L-6 cross-encoder, shortlist 30). Arms are `config/experiments/retrieval/R2b-*.yaml`. Latency was measured on an idle machine.
+
+| Dense arm | Tune nDCG@5 | Test R@5 | Test nDCG@5 | p95 ms | rule_engine, 96 dev cases |
+|---|---:|---:|---:|---:|---:|
+| **LSA (kept)** | 0.910 | 0.976 | 0.911 | 140 | **97.9%** |
+| all-MiniLM-L6-v2 | 0.907 | 0.976 | 0.911 | 148 | 93.8% |
+| bge-small-en-v1.5 | 0.907 | 0.967 | 0.906 | 151 | 93.8% |
+| bge-m3 | 0.907 | 0.967 | 0.906 | 203 | 86.5% |
+
+- **The retrieval rule passes.** Every encoder is within 0.02 of LSA on R@5 and nDCG@5.
+- **The decisions get worse.** MiniLM and bge-small each turn the same 4 benign dev cases into `request_info`. bge-m3 does the same to 11 benign cases. There are no new false closes. C0 is unchanged, except for one bge-m3 case that timed out while the model was loading.
+- **Why:** a `close_benign` worksheet must cite a relevant clause, and agents take their citations from the top results of one merged `;` query. With a bi-encoder, one topic fills all five places and the commercial-verification clause drops out, so the verifier rejects the closure.
+- **Decision: keep LSA.** D4 was rejected for the same kind of flip. As a result, no Qdrant cosine collection was created. The guide's "learned embedding" item stays open.
+
+### Two findings about the default profile
+
+Evaluations and CI use the keyless profile, so they do not show these.
+
+- **The cross-encoder default also loses cases.** On dev, the keyless profile scores 100% for both deterministic modes. The default profile scores 99.0% (C0) and 97.9% (rule_engine), through the same citation effect.
+- **Agent queries miss the latency target.** Agents always send `;` queries, and each one runs several cross-encoder searches: p95 is 528 ms against a 300 ms target. The earlier 153 ms figure was for single queries.
+
+A likely fix for both is to keep the best passage of each sub-query and run the cross-encoder once. It needs the compound labels below to be measured, so it was not made.
+
+### Compound queries: waiting for labels
+
+- `eval/retrieval_bench_compound_draft.jsonl` holds 24 `;`-joined queries written from the corpus outline, with no machine-written labels.
+- Decomposition changes the top-5 on 12 of the 24. Which version is better is unknown until a person labels them.
+- After labelling, measure on/off with:
+
+```bash
+python -m eval.retrieval_eval --bench eval/retrieval_bench_compound_draft.jsonl \
+  --baseline config/experiments/retrieval/R5b-decomposition-off.yaml \
+  --pipeline-config config/experiments/retrieval/R5b-decomposition-on.yaml
+```
+
+- The harness refuses a file that still has unlabelled rows.
+
+### Citations per mode
+
+`tests/test_citations_per_mode.py` checks that every worksheet citation was retrieved in that run, for C0, rule_engine, C1 and C2. In the LLM modes the scripted model insists on citing a real passage it never retrieved, and the citation never reaches the worksheet.
+
+### RAGAS LLM metrics: not calibrated, do not quote
+
+`python -m eval.ragas_llm --mode replay` scores the 20 smoke worksheets (10 dev cases in C1 and C2) with the `google/gemini-3.1-flash-lite` judge. The cassette is `eval/cassettes/ragas_smoke.jsonl`. The worksheets are from the 2026-12-05 `gpt-5-mini` smoke recording.
+
+| Mode | Faithfulness | Same answer, another case's evidence (control) | Answer relevancy |
+|---|---:|---:|---:|
+| C1 | 0.88 | 0.16 | 0.31 |
+| C2 | 0.40 | 0.03 | 0.33 |
+
+- The control is much lower, so the judge does react to the evidence. One C2 case (`ALT-SG3-D0009`) scored no higher on its own evidence than on the control.
+- C2 scores lower than C1. A likely reason, not checked: the C2 reporter writes from the specialists' summaries, so many of its statements are not in the raw tool output used as context.
+- Answer relevancy is low for every worksheet, because it compares a generated question with a fixed one. It does not separate good answers from bad ones here.
+- The judge has no human calibration yet (`docs/audit/HUMAN_TASKS.md`).

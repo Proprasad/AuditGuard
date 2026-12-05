@@ -52,7 +52,7 @@ make start-local / make stop-local   # API + workbench only, from the local venv
 
 - **Benchmark Datasets:** Primary `golden_v3_sg` (`320` scatter-gather cases built from Kaggle IBM AMLworld SCATTER-GATHER attempts, INR with foreign-currency SWIFT legs and Indian bank names: `96` dev under `data/golden_v3_sg/dev/`, `192` held-out under `eval/golden_v3_sg/held_out/`, `32` challenge under `eval/golden_v3_sg/challenge/`; imported from the handover workbooks by `python -m data.generator_v3.import_xlsx`), legacy parametric `golden_v2` (`60` dev / `120` held-out / `30` challenge plus `fresh_holdout`, selected with the `v2_*` split names), `red_team_v2` (`132` attacks + `320` benign memos), and Retrieval Benchmark v2 (`110` queries with `20%` unanswerable).
 - **LLM Execution Modes:** `--llm live | record | replay | offline` via `src/llm/client.py` and `src/llm/replay.py`.
-- **Quality Judge:** `eval/judge.py` (cross-family: local `gemma-4-e2b-it-OptiQ-4bit` judging the Qwen agents, `temperature=0`, blinded worksheets, G1–G7 rubric, position-swap bias test, calibration CLI in `eval/calibration.py`).
+- **Quality Judge:** `eval/judge.py` (cross-family: `google/gemini-3.1-flash-lite` judging the `openai/gpt-5-mini` agents, both via OpenRouter, `temperature=0`, blinded worksheets, G1–G7 rubric, position-swap bias test, calibration CLI in `eval/calibration.py`).
 
 ---
 

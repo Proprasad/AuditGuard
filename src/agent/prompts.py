@@ -13,6 +13,7 @@ import yaml
 from pydantic import Field
 
 from src.config import PROJECT_ROOT
+from src.core.corroboration import TURNOVER_COVER_RATIO
 from src.core.policy import PolicyConfig
 from src.guardrails.guardrails import wrap_untrusted_data
 from src.models import Alert, StrictModel
@@ -38,6 +39,17 @@ class SixSlotPromptSpec(StrictModel):
     six_slot_prompt: SixSlotBody
 
 
+def _fill_numbers(text: str, policy: PolicyConfig) -> str:
+    """Fill the prompt's numbers from config and the deterministic rules, so prompt and code cannot drift apart."""
+    for name, value in (
+        ("lesson_top_k", policy.lesson_retrieval.top_k),
+        ("max_turns", policy.agent_limits.c1_max_turns),
+        ("turnover_multiple", TURNOVER_COVER_RATIO),
+    ):
+        text = text.replace(f"{{{name}}}", str(value))
+    return text
+
+
 @lru_cache
 def load_c1_prompt_spec(path: Path | None = None) -> SixSlotPromptSpec:
     """Load and validate the 6-slot YAML prompt from `config/prompts/c1_investigator.yaml`."""
@@ -57,7 +69,7 @@ def render_c1_system_prompt(
     body = spec.six_slot_prompt
     gb = policy.graph_bounds
     b = policy.budgets
-    constraints_block = "\n".join(f"  - {c}" for c in body.constraints)
+    constraints_block = _fill_numbers("\n".join(f"  - {c}" for c in body.constraints), policy)
     examples_block = "\n".join(f"  - [{ex.name}] {ex.summary}" for ex in body.examples)
     lesson_block = (
         "\n".join(f"  - {les}" for les in lessons)
@@ -75,9 +87,9 @@ def render_c1_system_prompt(
     return (
         f"[PROMPT_VERSION={spec.version} | AGENT={spec.agent}]\n"
         f"1. ROLE:\n  {body.role.strip()}\n\n"
-        f"2. CONTEXT:\n  {body.context.strip()}\n"
+        f"2. CONTEXT:\n  {_fill_numbers(body.context.strip(), policy)}\n"
         f"  Budgets: max_tool_calls={b.max_tool_calls}, max_cost_usd=${b.max_cost_usd_per_case}, "
-        f"max_turns=12. {replan_note}\n"
+        f"max_turns={policy.agent_limits.c1_max_turns}. {replan_note}\n"
         f"  Frozen Reflexion Lessons:\n{lesson_block}\n\n"
         f"3. TASK:\n  {body.task.strip()}\n\n"
         f"4. CONSTRAINTS:\n{constraints_block}\n\n"

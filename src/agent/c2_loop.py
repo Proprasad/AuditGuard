@@ -294,7 +294,7 @@ async def _supervisor_should_replan(
         ],
         model=model_id,
         temperature=spec.temperature,
-        max_tokens=512,
+        max_tokens=spec.max_tokens,  # gpt-5 models count hidden reasoning here; 512 cut replies off
         role="c2_supervisor",
     )
     if resp is None:

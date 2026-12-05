@@ -1,0 +1,11 @@
+id: R2b-minilm-l6
+group: R2b
+base: current
+description: all-MiniLM-L6-v2 bi-encoder (384-d, no prefixes), under the cross-encoder default.
+mode: hybrid_rrf_rerank
+decompose: true
+top_k: 5
+retrieval:
+  dense_encoder: sentence-transformers/all-MiniLM-L6-v2
+  embedding_query_prefix: ''
+  embedding_doc_prefix: ''

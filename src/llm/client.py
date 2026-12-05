@@ -135,6 +135,24 @@ def _parse_chat_response(data: dict[str, Any], requested_model: str, latency_s: 
     )
 
 
+_AGENT_ROLE = {  # prompt-header agent -> config/models.yaml role, where they differ
+    "c2_specialist": "c2_specialists",
+    "c2_reporter_critic": "c2_specialists",
+    "c2_supervisor_reasoning": "c2_supervisor",
+}
+
+
+def reasoning_effort_for(model: str, agent: str) -> str:
+    """`OPENAI_REASONING_EFFORT`, else the calling role's `reasoning_effort` in config/models.yaml, else "low"."""
+    if override := os.getenv("OPENAI_REASONING_EFFORT"):
+        return override
+    models = get_policy().models
+    spec = models.get(_AGENT_ROLE.get(agent, agent))
+    if spec is None or spec.model_id != model:
+        spec = next((s for s in models.values() if s.model_id == model), None)
+    return (spec.reasoning_effort if spec else None) or "low"
+
+
 def _wire_payload(
     *,
     model: str,
@@ -145,6 +163,7 @@ def _wire_payload(
     response_format: Optional[dict[str, Any]],
     seed: Optional[int],
     drop_temperature: bool = False,
+    reasoning_effort: str = "low",
 ) -> dict[str, Any]:
     payload: dict[str, Any] = {
         "model": model,
@@ -153,7 +172,7 @@ def _wire_payload(
     }
     if not drop_temperature and temperature is not None:
         if "gpt-5" in model:
-            payload["reasoning"] = {"effort": os.getenv("OPENAI_REASONING_EFFORT") or "low"}
+            payload["reasoning"] = {"effort": reasoning_effort}
         else:
             payload["temperature"] = float(temperature)
     if tools:
@@ -296,7 +315,7 @@ class LLMClient:
                               seed=seed, tool_count=len(tools or []), call_site="LLMClient.chat") as span:
             span.set_attribute("llm.cassette_key", cassette_key)
             response = await self._chat_once(envelope, cassette_key, chosen_model, messages, tools, norm_temp,
-                                             chosen_max_tokens, response_format, seed)
+                                             chosen_max_tokens, response_format, seed, agent)
             usage = response.usage
             tracing.record_llm_result(
                 span, model=response.model, prompt_tokens=usage.prompt_tokens,
@@ -319,6 +338,7 @@ class LLMClient:
         chosen_max_tokens: int,
         response_format: Optional[dict[str, Any]],
         seed: Optional[int],
+        agent: str = "",
     ) -> ChatResponse:
         if self.mode == "replay":
             replayed = await self.store.lookup(cassette_key)
@@ -333,6 +353,7 @@ class LLMClient:
             max_tokens=chosen_max_tokens,
             response_format=response_format,
             seed=seed,
+            reasoning_effort=reasoning_effort_for(chosen_model, agent),
         )
         response = await self._post_with_retries(payload, chosen_model)
         if self.mode == "record":

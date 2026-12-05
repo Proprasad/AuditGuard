@@ -169,13 +169,20 @@ def _render_limitations_section() -> str:
             "red-team v2 security suite, and the full 110-query Retrieval v2 benchmark without API keys. "
             "It also replays the legacy `golden_v2` 10-case `v2_dev` smoke cassette; the 30-case `fresh_holdout` "
             "live result is archived (C1 prompt 2.2.0). "
-            "All LLM roles default to the local `Qwen3.5-9B-OptiQ-4bit`, and the judge to the local "
-            "`gemma-4-e2b-it-OptiQ-4bit` (cross-family). Full held-out x 3-repeat live LLM E1/E3/E4 sweeps need "
-            "a local server and several days.",
+            "Since 2026-12-05 all agent roles default to `openai/gpt-5-mini` and the judge to "
+            "`google/gemini-3.1-flash-lite` (cross-family), both via OpenRouter; earlier results used local Qwen "
+            "and Gemma. Full held-out x 3-repeat live LLM E1/E3/E4 sweeps have not been run.",
             "5. **Dense Retriever Offline Backend:** In CI without multi-GB neural weights installed, "
             "`compliance-kb` uses L2-normalized float32 SVD semantic embeddings over word + character "
             "3/4-gram + domain concept features; an optional BGE-M3 neural backend can be substituted "
             "when `sentence_transformers` is installed.",
+            "6. **Prompt Rules Mirror The Labelling Logic:** the C1 decision rules "
+            "(`config/prompts/c1_investigator.yaml`) and the C2 reporter rules restate how the datasets were "
+            "labelled (pending documents -> `request_info`; turnover covering the flows at least 5 times -> "
+            "`close_benign`). LLM accuracy therefore partly measures rule following, not independent investigation; "
+            "real cases have no such rule book.",
+            "7. **No Human-Approved Reflexion Lessons:** the script-approved lessons were withdrawn, so playbook-on "
+            "arms run with an empty playbook until a person reviews them (`docs/audit/HUMAN_TASKS.md`).",
             "",
         ]
     )

@@ -25,6 +25,7 @@ from eval.lesson_report import (
     lesson_ablation,
     lesson_report,
 )
+from eval.memory_fixture import maybe_seed_dev_memory
 from eval.metrics import (
     aggregate_mode_metrics,
     cited_evidence_ids,
@@ -681,6 +682,7 @@ def run(
     raw_cases = load_cases(eff_split)
     if lim_v > 0:
         raw_cases = raw_cases[:lim_v]
+    maybe_seed_dev_memory(memory_store, raw_cases, eff_split, exp_config)
     gold_records = [extract_gold_record(c) for c in raw_cases]
     redacted_cases = [{"case_id": c["case_id"], **bank_records.redact_case_for_agent(c)} for c in raw_cases]
     persist_eval = eff_split in DEV_SPLITS
