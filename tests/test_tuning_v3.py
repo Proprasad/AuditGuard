@@ -258,7 +258,7 @@ def test_c2_reporter_gets_versioned_rules_and_corroboration_facts() -> None:
     from src.core.corroboration import corroboration_facts
 
     text = render_c2_reporter_instruction()
-    assert text.startswith("[PROMPT_VERSION=1.0.0 | AGENT=c2_reporter_critic]")
+    assert text.startswith("[PROMPT_VERSION=1.1.0 | AGENT=c2_reporter_critic]")
     assert "corroboration.pending_documents" in text and "corroborated_benign" in text
     profile = {**_root(), "kyc_notes": "Declared business activity; KYC refresh pending."}
     facts = corroboration_facts(ROOT, [profile], [PATH], SCATTER_GATHER, {})
