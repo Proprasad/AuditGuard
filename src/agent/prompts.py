@@ -30,6 +30,8 @@ class SixSlotBody(StrictModel):
     task: str
     constraints: list[str] = Field(min_length=1)
     format: str
+    # ReFLECT "Language": tone and audience (C1 2.6.0+); rendered after FORMAT when present.
+    language: str = ""
     examples: list[PromptExample] = Field(default_factory=list)
 
 
@@ -94,7 +96,8 @@ def render_c1_system_prompt(
         f"3. TASK:\n  {body.task.strip()}\n\n"
         f"4. CONSTRAINTS:\n{constraints_block}\n\n"
         f"5. FORMAT:\n  {body.format.strip()}\n\n"
-        f"6. EXAMPLES:\n{examples_block}"
+        + (f"6. LANGUAGE & AUDIENCE:\n  {body.language.strip()}\n\n" if body.language.strip() else "")
+        + f"{7 if body.language.strip() else 6}. EXAMPLES:\n{examples_block}"
     )
 
 
