@@ -200,10 +200,9 @@ def test_magic_numbers_live_in_policy_with_unchanged_values() -> None:
     assert (lim.c1_max_turns, lim.c2_specialist_max_turns) == (12, 4)
     assert (lim.c2_replan_handoff_budget, lim.c2_replan_max_turns) == (2, 2)
     assert p.approval.token_ttl_seconds == 900
-    assert (p.reflector.temperature, p.reflector.max_tokens) == (Decimal("0.1"), 512)
+    assert (p.reflector.temperature, p.reflector.max_tokens) == (Decimal("0.1"), 2048)
     r = p.retrieval
     assert (r.bm25_k1, r.bm25_b) == (Decimal("1.5"), Decimal("0.75"))
-    assert (r.dense_blend.svd, r.dense_blend.subword) == (Decimal("0.40"), Decimal("0.60"))
     w = r.rerank_weights
     assert (w.rrf, w.bm25, w.dense, w.coverage, w.bigram, w.title, w.id_hit) == tuple(
         Decimal(x) for x in ("0.35", "0.25", "0.20", "0.10", "0.06", "0.04", "0.35")
@@ -338,19 +337,20 @@ def _sample(name: str, labels: dict[str, str]) -> float:
 
 @pytest.mark.asyncio
 async def test_mcp_tool_metrics_and_correlation_meta(isolated_operational_db: Any, monkeypatch: Any) -> None:
-    import fastmcp
+    from mcp import ClientSession
 
     from src.mcp_servers.client import call_mcp_tool
     from src.observability.correlation import bind_correlation_id
 
+    # The MCP request `_meta` the server receives on every tools/call (the session the adapter tools invoke).
     seen: list[Any] = []
-    real_call = fastmcp.Client.call_tool
+    real_call = ClientSession.call_tool
 
-    async def spy(self: Any, name: str, arguments: Any = None, **kw: Any) -> Any:
+    async def spy(self: Any, name: str, arguments: Any = None, *args: Any, **kw: Any) -> Any:
         seen.append(kw.get("meta"))
-        return await real_call(self, name, arguments, **kw)
+        return await real_call(self, name, arguments, *args, **kw)
 
-    monkeypatch.setattr(fastmcp.Client, "call_tool", spy)
+    monkeypatch.setattr(ClientSession, "call_tool", spy)
     ok_labels = {"server": "compliance-kb", "tool": "get_clause_by_id", "status": "ok"}
     err_labels = {"server": "compliance-kb", "tool": "get_clause_by_id", "status": "CLAUSE_NOT_FOUND"}
     calls = "auditguard_mcp_tool_calls_total"
@@ -362,7 +362,7 @@ async def test_mcp_tool_metrics_and_correlation_meta(isolated_operational_db: An
     assert _sample("auditguard_mcp_tool_calls_total", ok_labels) == ok0 + 1
     assert _sample("auditguard_mcp_tool_calls_total", err_labels) == err0 + 1
     dur = {"server": "compliance-kb", "tool": "get_clause_by_id"}
-    assert _sample("auditguard_mcp_tool_duration_seconds_count", dur) >= 2
+    assert _sample("auditguard_tool_latency_seconds_count", dur) >= 2
     assert seen and all(m == {"correlation_id": "mcp-corr-0001"} for m in seen)
 
 
@@ -384,10 +384,11 @@ async def test_llm_call_metrics_recorded_for_replayed_calls(tmp_path: Any) -> No
                     transport=httpx.MockTransport(handler))
     labels = {"model": "openai/gpt-5-mini", "mode": "record", "status": "ok"}
     before = _sample("auditguard_llm_calls_total", labels)
-    tok_before = _sample("auditguard_llm_tokens_total", {"model": "openai/gpt-5-mini", "kind": "prompt"})
+    prompt = {"model": "openai/gpt-5-mini", "role": "none", "direction": "prompt"}
+    tok_before = _sample("auditguard_llm_tokens_total", prompt)
     await rec.chat([{"role": "user", "content": "hi"}], model="openai/gpt-5-mini")
     assert _sample("auditguard_llm_calls_total", labels) == before + 1
-    assert _sample("auditguard_llm_tokens_total", {"model": "openai/gpt-5-mini", "kind": "prompt"}) == tok_before + 100
+    assert _sample("auditguard_llm_tokens_total", prompt) == tok_before + 100
 
     rep = LLMClient(mode="replay", cassette_path=cas, run_id="m2", runs_dir=tmp_path, api_key="")
     rep_labels = {"model": "openai/gpt-5-mini", "mode": "replay", "status": "ok"}
@@ -558,72 +559,24 @@ def test_start_stop_scripts_are_executable_and_documented() -> None:
         assert f"\n{target}" in makefile, target
 
 
-# --------------------------------------------------------------------------- AG-33 Postgres service logins
+# --------------------------------------------------------------------------- SQLite-only persistence
 
 
-def test_restricted_service_logins_skip_schema_ddl(monkeypatch: Any) -> None:
-    from contextlib import contextmanager
-
-    from src.db import database
-
-    calls: list[str] = []
-
-    class FakePg:
-        def __init__(self, can_create: bool) -> None:
-            self.can_create = can_create
-
-        def execute(self, sql: str, _params: Any = ()) -> Any:
-            calls.append(sql)
-            row = (self.can_create,)
-            return type("Cur", (), {"fetchone": staticmethod(lambda: row)})()
-
-        def executescript(self, _sql: str) -> None:
-            calls.append("DDL")
-
-        def executemany(self, _sql: str, _rows: Any) -> None:
-            calls.append("SEED")
-
-    for can_create, expect_ddl in ((False, False), (True, True)):
-        calls.clear()
-        fake = FakePg(can_create)
-
-        @contextmanager
-        def fake_db(fake: FakePg = fake) -> Any:
-            yield fake
-
-        monkeypatch.setattr(database, "use_postgres_active", lambda: True)
-        monkeypatch.setattr(database, "get_db", fake_db)
-        database.init_db(force=True)
-        assert any("has_schema_privilege" in c for c in calls)
-        assert ("DDL" in calls and "SEED" in calls) is expect_ddl
-
-
-def test_compose_gives_mcp_data_services_their_own_restricted_logins() -> None:
+def test_compose_data_services_share_one_sqlite_volume_without_postgres() -> None:
     from pathlib import Path
 
     import yaml
 
-    svc = yaml.safe_load(Path("docker-compose.yml").read_text(encoding="utf-8"))["services"]
-    cw, ro = svc["mcp-case-actions"]["environment"], svc["mcp-bank-records"]["environment"]
-    assert cw["POSTGRES_USER"] == "auditguard_case_writer"
-    assert "POSTGRES_CASE_WRITER_PASSWORD" in cw["POSTGRES_PASSWORD"]
-    assert ro["POSTGRES_USER"] == "auditguard_ro" and "POSTGRES_RO_PASSWORD" in ro["POSTGRES_PASSWORD"]
-    pg = svc["postgres"]
-    assert any("init_db_roles.sh" in v for v in pg["volumes"])
-    assert {"POSTGRES_RO_PASSWORD", "POSTGRES_CASE_WRITER_PASSWORD"} <= set(pg["environment"])
-    env_example = Path(".env.example").read_text(encoding="utf-8")
-    init_env = Path("scripts/init_env.py").read_text(encoding="utf-8")
-    for key in ("POSTGRES_RO_PASSWORD", "POSTGRES_CASE_WRITER_PASSWORD"):
-        assert f"{key}=CHANGE_ME" in env_example and f'"{key}"' in init_env
-    roles_sh = Path("scripts/init_db_roles.sh").read_text(encoding="utf-8")
-    assert "LOGIN PASSWORD" in roles_sh
-    ddl = Path("scripts/init_db.sql").read_text(encoding="utf-8")
-    assert "REVOKE ALL ON revoked_tokens FROM auditguard_case_writer" in ddl
-    assert ddl.index("REVOKE ALL ON users FROM auditguard_ro, auditguard_case_writer") > ddl.index(
-        "GRANT SELECT ON ALL TABLES"
-    ), (
-        "the REVOKE must follow the blanket GRANT, because init_db.sql is re-run at every owner start-up"
-    )
+    compose = yaml.safe_load(Path("docker-compose.yml").read_text(encoding="utf-8"))
+    svc = compose["services"]
+    assert "postgres" not in svc
+    for name in ("api", "mcp-bank-records", "mcp-case-actions"):
+        assert svc[name]["environment"]["SQLITE_DB_PATH"] == "/app/var/auditguard.db", name
+        assert "auditguard_db:/app/var" in svc[name]["volumes"], name
+        assert not any(k.startswith(("POSTGRES_", "USE_POSTGRES")) for k in svc[name]["environment"]), name
+    assert "auditguard_db" in compose["volumes"]
+    for path in (".env.example", "scripts/init_env.py", "docker-compose.yml", "pyproject.toml"):
+        assert "postgres" not in Path(path).read_text(encoding="utf-8").lower(), path
 
 
 # --------------------------------------------------------------------------- AG-28 stale running threads
@@ -849,16 +802,19 @@ def test_default_retrieval_backend_is_builtin() -> None:
     from src.config import get_policy
 
     r = get_policy().retrieval
-    assert r.backend == "builtin"
-    assert r.embedding_model and r.reranker_model
+    assert r.backend == "builtin", "builtin = the models named by dense_encoder / reranker"
+    assert r.dense_encoder == "sentence-transformers/all-MiniLM-L6-v2" and r.embedding_model and r.reranker_model
 
 
-def test_neural_backend_falls_back_to_builtin_when_rag_extra_missing(monkeypatch: Any) -> None:
+def test_neural_backend_fails_closed_when_rag_extra_missing(monkeypatch: Any) -> None:
+    """No fallback (2026-12-05): a configured neural backend that cannot load fails the search."""
+    import pytest
+
     from src.mcp_servers import compliance_kb, neural_retrieval
 
     idx = compliance_kb.get_regulatory_index()
     query = "structuring cash deposits below the CTR threshold"
-    builtin = [c.clause_id for c in idx.search(query, top_k=5)]
+    assert idx.search(query, top_k=5), "the shipped pipeline (MiniLM in Qdrant + cross-encoder) ranks"
 
     def unavailable(*_a: Any, **_k: Any) -> Any:
         raise neural_retrieval.NeuralBackendUnavailable("sentence-transformers not installed")
@@ -866,41 +822,51 @@ def test_neural_backend_falls_back_to_builtin_when_rag_extra_missing(monkeypatch
     monkeypatch.setattr(neural_retrieval, "get_neural_retriever", unavailable)
     compliance_kb.set_backend_override("neural")
     try:
-        assert [c.clause_id for c in idx.search(query, top_k=5)] == builtin
+        with pytest.raises(compliance_kb.RetrievalBackendUnavailable):
+            idx.search(query, top_k=5)
     finally:
         compliance_kb.set_backend_override(None)
 
 
 def test_neural_backend_ranks_with_embeddings_and_cross_encoder(monkeypatch: Any) -> None:
-    from src.mcp_servers import compliance_kb, neural_retrieval
+    import numpy as np
+
+    from src.mcp_servers import compliance_kb, neural_retrieval, vector_store
 
     idx = compliance_kb.get_regulatory_index()
     target = len(idx.clauses) - 1
 
     class StubNeural:
-        def dense_scores_all(self, _query: str) -> list[float]:
-            return [1.0 if i == target else 0.01 for i in range(len(idx.clauses))]
+        has_encoder = True  # both neural parts present (backend: neural)
+        has_reranker = True
+
+        def doc_embeddings(self) -> Any:  # what is ingested into (embedded) Qdrant
+            return np.array([[1.0, 0.0] if i == target else [0.0, 1.0] for i in range(len(idx.clauses))])
+
+        def query_embedding(self, _query: str) -> list[float]:
+            return [1.0, 0.0]
 
         def rerank(self, _query: str, candidates: list[int]) -> list[tuple[int, float]]:
             return sorted(((i, 0.99 if i == target else 0.10) for i in candidates), key=lambda x: -x[1])
 
     monkeypatch.setattr(neural_retrieval, "get_neural_retriever", lambda *_a, **_k: StubNeural())
     compliance_kb.set_backend_override("neural")
+    vector_store._SEARCHERS.clear()  # a fresh in-memory Qdrant, ingested with the stub's vectors
     try:
         hits = idx.search("suspicious transaction report filing obligations FIU-IND", top_k=3)
     finally:
         compliance_kb.set_backend_override(None)
+        vector_store._SEARCHERS.clear()
     assert hits and hits[0].clause_id == idx.clauses[target].clause_id and hits[0].relevance_score == 0.99
 
 
-def test_query_expansion_table_is_frozen() -> None:
+def test_stopword_list_is_frozen() -> None:
     from src.config import get_policy
     from src.core.canonical import canonical_sha256
-    from src.mcp_servers.compliance_kb import _STOPWORDS, DOMAIN_CONCEPTS
+    from src.mcp_servers.compliance_kb import _STOPWORDS
 
-    tables = {"concepts": DOMAIN_CONCEPTS, "stopwords": sorted(_STOPWORDS)}
-    assert canonical_sha256(tables) == get_policy().retrieval.expansion_table_sha256, (
-        "the hand-written synonym table changed: re-measure retrieval, then update retrieval.expansion_table_sha256"
+    assert canonical_sha256({"stopwords": sorted(_STOPWORDS)}) == get_policy().retrieval.stopwords_sha256, (
+        "the hand-written BM25 stopword list changed: re-measure retrieval, then update retrieval.stopwords_sha256"
     )
 
 

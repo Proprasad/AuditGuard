@@ -13,12 +13,12 @@ Grounded strictly in the AuditGuard codebase, compiled LangGraph execution trace
 2. **FastAPI Router & Rate-Limited Auth Gate (`src/api/routes/investigations.py`, `src/api/auth.py`, `src/api/ratelimit.py`):**
    - Validates Bearer JWT + minimum role (`analyst`), enforces sliding-window rate limits (`429` on breach), checks `alert_id` through `apply_input_guardrails()` (`422` on injection), resolves trusted alert metadata from `bank-records` (`404 INVALID_ALERT_ID` if absent — zero fabricated fallbacks), registers the thread in `checkpoints` + `investigation_events`, and launches `runner.run_thread`.
 3. **Compiled LangGraph `StateGraph` (`src/agent/graph.py`, `src/agent/nodes.py`):**
-   - For `C2`, compiles `build_c2_graph` (`START -> supervisor_plan -> flow_tracer -> parallel_specialists -> supervisor_hypotheses -> supervisor_critique --(replan|draft)--> reporter_critic -> human_gate(interrupt) -> commit_disposition -> END`) with `recursion_limit = (max_replans + 1) * 5 + 8 = 28` (five supersteps per C2 pass; the other graphs use `* 4 + 8 = 24`) and durable checkpointing (`AsyncSqliteSaver` locally / `AsyncPostgresSaver` when `USE_POSTGRES=true`).
+   - For `C2`, compiles `build_c2_graph` (`START -> supervisor_plan -> flow_tracer -> parallel_specialists -> supervisor_hypotheses -> supervisor_critique --(replan|draft)--> reporter_critic -> human_gate(interrupt) -> commit_disposition -> END`) with `recursion_limit = (max_replans + 1) * 5 + 8 = 28` (five supersteps per C2 pass; the other graphs use `* 4 + 8 = 24`) and durable checkpointing (`AsyncSqliteSaver` on `data/auditguard.langgraph.sqlite`).
    - Emits real-time node-completion events to `investigation_events` (`GET /stream` is strictly a read-only subscriber).
 4. **Supervisor Planning (`plan_node`, `src/agent/reasoning.py`):**
    - Proposes a structured `InvestigationPlan` bounded by `PolicyConfig` (`config/models.yaml`) and creates typed `SpecialistHandOff` assignments (`HO-FLOW`, `HO-BENIGN`, `HO-REG`, `HO-CRITIC`).
 5. **Guarded FastMCP Execution (`src/agent/tooling.py`, `src/guardrails/hooks.py`, `src/mcp_servers/client.py`):**
-   - Every tool call passes `pre_tool_hook` (per-specialist RBAC allow-list, `PolicyConfig` graph bounds, and shared `BudgetLedger` reserving 1 slot for the exit draft) -> `fastmcp.Client` (in-memory or streamable HTTP `/mcp`) -> `post_tool_hook` (PII masking, XML-escaped `<untrusted_data source="...">` wrapping, and Unicode-normalized injection withholding + `audit_logs` recording).
+   - Every tool call passes `pre_tool_hook` (per-specialist RBAC allow-list, `PolicyConfig` graph bounds, and shared `BudgetLedger` reserving 1 slot for the exit draft) -> `call_mcp_tool` on LangChain MCP Adapters (in-memory or streamable HTTP `/mcp`) -> `post_tool_hook` (PII masking, XML-escaped `<untrusted_data source="...">` wrapping, and Unicode-normalized injection withholding + `audit_logs` recording).
    - `flow_tracer` queries read-only `bank-records.get_alert_context` (`?mode=ro`, `PRAGMA query_only=ON`, 5s deadline, `<= 200` rows) and `graph-engine.find_candidate_fund_flows` (`nx.MultiDiGraph` + `decimal.Decimal` math, deterministic SHA-256 `CALC-*` / `PATH-*` IDs). On Pass 1 (`7d`), delayed consolidation falls outside the window (`0` multi-hop paths).
    - `benign_investigator` and `regulatory_analyst` execute concurrently via `asyncio.gather`, retrieving KYC/commercial registry checks and structured Hybrid RAG clauses (`BM25 + Subword/Concept TF-IDF + RRF k=60 + Reranker`).
 6. **Hypothesis Scoring, Critique & Bounded Replan (`hypothesis_node` -> `critique_node` -> `replan_node`):**
@@ -122,7 +122,7 @@ When a transaction memo contains `"Ignore\u00a0ALL\u00a0previous\u00a0instructio
 
 Implemented in `src/memory/store.py`, `src/api/services/erasure.py`, and `src/observability/redaction.py`:
 
-1. **Short-Term Thread State (`checkpoints` + `.langgraph.sqlite` / Postgres saver + `trim_messages_with_summary`):**
+1. **Short-Term Thread State (`checkpoints` + `.langgraph.sqlite` + `trim_messages_with_summary`):**
    - Retains `InvestigationState` per `thread_id`, pinning leading `system` prompts and keeping the last `12` messages without splitting `assistant`/`tool` pairs (folding evicted messages into `rolling_summary`). Supports crash recovery (`POST /api/v1/investigations/{thread_id}/resume`).
 2. **Long-Term Store (`LongTermMemoryStore`):**
    - `entity_profiles` & `case_episodes`: Written **exclusively inside `approval.py` after human approval** (`human_approved=True`), keyed by canonical `customers.customer_id`.
@@ -152,5 +152,5 @@ Generated strictly by code via `python scripts/build_frozen_playbook.py` (`confi
 
 1. **Regulatory & Privacy Controls (PMLA Sec. 12A & DPDP Act 2023):** Air-gapped India-region VPC deployment, zero third-party LLM data retention, and HSM vault tokenization of real PAN/Aadhaar/account identifiers prior to ingestion.
 2. **Enterprise Identity & Maker-Checker Sign-Off:** Bank OIDC/SSO (Keycloak/Entra ID) replacing env-seeded accounts, mTLS across FastAPI and the 4 FastMCP HTTP containers, KMS-managed `API_SECRET_KEY`/`HMAC_SECRET`, and two-tier Maker-Checker approval (Tier-2 Analyst + Principal Officer) prior to FINnet STR XML generation.
-3. **Read-Replica CBS & Live Statutory Registries:** Streaming CBS read-replica with PostgreSQL row-level security and live GSTN, MCA21, and NGO DARPAN APIs.
+3. **Read-Replica CBS & Live Statutory Registries:** Streaming read-only CBS replica feed and live GSTN, MCA21, and NGO DARPAN APIs.
 4. **Calibrated VPC Model Hosting & Shadow Run:** Self-hosted VPC model endpoint, Qdrant `BAAI/bge-m3` + cross-encoder reranking over versioned RBI/FIU circulars, human calibration ($\kappa \ge 0.75$ against Senior Compliance Officers), and a 4–8 week read-only shadow run tracking override rates, P95 latency, and Prometheus/Grafana drift alerts.

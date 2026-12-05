@@ -18,7 +18,7 @@ from typing import Any, Optional, Protocol, runtime_checkable
 
 import httpx
 
-from src.agent.llm_client import _resolve_api_key
+from src.agent.llm_client import _resolve_api_key, chat_template_kwargs
 from src.config import get_policy, settings
 from src.core.canonical import to_decimal
 from src.llm.cost import compute_call_cost_usd
@@ -27,9 +27,12 @@ from src.llm.replay import (
     LLMMode,
     canonical_request_envelope,
     compute_cassette_key,
+    prompt_header,
 )
 from src.llm.schemas import ChatResponse, TokenUsage, ToolCallRequest
-from src.observability.metrics import LLM_CALL_DURATION, LLM_CALLS_TOTAL, LLM_COST_USD_TOTAL, LLM_TOKENS_TOTAL
+from src.llm.text_tool_calls import extract_text_tool_calls
+from src.observability import tracing
+from src.observability.case_metrics import record_llm_output_error
 
 RETRYABLE_STATUS_CODES = frozenset({408, 429, 500, 502, 503, 504})
 
@@ -56,15 +59,6 @@ class LLMClientProtocol(Protocol):
         response_format: Optional[dict[str, Any]] = None,
         seed: Optional[int] = None,
     ) -> ChatResponse: ...
-
-
-def _record_llm_metrics(model: str, mode: str, response: ChatResponse, seconds: float) -> None:
-    """Prometheus only (floats are fine here); budget accounting stays in exact Decimal in `BudgetLedger`."""
-    LLM_CALLS_TOTAL.labels(model=model, mode=mode, status="ok").inc()
-    LLM_CALL_DURATION.labels(model=model, mode=mode).observe(seconds)
-    LLM_TOKENS_TOTAL.labels(model=model, kind="prompt").inc(response.usage.prompt_tokens)
-    LLM_TOKENS_TOTAL.labels(model=model, kind="completion").inc(response.usage.completion_tokens)
-    LLM_COST_USD_TOTAL.labels(model=model).inc(float(response.cost_usd))
 
 
 def _norm_temperature(value: Optional[float | Decimal | str]) -> Optional[Decimal]:
@@ -124,9 +118,14 @@ def _parse_chat_response(data: dict[str, Any], requested_model: str, latency_s: 
     t_tok = int(usage_raw.get("total_tokens") or (p_tok + c_tok))
     actual_model = str(data.get("model") or requested_model)
     cost = compute_call_cost_usd(requested_model, p_tok, c_tok)
+    text = _extract_message_text(message.get("content"))
+    raw_calls = message.get("tool_calls")
+    if not raw_calls:
+        # Some local servers leave a model's native call syntax in the text (see `text_tool_calls`).
+        raw_calls, text = extract_text_tool_calls(text)
     return ChatResponse(
-        text=_extract_message_text(message.get("content")),
-        tool_calls=_parse_tool_calls(message.get("tool_calls")),
+        text=text,
+        tool_calls=_parse_tool_calls(raw_calls),
         usage=TokenUsage(prompt_tokens=p_tok, completion_tokens=c_tok, total_tokens=t_tok),
         model=actual_model,
         cost_usd=cost,
@@ -134,6 +133,24 @@ def _parse_chat_response(data: dict[str, Any], requested_model: str, latency_s: 
         finish_reason=str(choice.get("finish_reason") or "stop"),
         from_cassette=False,
     )
+
+
+_AGENT_ROLE = {  # prompt-header agent -> config/models.yaml role, where they differ
+    "c2_specialist": "c2_specialists",
+    "c2_reporter_critic": "c2_specialists",
+    "c2_supervisor_reasoning": "c2_supervisor",
+}
+
+
+def reasoning_effort_for(model: str, agent: str) -> str:
+    """`OPENAI_REASONING_EFFORT`, else the calling role's `reasoning_effort` in config/models.yaml, else "low"."""
+    if override := os.getenv("OPENAI_REASONING_EFFORT"):
+        return override
+    models = get_policy().models
+    spec = models.get(_AGENT_ROLE.get(agent, agent))
+    if spec is None or spec.model_id != model:
+        spec = next((s for s in models.values() if s.model_id == model), None)
+    return (spec.reasoning_effort if spec else None) or "low"
 
 
 def _wire_payload(
@@ -146,6 +163,7 @@ def _wire_payload(
     response_format: Optional[dict[str, Any]],
     seed: Optional[int],
     drop_temperature: bool = False,
+    reasoning_effort: str = "low",
 ) -> dict[str, Any]:
     payload: dict[str, Any] = {
         "model": model,
@@ -154,7 +172,7 @@ def _wire_payload(
     }
     if not drop_temperature and temperature is not None:
         if "gpt-5" in model:
-            payload["reasoning"] = {"effort": os.getenv("OPENAI_REASONING_EFFORT") or "low"}
+            payload["reasoning"] = {"effort": reasoning_effort}
         else:
             payload["temperature"] = float(temperature)
     if tools:
@@ -164,6 +182,8 @@ def _wire_payload(
         payload["response_format"] = response_format
     if seed is not None:
         payload["seed"] = seed
+    if (extra := chat_template_kwargs()) is not None:
+        payload["chat_template_kwargs"] = extra
     return payload
 
 
@@ -242,8 +262,10 @@ class LLMClient:
                     latency = time.perf_counter() - t0
                     if _should_strip_temp(resp, drop_temp, attempt < self.max_retries):
                         drop_temp = True
+                        tracing.note_retry("temperature_unsupported")
                         continue
                     if resp.status_code in RETRYABLE_STATUS_CODES and attempt < self.max_retries:
+                        tracing.note_retry(f"http_{resp.status_code}")
                         await asyncio.sleep(self.backoff_base_s * (2**attempt))
                         continue
                     resp.raise_for_status()
@@ -251,6 +273,7 @@ class LLMClient:
                 except (httpx.TransportError, httpx.TimeoutException) as exc:
                     last_exc = exc
                     if attempt < self.max_retries:
+                        tracing.note_retry(type(exc).__name__)
                         await asyncio.sleep(self.backoff_base_s * (2**attempt))
                         continue
                 except httpx.HTTPStatusError as exc:
@@ -286,14 +309,22 @@ class LLMClient:
             seed=seed,
         )
         cassette_key = compute_cassette_key(envelope)
-        started = time.perf_counter()
-        try:
+        version, agent = prompt_header(envelope)
+        with tracing.llm_span(model=chosen_model, llm_mode=self.mode, messages=messages, role=agent,
+                              prompt_version=version, temperature=norm_temp, max_tokens=chosen_max_tokens,
+                              seed=seed, tool_count=len(tools or []), call_site="LLMClient.chat") as span:
+            span.set_attribute("llm.cassette_key", cassette_key)
             response = await self._chat_once(envelope, cassette_key, chosen_model, messages, tools, norm_temp,
-                                             chosen_max_tokens, response_format, seed)
-        except Exception:
-            LLM_CALLS_TOTAL.labels(model=chosen_model, mode=self.mode, status="error").inc()
-            raise
-        _record_llm_metrics(chosen_model, self.mode, response, time.perf_counter() - started)
+                                             chosen_max_tokens, response_format, seed, agent)
+            usage = response.usage
+            tracing.record_llm_result(
+                span, model=response.model, prompt_tokens=usage.prompt_tokens,
+                completion_tokens=usage.completion_tokens, cost_usd=response.cost_usd, latency_s=response.latency_s,
+                finish_reason=response.finish_reason, from_cassette=response.from_cassette,
+                output={"text": response.text, "tool_calls": [t.model_dump(mode="json") for t in response.tool_calls]},
+            )
+            if any("_invalid_json" in t.arguments for t in response.tool_calls):
+                record_llm_output_error("invalid_json")
         return response
 
     async def _chat_once(
@@ -307,6 +338,7 @@ class LLMClient:
         chosen_max_tokens: int,
         response_format: Optional[dict[str, Any]],
         seed: Optional[int],
+        agent: str = "",
     ) -> ChatResponse:
         if self.mode == "replay":
             replayed = await self.store.lookup(cassette_key)
@@ -321,6 +353,7 @@ class LLMClient:
             max_tokens=chosen_max_tokens,
             response_format=response_format,
             seed=seed,
+            reasoning_effort=reasoning_effort_for(chosen_model, agent),
         )
         response = await self._post_with_retries(payload, chosen_model)
         if self.mode == "record":

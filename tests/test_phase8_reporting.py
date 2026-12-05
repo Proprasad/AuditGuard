@@ -118,7 +118,7 @@ def test_makefile_and_docs_aligned_with_v3_codebase() -> None:
         assert stale not in readme
 
     arch = Path("docs/architecture.md").read_text(encoding="utf-8")
-    for component in ("OpenRouterClient", "CassetteStore", "corroboration.py", "Verifier v2", "165 Passages"):
+    for component in ("OpenRouterClient", "CassetteStore", "corroboration.py", "Verifier v2", "167 Passages"):
         assert component in arch
 
     threat = Path("docs/threat_model.md").read_text(encoding="utf-8")

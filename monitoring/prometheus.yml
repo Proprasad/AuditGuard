@@ -5,8 +5,26 @@ global:
 rule_files:
   - "/etc/prometheus/alerts.yml"
 
+# Targets are Compose service names. The bearer token is METRICS_TOKEN from .env, written to this file when the
+# container starts (docker-compose.yml). The MCP servers are scraped too: retrieval runs in compliance-kb's process.
 scrape_configs:
-  - job_name: "auditguard-local-api"
-    static_configs:
-      - targets: ["host.docker.internal:8000"]
+  - job_name: "auditguard-api"
     metrics_path: "/metrics"
+    authorization:
+      credentials_file: /tmp/metrics_token
+    static_configs:
+      - targets: ["api:8000"]
+
+  - job_name: "auditguard-mcp"
+    metrics_path: "/metrics"
+    authorization:
+      credentials_file: /tmp/metrics_token
+    static_configs:
+      - targets: ["mcp-compliance-kb:8010"]
+        labels: { mcp_server: "compliance-kb" }
+      - targets: ["mcp-graph-engine:8011"]
+        labels: { mcp_server: "graph-engine" }
+      - targets: ["mcp-bank-records:8012"]
+        labels: { mcp_server: "bank-records" }
+      - targets: ["mcp-case-actions:8013"]
+        labels: { mcp_server: "case-actions" }

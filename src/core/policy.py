@@ -19,6 +19,7 @@ import yaml
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator, model_validator
 
 from src.core.canonical import to_decimal, to_money, to_ratio, to_usd
+from src.core.reporting_policy import ReportingPolicy
 
 
 class PolicyConfigError(ValueError):
@@ -37,11 +38,13 @@ class _Strict(BaseModel):
 
 
 class ModelSpec(_Strict):
-    provider: str
     model_id: str
     temperature: Decimal
     max_tokens: int = Field(gt=0)
     reasoning_effort: str | None = None
+    # How JSON output is requested where a caller asks for it (the judge): `json_schema` sends the output model's
+    # schema so the server constrains decoding (small local models nest fields wrongly under plain JSON mode).
+    response_format: Literal["json_object", "json_schema"] = "json_object"
 
     @field_validator("temperature", mode="before")
     @classmethod
@@ -162,11 +165,6 @@ class LessonRetrieval(_Strict):
     min_overlap: int = Field(gt=0)
 
 
-class DenseBlend(_Strict):
-    svd: Decimal
-    subword: Decimal
-
-
 class RerankWeights(_Strict):
     rrf: Decimal
     bm25: Decimal
@@ -189,21 +187,61 @@ class AbstentionThresholds(_Strict):
     low_term_dense_min: Decimal
 
 
+class DecompositionPolicy(_Strict):
+    """Compound-query decomposition in `search_regulations` (full query + sub-queries merged by weighted RRF)."""
+
+    separators: tuple[str, ...] = (";",)
+    min_part_chars: int = Field(default=8, ge=1)
+    max_parts: int = Field(default=3, ge=2)
+    full_query_weight: Decimal = Decimal("1.4")
+    sub_query_weight: Decimal = Decimal("0.8")
+    full_query_top_k: int = Field(default=8, ge=1)
+    sub_query_top_k: int = Field(default=6, ge=1)
+
+
 class RetrievalPolicy(_Strict):
     backend: Literal["builtin", "neural"] = "builtin"
     embedding_model: str
     reranker_model: str
     embedding_query_prefix: str = ""
-    expansion_table_sha256: str
+    stopwords_sha256: str
     rrf_k: int
     top_k_dense: int
     top_k_bm25: int
     top_k_final: int
     bm25_k1: Decimal
     bm25_b: Decimal
-    dense_blend: DenseBlend
     rerank_weights: RerankWeights
     abstention: AbstentionThresholds
+    # `dense_encoder` / `reranker` pick the dense arm and the final ranking independently of `backend`
+    # (`backend: neural` still means `embedding_model` + `reranker_model`). The LSA arm ("builtin") was removed on
+    # 2026-12-05, so the dense arm is always a sentence-transformers model.
+    dense_encoder: str = "sentence-transformers/all-MiniLM-L6-v2"
+    embedding_doc_prefix: str = ""  # passage-side prefix for asymmetric encoders (e5: "passage: ")
+    reranker: str = "weighted"  # "weighted" (feature sum), "none" (RRF order) or a cross-encoder model id
+    rerank_shortlist: int = Field(default=15, ge=1)  # RRF candidates passed to the final ranking
+    abstention_signal: Literal["builtin", "reranker"] = "builtin"
+    reranker_abstain_min: Decimal = Decimal("0")  # top cross-encoder score below this abstains (signal=reranker)
+    keep_short_number_tokens: bool = False  # keep 1-character digit tokens ("Rule 9", "3(1)(b)")
+    # Narrower variant: keep a 1-digit token only right after one of these words ("Rule 9", "Section 3"); empty = off.
+    section_number_words: tuple[str, ...] = ()
+    query_filter: Literal["none", "doc_family_rules"] = "none"
+    # passage_id prefix -> query words that restrict retrieval to that document family (query_filter rules)
+    doc_family_triggers: dict[str, tuple[str, ...]] = Field(default_factory=dict)
+    decomposition: DecompositionPolicy = Field(default_factory=DecompositionPolicy)
+    # Dense candidates come from Qdrant (required since 2026-12-05; "numpy" exists only for experiment arms).
+    vector_store: Literal["numpy", "qdrant"] = "qdrant"
+    qdrant_collection_prefix: str = "compliance_kb"
+    qdrant_hnsw_ef: int = Field(default=256, ge=16)
+
+    @field_validator("dense_encoder")
+    @classmethod
+    def _no_lsa(cls, v: str) -> str:
+        if v.strip().lower() in ("", "builtin", "lsa"):
+            raise ValueError(
+                "the LSA dense arm was removed (2026-12-05): dense_encoder must name a sentence-transformers model"
+            )
+        return v
 
 
 class AgentLimits(_Strict):
@@ -211,6 +249,11 @@ class AgentLimits(_Strict):
     c2_specialist_max_turns: int = Field(gt=0)
     c2_replan_handoff_budget: int = Field(gt=0)
     c2_replan_max_turns: int = Field(gt=0)
+    # How many times a rejected `finish` (schema or verifier) may be repaired before the forced request_info.
+    c1_finish_repairs: int = Field(default=1, ge=0)
+    c2_finish_repairs: int = Field(default=1, ge=0)
+    # Per-investigation cap on how often one agent may call a tool (refused calls cost no budget).
+    tool_quotas: dict[str, int] = Field(default_factory=dict)
 
 
 class ApprovalPolicy(_Strict):
@@ -239,6 +282,7 @@ class ScoringConfig(_Strict):
     no_multi_hop_margin: Decimal = Decimal("0.0500")
     c0_escalate_confidence: Decimal = Decimal("0.6800")
     c0_request_info_confidence: Decimal = Decimal("0.4000")
+    c0_sanctions_confidence: Decimal = Decimal("0.9000")
     suspicious_weights: dict[str, Decimal]
     benign_weights: dict[str, Decimal]
 
@@ -251,6 +295,7 @@ class ScoringConfig(_Strict):
         "no_multi_hop_margin",
         "c0_escalate_confidence",
         "c0_request_info_confidence",
+        "c0_sanctions_confidence",
         mode="before",
     )
     @classmethod
@@ -261,6 +306,14 @@ class ScoringConfig(_Strict):
     @classmethod
     def _weights(cls, v: Any) -> dict[str, Decimal]:
         return {k: to_ratio(_lenient_decimal(x)) for k, x in dict(v).items()}
+
+
+class C0FixedConfig(_Strict):
+    """The fair fixed baseline's scan: one fixed window/hop depth (clamped to `graph_bounds`), no replanning."""
+
+    window_days: int = Field(default=30, ge=1)
+    max_hops: int = Field(default=4, ge=1)
+    max_counterparties: int = Field(default=3, ge=0)
 
 
 class PolicyConfig(_Strict):
@@ -282,6 +335,8 @@ class PolicyConfig(_Strict):
     reflector: ReflectorPolicy
     query_typology: QueryTypology
     lesson_retrieval: LessonRetrieval
+    c0_fixed: C0FixedConfig = Field(default_factory=C0FixedConfig)
+    reporting: ReportingPolicy = Field(default_factory=ReportingPolicy)
 
     @model_validator(mode="after")
     def _models_allowed(self) -> PolicyConfig:
@@ -324,7 +379,9 @@ class PolicyConfig(_Strict):
         ):
             if key in params and params[key] is not None:
                 value = params[key]
-                if isinstance(value, bool) or not isinstance(value, int) or not rng.min <= value <= rng.max:
+                if isinstance(value, bool) or not isinstance(value, int):
+                    errors.append(f"{key}={value!r} must be an integer in [{rng.min}, {rng.max}]")
+                elif not rng.min <= value <= rng.max:
                     errors.append(f"{key}={value} outside allowed [{rng.min}, {rng.max}]")
         if "amount_tolerance" in params and params["amount_tolerance"] is not None:
             try:
@@ -353,6 +410,7 @@ class PolicyConfig(_Strict):
 # Env var -> (dotted path, caster)
 ENV_OVERRIDES: dict[str, tuple[tuple[str, ...], Any]] = {
     "MAX_TOOL_CALLS": (("budgets", "max_tool_calls"), int),
+    "RETRIEVAL_VECTOR_STORE": (("retrieval", "vector_store"), str),
     "MAX_REPLANS": (("budgets", "max_replans"), int),
     "MAX_CRITIQUE_RETRIES": (("budgets", "max_critique_retries"), int),
     "MAX_TOOL_BUDGET_USD": (("budgets", "max_cost_usd_per_case"), str),

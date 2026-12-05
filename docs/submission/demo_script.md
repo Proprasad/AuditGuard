@@ -1,6 +1,6 @@
 # AuditGuard — Demo Script, Backup Recording and Slide Outline
 
-Owner: role 1 (product and evaluation lead). Target length: 10 minutes for the demo, inside a 20-minute presentation. Rehearse twice on the machine you will present from. Record the backup on that rehearsal.
+Owner: role 1, product and evaluation lead (Gaurav Gangrade). Target length: 10 minutes for the demo, inside a 20-minute presentation. Rehearse twice on the machine you will present from. Record the backup on that rehearsal.
 
 ## 0. Before you start (T − 30 min)
 
@@ -54,7 +54,8 @@ make verify                    # optional: shows the green gate if asked
 - **Kill and resume:** stop the API mid-run, restart, then `POST /api/v1/investigations/{thread_id}/resume`. It continues from the checkpoint without repeating side effects.
 - **Log out:** click Log out. The old token now gets 401, and Back shows no case data.
 - **Memory erasure:** `DELETE /api/v1/memory/{customer_id}` as a senior reviewer.
-- **Grafana:** stop one MCP container and show the `MCPRepeatedFailures` alert fire.
+- **Disposition report and register:** on the investigation, click **Disposition report** (the ten fields, DRAFT / DECIDED / FINAL badge, confidentiality header, integrity line, report hash). Then open **Disposition Reports** in the sidebar: filter by status, download the CSV, and, as a senior reviewer, record an STR filing decision on an escalated case to turn its "STR decision pending (N days)" badge into a FINAL report. Say that AuditGuard never files with FIU-IND: the record is a human's account of a filing made outside the system.
+- **Grafana:** stop one MCP container and show the `ScrapeTargetDown` alert fire (about a minute later).
 
 ## 5. Backup recording checklist
 

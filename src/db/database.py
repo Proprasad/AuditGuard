@@ -1,9 +1,9 @@
 """
-AuditGuard Relational Persistence Layer (Dual Backend: SQLite Local Default + PostgreSQL via `psycopg`).
+AuditGuard Relational Persistence Layer (SQLite).
 
 Provides privilege-separated connections:
-  - `get_ro_db()`     : read-only (`?mode=ro` + `PRAGMA query_only` in SQLite; `READ ONLY` + `statement_timeout` in PG)
-  - `get_scoped_db()` : table-scoped writer (`set_authorizer` in SQLite; write-target guard in PG)
+  - `get_ro_db()`     : read-only (`?mode=ro` URI + `PRAGMA query_only` + a progress-handler timeout)
+  - `get_scoped_db()` : table-scoped writer (`set_authorizer` denies writes outside the allow-list and all DDL)
   - `get_db()`        : general transactional connection for startup/checkpoints/admin flags
 """
 
@@ -18,19 +18,17 @@ from pathlib import Path
 import sqlite3
 import threading
 import time
-from typing import Any, Optional, Union
+from typing import Any, Optional
 
-from src.config import settings
 from src.core.canonical import dumps_json
-from src.db.postgres_backend import PostgresCompatConnection, postgres_ddl
 from src.db.seeder import seed_from_directories, upsert_case_into_db
 
-DbConn = Union[sqlite3.Connection, PostgresCompatConnection]
+DbConn = sqlite3.Connection
 AuditObserver = Callable[[dict[str, Any]], None]
 
 _DB_LOCK = threading.RLock()
 _DEFAULT_SQLITE_PATH = Path(__file__).resolve().parents[2] / "data" / "auditguard.db"
-SCHEMA_VERSION = 4
+SCHEMA_VERSION = 5
 _REFERENCE_TABLES_DROP_ORDER = ("transactions", "alerts", "accounts", "commercial_registry", "customers")
 _initialized_targets: set[str] = set()
 _AUDIT_OBSERVERS: list[AuditObserver] = []
@@ -40,6 +38,25 @@ def register_audit_observer(observer: AuditObserver) -> None:
     if observer not in _AUDIT_OBSERVERS:
         _AUDIT_OBSERVERS.append(observer)
 
+# Reference tables rebuilt by the v5 migration (wider CHECK lists for golden_v3_sg data): their column lists are
+# shared by the DDL below and `_rebuild_reference_table`, so both always agree.
+_REGISTRY_COLUMNS_DDL = """
+    registry_id TEXT PRIMARY KEY, customer_id TEXT REFERENCES customers(customer_id),
+    entity_type TEXT CHECK (entity_type IN (
+        'MARKETPLACE', 'EMPLOYER', 'NGO_80G', 'CHIT_FUND', 'MERCHANT', 'IEC_EXPORTER')),
+    registration_number TEXT UNIQUE NOT NULL, status TEXT CHECK (status IN ('ACTIVE', 'SUSPENDED', 'REVOKED')),
+    registered_since TEXT NOT NULL
+"""
+# `amount_inr` is always the INR value; a foreign-currency leg also keeps its booked `currency`, `original_amount`
+# and `fx_rate_to_inr` (golden_v3_sg cross-border legs on SWIFT).
+_TRANSACTIONS_COLUMNS_DDL = """
+    txn_id TEXT PRIMARY KEY, from_account_id TEXT REFERENCES accounts(account_id),
+    to_account_id TEXT REFERENCES accounts(account_id), amount_inr TEXT NOT NULL,
+    txn_timestamp TEXT NOT NULL,
+    channel TEXT CHECK (channel IN ('IMPS', 'NEFT', 'RTGS', 'UPI', 'SWIFT', 'VDA_EXCHANGE')), memo_text TEXT,
+    currency TEXT NOT NULL DEFAULT 'INR', original_amount TEXT, fx_rate_to_inr TEXT
+"""
+
 SQLITE_DDL = """
 PRAGMA foreign_keys = ON;
 CREATE TABLE IF NOT EXISTS banks (bank_id TEXT PRIMARY KEY, bank_name TEXT NOT NULL, ifsc_prefix TEXT NOT NULL);
@@ -47,25 +64,18 @@ CREATE TABLE IF NOT EXISTS customers (
     customer_id TEXT PRIMARY KEY, full_name TEXT NOT NULL, synthetic_pan_hash TEXT UNIQUE NOT NULL,
     kyc_tier TEXT CHECK (kyc_tier IN ('FULL', 'MINIMAL', 'EXPIRED')), occupation TEXT NOT NULL,
     declared_annual_income_inr TEXT NOT NULL, risk_rating TEXT CHECK (risk_rating IN ('LOW', 'MEDIUM', 'HIGH')),
-    onboarding_date TEXT NOT NULL, kyc_notes TEXT
+    onboarding_date TEXT NOT NULL, kyc_notes TEXT,
+    pep_flag INTEGER NOT NULL DEFAULT 0, sanctions_flag INTEGER NOT NULL DEFAULT 0,
+    country TEXT NOT NULL DEFAULT 'IN'
 );
-CREATE TABLE IF NOT EXISTS commercial_registry (
-    registry_id TEXT PRIMARY KEY, customer_id TEXT REFERENCES customers(customer_id),
-    entity_type TEXT CHECK (entity_type IN ('MARKETPLACE', 'EMPLOYER', 'NGO_80G', 'CHIT_FUND', 'MERCHANT')),
-    registration_number TEXT UNIQUE NOT NULL, status TEXT CHECK (status IN ('ACTIVE', 'SUSPENDED', 'REVOKED')),
-    registered_since TEXT NOT NULL
-);
+CREATE TABLE IF NOT EXISTS commercial_registry (""" + _REGISTRY_COLUMNS_DDL + """);
 CREATE TABLE IF NOT EXISTS accounts (
     account_id TEXT PRIMARY KEY, bank_id TEXT REFERENCES banks(bank_id),
     customer_id TEXT REFERENCES customers(customer_id),
     account_type TEXT CHECK (account_type IN ('SAVINGS', 'CURRENT', 'ESCROW', 'SALARY')),
     status TEXT CHECK (status IN ('ACTIVE', 'DORMANT', 'FROZEN')), opened_date TEXT NOT NULL
 );
-CREATE TABLE IF NOT EXISTS transactions (
-    txn_id TEXT PRIMARY KEY, from_account_id TEXT REFERENCES accounts(account_id),
-    to_account_id TEXT REFERENCES accounts(account_id), amount_inr TEXT NOT NULL,
-    txn_timestamp TEXT NOT NULL, channel TEXT CHECK (channel IN ('IMPS', 'NEFT', 'RTGS', 'UPI')), memo_text TEXT
-);
+CREATE TABLE IF NOT EXISTS transactions (""" + _TRANSACTIONS_COLUMNS_DDL + """);
 CREATE TABLE IF NOT EXISTS alerts (
     alert_id TEXT PRIMARY KEY, seed_account_id TEXT REFERENCES accounts(account_id),
     triggered_at TEXT NOT NULL, rule_triggered TEXT NOT NULL, initial_amount_inr TEXT NOT NULL,
@@ -110,6 +120,9 @@ CREATE TABLE IF NOT EXISTS thread_checkpoints (
     status TEXT NOT NULL, worksheet_id TEXT, payload_hash TEXT,
     state_json TEXT NOT NULL, updated_at TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS trace_links (
+    thread_id TEXT PRIMARY KEY, trace_id TEXT NOT NULL, span_id TEXT NOT NULL, created_at TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS entity_profiles (
     customer_id TEXT PRIMARY KEY, profile_json TEXT NOT NULL, updated_at TEXT NOT NULL
 );
@@ -123,6 +136,15 @@ CREATE TABLE IF NOT EXISTS reflexion_playbook (
     reviewer_rationale TEXT DEFAULT '', created_at TEXT NOT NULL
 );
 CREATE TABLE IF NOT EXISTS system_flags (flag_key TEXT PRIMARY KEY, flag_value TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS investigation_assignments (
+    assignment_id INTEGER PRIMARY KEY AUTOINCREMENT, thread_id TEXT NOT NULL, assignee TEXT NOT NULL,
+    previous_assignee TEXT, assigned_by TEXT NOT NULL, reason TEXT NOT NULL DEFAULT '', assigned_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS str_filings (
+    filing_id INTEGER PRIMARY KEY AUTOINCREMENT, case_id TEXT NOT NULL, filed TEXT NOT NULL CHECK (filed IN ('Y', 'N')),
+    filing_reference TEXT, filed_on TEXT, regulatory_category TEXT, category_reason TEXT, not_filed_reason TEXT,
+    recorded_by TEXT NOT NULL, recorded_at TEXT NOT NULL, supersedes_filing_id INTEGER
+);
 CREATE INDEX IF NOT EXISTS idx_txn_from ON transactions(from_account_id, txn_timestamp);
 CREATE INDEX IF NOT EXISTS idx_txn_to ON transactions(to_account_id, txn_timestamp);
 CREATE INDEX IF NOT EXISTS idx_audit_thread ON audit_logs(thread_id);
@@ -131,18 +153,14 @@ CREATE UNIQUE INDEX IF NOT EXISTS ux_worksheet_thread_revision
     ON worksheets(thread_id, revision) WHERE thread_id IS NOT NULL;
 CREATE INDEX IF NOT EXISTS idx_approval_worksheet ON approval_tokens(worksheet_id);
 CREATE INDEX IF NOT EXISTS idx_events_thread ON investigation_events(thread_id, event_id);
+CREATE INDEX IF NOT EXISTS idx_assignments_thread ON investigation_assignments(thread_id, assignment_id);
+CREATE INDEX IF NOT EXISTS idx_str_filings_case ON str_filings(case_id, filing_id);
+CREATE INDEX IF NOT EXISTS idx_audit_case ON audit_logs(case_id);
 """
 
 
 def utc_now_iso() -> str:
     return datetime.now(timezone.utc).isoformat()
-
-
-def use_postgres_active() -> bool:
-    env_val = os.getenv("USE_POSTGRES")
-    if env_val is not None:
-        return env_val.strip().lower() in ("1", "true", "yes", "on")
-    return bool(settings.use_postgres)
 
 
 def get_sqlite_path() -> Path:
@@ -159,17 +177,6 @@ def reset_db_init() -> None:
 
 @contextmanager
 def get_db() -> Iterator[DbConn]:
-    if use_postgres_active():
-        pg = PostgresCompatConnection(settings.sync_database_url, timeout_s=15.0)
-        try:
-            yield pg
-            pg.commit()
-        except Exception:
-            pg.rollback()
-            raise
-        finally:
-            pg.close()
-        return
     with _DB_LOCK:
         conn = sqlite3.connect(str(get_sqlite_path()), timeout=15.0)
         conn.row_factory = sqlite3.Row
@@ -205,6 +212,42 @@ def _migrate_sqlite(conn: sqlite3.Connection) -> None:
             conn.execute("ALTER TABLE approval_tokens ADD COLUMN issued_to TEXT NOT NULL DEFAULT 'reviewer'")
         if "expires_at" not in tok_cols:
             conn.execute("ALTER TABLE approval_tokens ADD COLUMN expires_at TEXT")
+    if version < 5:
+        _rebuild_reference_table(conn, existing, "commercial_registry", _REGISTRY_COLUMNS_DDL)
+        _rebuild_reference_table(conn, existing, "transactions", _TRANSACTIONS_COLUMNS_DDL)
+
+
+def _rebuild_reference_table(conn: sqlite3.Connection, existing: set[str], table: str, columns_ddl: str) -> None:
+    """
+    SQLite cannot alter a CHECK constraint, so a v4 table is copied into the v5 definition (wider CHECK lists, new
+    nullable/defaulted columns). Every row is kept: nothing references these tables, and the startup seeder only
+    adds missing alerts, so dropping the rows would leave seeded alerts without their transactions.
+    """
+    if table not in existing:
+        return
+    old_cols = [str(r[1]) for r in conn.execute(f"PRAGMA table_info({table})").fetchall()]
+    if not old_cols:  # dropped by the v<2 reset above; the DDL recreates it
+        return
+    cols = ", ".join(old_cols)
+    conn.execute(f"CREATE TABLE {table}__v5 ({columns_ddl})")
+    conn.execute(f"INSERT INTO {table}__v5 ({cols}) SELECT {cols} FROM {table}")  # noqa: S608 - fixed identifiers
+    conn.execute(f"DROP TABLE {table}")
+    conn.execute(f"ALTER TABLE {table}__v5 RENAME TO {table}")
+
+
+_SCREENING_COLUMNS = ("pep_flag", "sanctions_flag")
+
+
+def _ensure_screening_columns(conn: sqlite3.Connection) -> None:
+    """Add the PEP / sanctions screening columns to a `customers` table created before they existed (idempotent)."""
+    if conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='customers'").fetchone() is None:
+        return
+    cols = {r[1] for r in conn.execute("PRAGMA table_info(customers)").fetchall()}
+    for col in _SCREENING_COLUMNS:
+        if col not in cols:
+            conn.execute(f"ALTER TABLE customers ADD COLUMN {col} INTEGER NOT NULL DEFAULT 0")  # noqa: S608
+    if "country" not in cols:  # golden_v3_sg overseas counterparties
+        conn.execute("ALTER TABLE customers ADD COLUMN country TEXT NOT NULL DEFAULT 'IN'")
 
 
 def _seed_banks(conn: DbConn) -> None:
@@ -218,27 +261,13 @@ def _seed_banks(conn: DbConn) -> None:
 
 
 def init_db(force: bool = False) -> Path:
-    if use_postgres_active():
-        key = f"postgres://{settings.postgres_host}:{settings.postgres_port}/{settings.postgres_db}"
-        if key not in _initialized_targets or force:
-            with get_db() as conn:
-                # Restricted service logins (bank-records RO, case-actions writer) cannot run DDL; the API's owner
-                # login creates and seeds the schema (audit AG-33).
-                row = conn.execute("SELECT has_schema_privilege(current_user, 'public', 'CREATE')").fetchone()
-                if row is not None and bool(row[0]):
-                    conn.executescript(postgres_ddl())
-                    _seed_banks(conn)
-            _initialized_targets.add(key)
-        return Path(settings.postgres_db)
-
     db_path = get_sqlite_path()
     key = str(db_path.resolve())
     if key in _initialized_targets and not force:
         return db_path
     with get_db() as conn:
-        if not isinstance(conn, sqlite3.Connection):
-            raise TypeError("expected sqlite3.Connection when USE_POSTGRES is disabled")
         _migrate_sqlite(conn)
+        _ensure_screening_columns(conn)
         conn.executescript(SQLITE_DDL)
         conn.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
         conn.execute("PRAGMA journal_mode = WAL")
@@ -254,24 +283,18 @@ def seed_operational_db(dev_dir: Optional[Path] = None) -> int:
 
 
 def ensure_dev_alerts_seeded() -> int:
-    """Seed dev + showcase fixtures if the operational `alerts` table is empty."""
+    """
+    Seed dev + showcase fixtures whose alert is not in the operational DB yet. Existing alerts are never rewritten,
+    so a DB created before new showcase fixtures were added gains them without disturbing worked alerts.
+    """
     init_db()
-    with get_ro_db() as conn:
-        row = conn.execute("SELECT COUNT(*) FROM alerts").fetchone()
-        existing = int(row[0]) if row else 0
-    return seed_operational_db() if existing == 0 else 0
+    with get_db() as conn:
+        return seed_from_directories(conn, only_missing=True)
 
 
 @contextmanager
 def get_ro_db(timeout_s: float = 5.0) -> Iterator[DbConn]:
     init_db()
-    if use_postgres_active():
-        pg = PostgresCompatConnection(settings.sync_database_url, read_only=True, timeout_s=timeout_s)
-        try:
-            yield pg
-        finally:
-            pg.close()
-        return
     uri = get_sqlite_path().resolve().as_uri() + "?mode=ro"
     conn = sqlite3.connect(uri, uri=True, timeout=timeout_s)
     conn.row_factory = sqlite3.Row
@@ -296,18 +319,6 @@ _DDL_ACTIONS = {
 def get_scoped_db(allowed_write_tables: Iterable[str]) -> Iterator[DbConn]:
     init_db()
     allowed = frozenset(allowed_write_tables)
-    if use_postgres_active():
-        pg = PostgresCompatConnection(settings.sync_database_url, allowed_write_tables=allowed, timeout_s=15.0)
-        try:
-            yield pg
-            pg.commit()
-        except Exception:
-            pg.rollback()
-            raise
-        finally:
-            pg.close()
-        return
-
     def authorizer(
         action: int, arg1: Optional[str], _arg2: Optional[str], _db: Optional[str], _src: Optional[str]
     ) -> int:
@@ -491,6 +502,5 @@ __all__ = [
     "save_checkpoint",
     "seed_operational_db",
     "upsert_case_into_db",
-    "use_postgres_active",
     "utc_now_iso",
 ]

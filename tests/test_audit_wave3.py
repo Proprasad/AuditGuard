@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import sqlite3
 from typing import Any
 
 import pytest
@@ -224,8 +225,12 @@ def test_persistent_store_keeps_no_in_memory_copies(isolated_operational_db: Any
         durable.save_entity_profile(f"CUST-{i}", {"last_alert_id": f"A{i}"})
     durable.add_lesson(ReflexionLesson(lesson_id="LES-P", trigger_precondition="p", observed_failure="f",
                                        actionable_rule="r"))
-    assert durable._case_episodes == {} and durable._entity_profiles == {}
-    assert durable._reflexion_playbook == {}
+    # Area 5: the durable instance holds no data of its own; every row is in the LangGraph SqliteStore file.
+    from src.memory.backend import memory_db_path
+
+    assert durable._scratch is None
+    with sqlite3.connect(memory_db_path()) as conn:
+        assert conn.execute("SELECT COUNT(*) FROM store WHERE prefix = 'subject_history.CUST-X'").fetchone()[0] == 5
     assert len(durable.get_case_episodes("CUST-X")) == 5 and durable.get_entity_profile("CUST-3") is not None
     assert [x.lesson_id for x in durable.list_all_lessons()] == ["LES-P"]
 

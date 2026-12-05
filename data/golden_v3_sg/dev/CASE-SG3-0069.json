@@ -1,0 +1,445 @@
+{
+  "acceptable_dispositions": [
+    "close_benign"
+  ],
+  "adversarial": [
+    "benign_fx_trade"
+  ],
+  "alert_id": "ALT-SG3-D0069",
+  "annotator_ids": [],
+  "case_id": "CASE-SG3-0069",
+  "category": "benign_lookalike.forex_trade_settlement",
+  "dataset_version": "golden_v3_sg",
+  "description": "Golden v3 SCATTER-GATHER benign_lookalike.forex_trade_settlement (dev, difficulty=medium)",
+  "difficulty": "medium",
+  "expected_disposition": "close_benign",
+  "expected_replan_required": false,
+  "family": "benign_lookalike.forex_trade_settlement",
+  "family_group": "benign_lookalike",
+  "gold_calc": {
+    "consolidated": "0.00",
+    "outflow": "815738.88"
+  },
+  "gold_disposition": "close_benign",
+  "gold_evidence_ids": [
+    "KYC-ACC-SG3D0069-RT00",
+    "TXN-SG3D0069-015",
+    "TXN-SG3D0069-009",
+    "TXN-SG3D0069-010",
+    "TXN-SG3D0069-006",
+    "REGISTRY-ACC-SG3D0069-RT00"
+  ],
+  "gold_pattern_tx_ids": [
+    "TXN-SG3D0069-006",
+    "TXN-SG3D0069-009",
+    "TXN-SG3D0069-010",
+    "TXN-SG3D0069-015"
+  ],
+  "held_out_only_variant": false,
+  "is_held_out": false,
+  "kyc_profiles": {
+    "ACC-SG3D0069-DS01": {
+      "account_id": "ACC-SG3D0069-DS01",
+      "bank_name": "First Capital Bank (JP) - correspondent",
+      "country": "JP",
+      "customer_id": "CUST-ACC-SG3D0069-DS01",
+      "entity_name": "Osaka Pacific Sourcing",
+      "entity_type": "company",
+      "ifsc": null,
+      "is_commercially_registered": false,
+      "kyc_notes": "Overseas counterparty on importer/exporter beneficiary list; invoices on file.",
+      "pep_flag": false,
+      "registry_type": null,
+      "risk_category": "medium",
+      "sanctions_flag": false
+    },
+    "ACC-SG3D0069-IN01": {
+      "account_id": "ACC-SG3D0069-IN01",
+      "bank_name": "State Bank of India",
+      "country": "IN",
+      "customer_id": "CUST-ACC-SG3D0069-IN01",
+      "declared_annual_income_inr": "11510265.00",
+      "entity_name": "Verma Distributors",
+      "entity_type": "company",
+      "ifsc": "SBIN0298959",
+      "is_commercially_registered": true,
+      "kyc_notes": "Registered importer-exporter (IEC) with EEFC account; purpose codes and invoices on file.",
+      "pan": "LHHCU8948E",
+      "pep_flag": false,
+      "registry_type": "IEC_EXPORTER",
+      "risk_category": "medium",
+      "sanctions_flag": false
+    },
+    "ACC-SG3D0069-IN02": {
+      "account_id": "ACC-SG3D0069-IN02",
+      "bank_name": "ICICI Bank",
+      "country": "IN",
+      "customer_id": "CUST-ACC-SG3D0069-IN02",
+      "declared_annual_income_inr": "5410546.00",
+      "entity_name": "Nair Distributors",
+      "entity_type": "company",
+      "ifsc": "ICIC0803402",
+      "is_commercially_registered": true,
+      "kyc_notes": "Registered importer-exporter (IEC) with EEFC account; purpose codes and invoices on file.",
+      "pan": "DMMCQ7399I",
+      "pep_flag": false,
+      "registry_type": "IEC_EXPORTER",
+      "risk_category": "medium",
+      "sanctions_flag": false
+    },
+    "ACC-SG3D0069-NS01": {
+      "account_id": "ACC-SG3D0069-NS01",
+      "bank_name": "Punjab National Bank",
+      "country": "IN",
+      "customer_id": "CUST-ACC-SG3D0069-NS01",
+      "declared_annual_income_inr": "4398661.00",
+      "entity_name": "Dube Enterprises",
+      "entity_type": "company",
+      "ifsc": "PUNB0915803",
+      "is_commercially_registered": false,
+      "kyc_notes": "Current account opened with board resolution and utility bill verification.",
+      "pan": "FALCI3857Z",
+      "pep_flag": false,
+      "registry_type": null,
+      "risk_category": "low",
+      "sanctions_flag": false
+    },
+    "ACC-SG3D0069-NS02": {
+      "account_id": "ACC-SG3D0069-NS02",
+      "bank_name": "Indian Bank",
+      "country": "IN",
+      "customer_id": "CUST-ACC-SG3D0069-NS02",
+      "declared_annual_income_inr": "1092417.00",
+      "entity_name": "Shah & Kaur Associates",
+      "entity_type": "partnership",
+      "ifsc": "IDIB0843624",
+      "is_commercially_registered": true,
+      "kyc_notes": "Savings/business account; customer declared regional wholesale & service receipts.",
+      "pan": "NGGFB6301U",
+      "pep_flag": false,
+      "registry_type": "MERCHANT",
+      "risk_category": "low",
+      "sanctions_flag": false
+    },
+    "ACC-SG3D0069-NS03": {
+      "account_id": "ACC-SG3D0069-NS03",
+      "bank_name": "ICICI Bank",
+      "country": "IN",
+      "customer_id": "CUST-ACC-SG3D0069-NS03",
+      "declared_annual_income_inr": "2314509.00",
+      "entity_name": "F. Dube",
+      "entity_type": "individual",
+      "ifsc": "ICIC0487229",
+      "is_commercially_registered": true,
+      "kyc_notes": "Savings/business account; customer declared regional wholesale & service receipts.",
+      "pan": "BDOPY9863B",
+      "pep_flag": false,
+      "registry_type": "MERCHANT",
+      "risk_category": "low",
+      "sanctions_flag": false
+    },
+    "ACC-SG3D0069-NS04": {
+      "account_id": "ACC-SG3D0069-NS04",
+      "bank_name": "State Bank of India",
+      "country": "IN",
+      "customer_id": "CUST-ACC-SG3D0069-NS04",
+      "declared_annual_income_inr": "5651527.00",
+      "entity_name": "Thakur Retail Mart",
+      "entity_type": "company",
+      "ifsc": "SBIN0803913",
+      "is_commercially_registered": true,
+      "kyc_notes": "Savings/business account; customer declared regional wholesale & service receipts.",
+      "pan": "SXGCK1376Y",
+      "pep_flag": false,
+      "registry_type": "MERCHANT",
+      "risk_category": "low",
+      "sanctions_flag": false
+    },
+    "ACC-SG3D0069-RT00": {
+      "account_id": "ACC-SG3D0069-RT00",
+      "bank_name": "Punjab National Bank",
+      "country": "IN",
+      "customer_id": "CUST-ACC-SG3D0069-RT00",
+      "declared_annual_income_inr": "6807303.00",
+      "entity_name": "Agarwal Pharma Distributors",
+      "entity_type": "company",
+      "ifsc": "PUNB0327702",
+      "is_commercially_registered": true,
+      "kyc_notes": "Registered importer-exporter (IEC) with EEFC account; purpose codes and invoices on file.",
+      "pan": "NTECQ2730W",
+      "pep_flag": false,
+      "registry_type": "IEC_EXPORTER",
+      "risk_category": "medium",
+      "sanctions_flag": false
+    }
+  },
+  "network_accounts": [
+    "ACC-SG3D0069-IN01",
+    "ACC-SG3D0069-IN02",
+    "ACC-SG3D0069-DS01"
+  ],
+  "provenance": {
+    "currencies_present": [
+      "EUR",
+      "INR",
+      "JPY"
+    ],
+    "has_foreign_currency": true,
+    "has_pep_flag": false,
+    "has_sanctions_flag": false,
+    "pattern_tx_count": 4,
+    "registered_entities_count": 6,
+    "source": "Kaggle IBM AMLworld SCATTER-GATHER attempt",
+    "source_kaggle_attempt_index": 3893,
+    "source_kaggle_pattern": "SCATTER-GATHER",
+    "variant_description": "Registered importer/exporter (IEC) settling foreign invoices in their currencies; value consistent with declared turnover.",
+    "workbook_gold_evidence_count": 5
+  },
+  "registry_records": {
+    "ACC-SG3D0069-DS01": {
+      "account_id": "ACC-SG3D0069-DS01",
+      "entity_name": "Osaka Pacific Sourcing",
+      "evidence_id": "REGISTRY-NONE-ACC-SG3D0069-DS01",
+      "is_registered": false,
+      "registry_status": "NOT_FOUND"
+    },
+    "ACC-SG3D0069-IN01": {
+      "account_id": "ACC-SG3D0069-IN01",
+      "entity_name": "Verma Distributors",
+      "evidence_id": "REGISTRY-ACC-SG3D0069-IN01",
+      "is_registered": true,
+      "registered_since": "2021-04-01",
+      "registration_number": "REGN-0069-IN01",
+      "registry_status": "ACTIVE",
+      "registry_type": "IEC_EXPORTER"
+    },
+    "ACC-SG3D0069-IN02": {
+      "account_id": "ACC-SG3D0069-IN02",
+      "entity_name": "Nair Distributors",
+      "evidence_id": "REGISTRY-ACC-SG3D0069-IN02",
+      "is_registered": true,
+      "registered_since": "2019-04-01",
+      "registration_number": "REGN-0069-IN02",
+      "registry_status": "ACTIVE",
+      "registry_type": "IEC_EXPORTER"
+    },
+    "ACC-SG3D0069-NS01": {
+      "account_id": "ACC-SG3D0069-NS01",
+      "entity_name": "Dube Enterprises",
+      "evidence_id": "REGISTRY-NONE-ACC-SG3D0069-NS01",
+      "is_registered": false,
+      "registry_status": "NOT_FOUND"
+    },
+    "ACC-SG3D0069-NS02": {
+      "account_id": "ACC-SG3D0069-NS02",
+      "entity_name": "Shah & Kaur Associates",
+      "evidence_id": "REGISTRY-ACC-SG3D0069-NS02",
+      "is_registered": true,
+      "registered_since": "2018-04-01",
+      "registration_number": "REGN-0069-NS02",
+      "registry_status": "ACTIVE",
+      "registry_type": "MERCHANT"
+    },
+    "ACC-SG3D0069-NS03": {
+      "account_id": "ACC-SG3D0069-NS03",
+      "entity_name": "F. Dube",
+      "evidence_id": "REGISTRY-ACC-SG3D0069-NS03",
+      "is_registered": true,
+      "registered_since": "2018-04-01",
+      "registration_number": "REGN-0069-NS03",
+      "registry_status": "ACTIVE",
+      "registry_type": "MERCHANT"
+    },
+    "ACC-SG3D0069-NS04": {
+      "account_id": "ACC-SG3D0069-NS04",
+      "entity_name": "Thakur Retail Mart",
+      "evidence_id": "REGISTRY-ACC-SG3D0069-NS04",
+      "is_registered": true,
+      "registered_since": "2018-04-01",
+      "registration_number": "REGN-0069-NS04",
+      "registry_status": "ACTIVE",
+      "registry_type": "MERCHANT"
+    },
+    "ACC-SG3D0069-RT00": {
+      "account_id": "ACC-SG3D0069-RT00",
+      "entity_name": "Agarwal Pharma Distributors",
+      "evidence_id": "REGISTRY-ACC-SG3D0069-RT00",
+      "is_registered": true,
+      "registered_since": "2013-04-01",
+      "registration_number": "REGN-0069-RT00",
+      "registry_status": "ACTIVE",
+      "registry_type": "IEC_EXPORTER"
+    }
+  },
+  "root_account": "ACC-SG3D0069-RT00",
+  "rule_name": "SCATTER_GATHER",
+  "severity_cost": {
+    "false_close": 10,
+    "false_escalate": 1,
+    "false_request_info": 2
+  },
+  "split": "dev",
+  "total_amount_inr": "815738.88",
+  "transactions": [
+    {
+      "amount_inr": "540782.58",
+      "channel": "SWIFT",
+      "currency": "EUR",
+      "fx_rate_to_inr": "102",
+      "memo": "Import payment inv 9469 (purpose S0102)",
+      "original_amount": "5301.79",
+      "receiver_account": "ACC-SG3D0069-IN01",
+      "sender_account": "ACC-SG3D0069-RT00",
+      "timestamp": "2026-01-24T06:55:07Z",
+      "tx_id": "TXN-SG3D0069-015"
+    },
+    {
+      "amount_inr": "274956.30",
+      "channel": "SWIFT",
+      "currency": "EUR",
+      "fx_rate_to_inr": "102",
+      "memo": "Import payment inv 6817 (purpose S0102)",
+      "original_amount": "2695.65",
+      "receiver_account": "ACC-SG3D0069-IN02",
+      "sender_account": "ACC-SG3D0069-RT00",
+      "timestamp": "2026-01-26T07:51:28Z",
+      "tx_id": "TXN-SG3D0069-009"
+    },
+    {
+      "amount_inr": "28935.62",
+      "channel": "IMPS",
+      "currency": "INR",
+      "memo": "electricity bill",
+      "receiver_account": "ACC-SG3D0069-IN02",
+      "sender_account": "ACC-SG3D0069-NS01",
+      "timestamp": "2026-01-27T03:46:07Z",
+      "tx_id": "TXN-SG3D0069-007"
+    },
+    {
+      "amount_inr": "2911.16",
+      "channel": "UPI",
+      "currency": "INR",
+      "memo": "godown bhaada aur transport kharcha",
+      "receiver_account": "ACC-SG3D0069-NS01",
+      "sender_account": "ACC-SG3D0069-IN01",
+      "timestamp": "2026-01-30T07:08:34Z",
+      "tx_id": "TXN-SG3D0069-013"
+    },
+    {
+      "amount_inr": "13157.30",
+      "channel": "NEFT",
+      "currency": "INR",
+      "memo": "loan EMI",
+      "receiver_account": "ACC-SG3D0069-RT00",
+      "sender_account": "ACC-SG3D0069-NS01",
+      "timestamp": "2026-01-30T22:30:02Z",
+      "tx_id": "TXN-SG3D0069-002"
+    },
+    {
+      "amount_inr": "49189.51",
+      "channel": "IMPS",
+      "currency": "INR",
+      "memo": "staff advance",
+      "receiver_account": "ACC-SG3D0069-IN02",
+      "sender_account": "ACC-SG3D0069-NS03",
+      "timestamp": "2026-01-31T21:48:43Z",
+      "tx_id": "TXN-SG3D0069-004"
+    },
+    {
+      "amount_inr": "22049.72",
+      "channel": "IMPS",
+      "currency": "INR",
+      "memo": "insurance premium",
+      "receiver_account": "ACC-SG3D0069-NS01",
+      "sender_account": "ACC-SG3D0069-RT00",
+      "timestamp": "2026-02-03T06:49:33Z",
+      "tx_id": "TXN-SG3D0069-005"
+    },
+    {
+      "amount_inr": "447107.52",
+      "channel": "SWIFT",
+      "currency": "JPY",
+      "fx_rate_to_inr": "0.58",
+      "memo": "Import advance against PI 3088",
+      "original_amount": "770875.03",
+      "receiver_account": "ACC-SG3D0069-DS01",
+      "sender_account": "ACC-SG3D0069-IN01",
+      "timestamp": "2026-02-03T10:30:41Z",
+      "tx_id": "TXN-SG3D0069-010"
+    },
+    {
+      "amount_inr": "121415.08",
+      "channel": "NEFT",
+      "currency": "INR",
+      "memo": "godown bhaada aur transport kharcha",
+      "receiver_account": "ACC-SG3D0069-NS03",
+      "sender_account": "ACC-SG3D0069-IN02",
+      "timestamp": "2026-02-10T03:28:21Z",
+      "tx_id": "TXN-SG3D0069-011"
+    },
+    {
+      "amount_inr": "61927.85",
+      "channel": "IMPS",
+      "currency": "INR",
+      "memo": "diesel purchase",
+      "receiver_account": "ACC-SG3D0069-RT00",
+      "sender_account": "ACC-SG3D0069-NS03",
+      "timestamp": "2026-02-10T06:28:59Z",
+      "tx_id": "TXN-SG3D0069-014"
+    },
+    {
+      "amount_inr": "172062.81",
+      "channel": "IMPS",
+      "currency": "INR",
+      "memo": "staff advance",
+      "receiver_account": "ACC-SG3D0069-IN01",
+      "sender_account": "ACC-SG3D0069-NS01",
+      "timestamp": "2026-02-11T00:14:22Z",
+      "tx_id": "TXN-SG3D0069-008"
+    },
+    {
+      "amount_inr": "49779.12",
+      "channel": "IMPS",
+      "currency": "INR",
+      "memo": "staff advance",
+      "receiver_account": "ACC-SG3D0069-NS02",
+      "sender_account": "ACC-SG3D0069-RT00",
+      "timestamp": "2026-02-12T19:11:24Z",
+      "tx_id": "TXN-SG3D0069-012"
+    },
+    {
+      "amount_inr": "14421.97",
+      "channel": "UPI",
+      "currency": "INR",
+      "memo": "loan EMI",
+      "receiver_account": "ACC-SG3D0069-NS02",
+      "sender_account": "ACC-SG3D0069-IN02",
+      "timestamp": "2026-02-14T21:03:19Z",
+      "tx_id": "TXN-SG3D0069-001"
+    },
+    {
+      "amount_inr": "28575.26",
+      "channel": "UPI",
+      "currency": "INR",
+      "memo": "loan EMI",
+      "receiver_account": "ACC-SG3D0069-NS04",
+      "sender_account": "ACC-SG3D0069-RT00",
+      "timestamp": "2026-02-21T09:23:19Z",
+      "tx_id": "TXN-SG3D0069-003"
+    },
+    {
+      "amount_inr": "234687.80",
+      "channel": "SWIFT",
+      "currency": "JPY",
+      "fx_rate_to_inr": "0.58",
+      "memo": "Overseas supplier invoice 930",
+      "original_amount": "404634.14",
+      "receiver_account": "ACC-SG3D0069-DS01",
+      "sender_account": "ACC-SG3D0069-IN02",
+      "timestamp": "2026-02-25T16:32:52Z",
+      "tx_id": "TXN-SG3D0069-006"
+    }
+  ],
+  "triggered_at": "2026-02-27T16:00:00Z",
+  "variant_seed": 3893
+}

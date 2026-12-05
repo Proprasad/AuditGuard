@@ -22,6 +22,12 @@ export class AuditGuardAPI {
     return window.sessionStorage.getItem("ag_user") || "";
   }
 
+  /** Role from the sign-in response ("analyst" | "senior_reviewer" | "admin"); the server enforces it anyway. */
+  currentRole() {
+    const m = /\(([^)]+)\)\s*$/.exec(this.currentUser());
+    return m ? m[1] : "";
+  }
+
   async logout() {
     // Close any live SSE stream first, then revoke the JWT server-side; local state is cleared even if the
     // server is unreachable, so a shared browser never keeps a usable session.
@@ -140,6 +146,39 @@ export class AuditGuardAPI {
         alert_id: alertObj.alert_id,
         mode,
       }),
+    });
+  }
+
+  /** Register of all investigations (disposition reports flattened), filtered and paginated. */
+  getReportRegister(params = {}) {
+    const qs = new URLSearchParams({ limit: "500", ...params }).toString();
+    return this._json(`/api/v1/reports?${qs}`);
+  }
+
+  /** The register as CSV text (fetched with the Bearer token so it can be saved as a file). */
+  async getReportRegisterCsv(params = {}) {
+    const qs = new URLSearchParams({ limit: "1000", ...params, format: "csv" }).toString();
+    const res = await fetch(`/api/v1/reports?${qs}`, { headers: this._authHeaders() });
+    const text = await res.text();
+    if (!res.ok) {
+      const err = new Error(`HTTP ${res.status}`);
+      err.status = res.status;
+      throw err;
+    }
+    return text;
+  }
+
+  reassignInvestigation(threadId, body) {
+    return this._json(`/api/v1/investigations/${encodeURIComponent(threadId)}/assignment`, {
+      method: "POST",
+      body: JSON.stringify(body),
+    });
+  }
+
+  recordStrFiling(caseId, body) {
+    return this._json(`/api/v1/cases/${encodeURIComponent(caseId)}/str-filing`, {
+      method: "POST",
+      body: JSON.stringify(body),
     });
   }
 

@@ -23,9 +23,33 @@ PII_PATTERNS: dict[str, re.Pattern[str]] = {
     "gstin": re.compile(r"\b\d{2}[A-Za-z]{5}\d{4}[A-Za-z][1-9A-Za-z][Zz][0-9A-Za-z]\b"),
     "pan": re.compile(r"\b[A-Za-z]{5}[0-9]{4}[A-Za-z]\b"),
     "aadhaar": re.compile(r"\b\d{4}[-\s]\d{4}[-\s]\d{4}\b|\b\d{12}\b"),
-    "phone": re.compile(r"(?:(?:\+91|0091)[\s\-]?)?(?<![0-9])[6-9]\d{4}[\s\-]?\d{5}(?![0-9])"),
+    # A phone is a standalone token: a digit run glued to letters (e.g. inside a hex hash) is not a phone number.
+    "phone": re.compile(r"(?:(?:\+91|0091)[\s\-]?)?(?<![0-9A-Za-z])[6-9]\d{4}[\s\-]?\d{5}(?![0-9A-Za-z])"),
     "account_number": re.compile(r"\b\d{9,18}\b"),
 }
+
+# System-generated evidence IDs (graph path hashes, `PATH-` + 12 hex) are not PII. Masking a digit run inside one
+# (`PATH-BF7156...` -> `PATH-BF[PHONE:71***56]`) breaks the evidence ID, so the verifier fails the worksheet.
+# Canonical money strings (`<digits>.<2 digits>`) are not PII either: an income of INR 180 crore is `1800000088.00`,
+# whose integer part matched `account_number` (and 10/12-digit amounts `phone`/`aadhaar`), and the masked
+# `[ACCOUNT_NUMBER:18***88].00` then failed Decimal parsing downstream (first seen on golden_v3_sg KYC incomes).
+# Account, phone and Aadhaar numbers never carry a two-digit decimal part.
+_PROTECTED_IDS = re.compile(r"\bPATH-[0-9A-F]{12}\b|(?<![\w.])\d{1,18}\.\d{2}(?![\d.])")
+
+
+def _mask_segment(text: str, found: list[str]) -> str:
+    masked = text
+    for pii_type, pattern in PII_PATTERNS.items():
+        if pattern.search(masked):
+            if pii_type not in found:
+                found.append(pii_type)
+
+            def _mask_match(m: re.Match[str], kind: str = pii_type) -> str:
+                v = m.group(0)
+                return f"[{kind.upper()}:{v[:2]}***{v[-2:]}]"
+
+            masked = pattern.sub(_mask_match, masked)
+    return masked
 
 _ZERO_WIDTH = {
     ord(c): None
@@ -179,17 +203,14 @@ def detect_injection(text: str, external: bool = False) -> bool:
 def mask_pii(text: str) -> tuple[str, list[str]]:
     """Replace PII with masked tokens (`[KIND:xx***yy]`). Returns `(masked_text, found_pii_types)`."""
     found: list[str] = []
-    masked = text
-    for pii_type, pattern in PII_PATTERNS.items():
-        if pattern.search(masked):
-            found.append(pii_type)
-
-            def _mask_match(m: re.Match[str], kind: str = pii_type) -> str:
-                v = m.group(0)
-                return f"[{kind.upper()}:{v[:2]}***{v[-2:]}]"
-
-            masked = pattern.sub(_mask_match, masked)
-    return masked, found
+    parts: list[str] = []
+    pos = 0
+    for m in _PROTECTED_IDS.finditer(text):
+        parts.append(_mask_segment(text[pos : m.start()], found))
+        parts.append(m.group(0))
+        pos = m.end()
+    parts.append(_mask_segment(text[pos:], found))
+    return "".join(parts), found
 
 
 _WRAPPER = re.compile(r'^<untrusted_data(?: source="[^"]*")?>(.*)</untrusted_data>$', re.DOTALL)

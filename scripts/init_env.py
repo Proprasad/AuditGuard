@@ -18,16 +18,24 @@ ENV_PATH = Path(__file__).resolve().parents[1] / ".env"
 GENERATED = {
     "API_SECRET_KEY": lambda: secrets.token_urlsafe(48),
     "HMAC_SECRET": lambda: secrets.token_urlsafe(48),
-    "POSTGRES_PASSWORD": lambda: secrets.token_urlsafe(24),
-    "POSTGRES_RO_PASSWORD": lambda: secrets.token_urlsafe(24),
-    "POSTGRES_CASE_WRITER_PASSWORD": lambda: secrets.token_urlsafe(24),
     "NEXTAUTH_SECRET": lambda: secrets.token_urlsafe(32),
     "LANGFUSE_SALT": lambda: secrets.token_urlsafe(24),
+    "METRICS_TOKEN": lambda: secrets.token_urlsafe(32),  # bearer Prometheus uses to read /metrics
     "GRAFANA_ADMIN_PASSWORD": lambda: secrets.token_urlsafe(18),
     "ANALYST_PASSWORD": lambda: secrets.token_urlsafe(18),
     "REVIEWER_PASSWORD": lambda: secrets.token_urlsafe(18),
     "ADMIN_PASSWORD": lambda: secrets.token_urlsafe(18),
     "CHAINLIT_AUTH_SECRET": lambda: secrets.token_urlsafe(48),
+    # Self-hosted Langfuse (docker-compose.tracing.yml, audit area 10); the project keys are created headless
+    # from these values, so the API can export traces as soon as the profile is up.
+    "LANGFUSE_PUBLIC_KEY": lambda: "pk-lf-" + secrets.token_hex(16),
+    "LANGFUSE_SECRET_KEY": lambda: "sk-lf-" + secrets.token_hex(16),
+    "LANGFUSE_ENCRYPTION_KEY": lambda: secrets.token_hex(32),
+    "LANGFUSE_DB_PASSWORD": lambda: secrets.token_urlsafe(18),
+    "LANGFUSE_CLICKHOUSE_PASSWORD": lambda: secrets.token_urlsafe(18),
+    "LANGFUSE_MINIO_PASSWORD": lambda: secrets.token_urlsafe(18),
+    "LANGFUSE_REDIS_PASSWORD": lambda: secrets.token_urlsafe(18),
+    "LANGFUSE_INIT_USER_PASSWORD": lambda: secrets.token_urlsafe(18),
 }
 DEFAULTS = {"APP_ENV": "development"}
 PLACEHOLDER = re.compile(r"(change[-_]?me|placeholder|^$)", re.IGNORECASE)

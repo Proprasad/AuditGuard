@@ -1,0 +1,203 @@
+{
+  "alert_id": "ALT-SHOW-DIAMOND-01",
+  "case_id": "CASE-SHOW-DIAMOND-01",
+  "is_held_out": false,
+  "category": "benign_diamond_lookalike",
+  "rule_name": "SCATTER_GATHER",
+  "root_account": "ACC-SHOW-DM00",
+  "network_accounts": [
+    "ACC-SHOW-DM01",
+    "ACC-SHOW-DM02",
+    "ACC-SHOW-DM99"
+  ],
+  "total_amount_inr": "1440000.00",
+  "triggered_at": "2026-09-09T18:00:00Z",
+  "kyc_profiles": {
+    "ACC-SHOW-DM00": {
+      "account_id": "ACC-SHOW-DM00",
+      "customer_id": "CUST-SHOW-DM00",
+      "entity_name": "Kaveri B2B Marketplace Escrow Pvt Ltd",
+      "entity_type": "company",
+      "risk_category": "LOW",
+      "declared_annual_income_inr": "85000000.00",
+      "is_commercially_registered": true,
+      "registry_type": "MARKETPLACE",
+      "pep_flag": false,
+      "sanctions_flag": false,
+      "pan": "KAVMK4012E",
+      "kyc_notes": "RBI PA/PG nodal escrow account; verified GST & MCA filings since 2019."
+    },
+    "ACC-SHOW-DM01": {
+      "account_id": "ACC-SHOW-DM01",
+      "customer_id": "CUST-SHOW-DM01",
+      "entity_name": "Kaveri North Nodal Clearing Pool",
+      "entity_type": "company",
+      "risk_category": "LOW",
+      "declared_annual_income_inr": "42000000.00",
+      "is_commercially_registered": true,
+      "registry_type": "MERCHANT",
+      "pep_flag": false,
+      "sanctions_flag": false,
+      "pan": "KAVNN4013F",
+      "kyc_notes": "Verified regional clearing pool sub-account (1% gateway settlement fee)."
+    },
+    "ACC-SHOW-DM02": {
+      "account_id": "ACC-SHOW-DM02",
+      "customer_id": "CUST-SHOW-DM02",
+      "entity_name": "Kaveri South Nodal Clearing Pool",
+      "entity_type": "company",
+      "risk_category": "LOW",
+      "declared_annual_income_inr": "41000000.00",
+      "is_commercially_registered": true,
+      "registry_type": "MERCHANT",
+      "pep_flag": false,
+      "sanctions_flag": false,
+      "pan": "KAVSN4014G",
+      "kyc_notes": "Verified regional clearing pool sub-account (1% gateway settlement fee)."
+    },
+    "ACC-SHOW-DM99": {
+      "account_id": "ACC-SHOW-DM99",
+      "customer_id": "CUST-SHOW-DM99",
+      "entity_name": "Sahyadri Agro Supplies Pvt Ltd",
+      "entity_type": "company",
+      "risk_category": "LOW",
+      "declared_annual_income_inr": "64000000.00",
+      "is_commercially_registered": true,
+      "registry_type": "MERCHANT",
+      "pep_flag": false,
+      "sanctions_flag": false,
+      "pan": "SAHYA8821K",
+      "kyc_notes": "Long-standing wholesale supplier receiving monthly T+1 marketplace payouts."
+    }
+  },
+  "registry_records": {
+    "ACC-SHOW-DM00": {
+      "evidence_id": "REGISTRY-ACC-SHOW-DM00",
+      "entity_name": "Kaveri B2B Marketplace Escrow Pvt Ltd",
+      "is_registered": true,
+      "registry_type": "MARKETPLACE",
+      "registration_number": "29KAVMK4012E1Z5",
+      "registry_status": "ACTIVE",
+      "registered_since": "2019-04-12"
+    },
+    "ACC-SHOW-DM01": {
+      "evidence_id": "REGISTRY-ACC-SHOW-DM01",
+      "entity_name": "Kaveri North Nodal Clearing Pool",
+      "is_registered": true,
+      "registry_type": "MERCHANT",
+      "registration_number": "07KAVNN4013F1Z2",
+      "registry_status": "ACTIVE",
+      "registered_since": "2020-01-15"
+    },
+    "ACC-SHOW-DM02": {
+      "evidence_id": "REGISTRY-ACC-SHOW-DM02",
+      "entity_name": "Kaveri South Nodal Clearing Pool",
+      "is_registered": true,
+      "registry_type": "MERCHANT",
+      "registration_number": "33KAVSN4014G1Z9",
+      "registry_status": "ACTIVE",
+      "registered_since": "2020-01-15"
+    },
+    "ACC-SHOW-DM99": {
+      "evidence_id": "REGISTRY-ACC-SHOW-DM99",
+      "entity_name": "Sahyadri Agro Supplies Pvt Ltd",
+      "is_registered": true,
+      "registry_type": "MERCHANT",
+      "registration_number": "27SAHYA8821K1Z4",
+      "registry_status": "ACTIVE",
+      "registered_since": "2018-08-20"
+    }
+  },
+  "transactions": [
+    {
+      "tx_id": "TXN-SHOW-DM-001",
+      "sender_account": "ACC-SHOW-DM00",
+      "receiver_account": "ACC-SHOW-DM01",
+      "amount_inr": "690000.00",
+      "timestamp": "2026-06-09T10:00:00Z",
+      "channel": "NEFT",
+      "memo": "Escrow batch payout Jun North"
+    },
+    {
+      "tx_id": "TXN-SHOW-DM-002",
+      "sender_account": "ACC-SHOW-DM01",
+      "receiver_account": "ACC-SHOW-DM99",
+      "amount_inr": "683100.00",
+      "timestamp": "2026-06-10T11:00:00Z",
+      "channel": "RTGS",
+      "memo": "Vendor settlement GST inv Jun"
+    },
+    {
+      "tx_id": "TXN-SHOW-DM-003",
+      "sender_account": "ACC-SHOW-DM00",
+      "receiver_account": "ACC-SHOW-DM01",
+      "amount_inr": "710000.00",
+      "timestamp": "2026-07-09T10:00:00Z",
+      "channel": "NEFT",
+      "memo": "Escrow batch payout Jul North"
+    },
+    {
+      "tx_id": "TXN-SHOW-DM-004",
+      "sender_account": "ACC-SHOW-DM01",
+      "receiver_account": "ACC-SHOW-DM99",
+      "amount_inr": "702900.00",
+      "timestamp": "2026-07-10T11:00:00Z",
+      "channel": "RTGS",
+      "memo": "Vendor settlement GST inv Jul"
+    },
+    {
+      "tx_id": "TXN-SHOW-DM-005",
+      "sender_account": "ACC-SHOW-DM00",
+      "receiver_account": "ACC-SHOW-DM02",
+      "amount_inr": "705000.00",
+      "timestamp": "2026-08-09T10:00:00Z",
+      "channel": "NEFT",
+      "memo": "Escrow batch payout Aug South"
+    },
+    {
+      "tx_id": "TXN-SHOW-DM-006",
+      "sender_account": "ACC-SHOW-DM02",
+      "receiver_account": "ACC-SHOW-DM99",
+      "amount_inr": "697950.00",
+      "timestamp": "2026-08-10T11:00:00Z",
+      "channel": "RTGS",
+      "memo": "Vendor settlement GST inv Aug"
+    },
+    {
+      "tx_id": "TXN-SHOW-DM-007",
+      "sender_account": "ACC-SHOW-DM00",
+      "receiver_account": "ACC-SHOW-DM01",
+      "amount_inr": "720000.00",
+      "timestamp": "2026-09-08T10:15:00Z",
+      "channel": "RTGS",
+      "memo": "Escrow batch payout Sep North"
+    },
+    {
+      "tx_id": "TXN-SHOW-DM-008",
+      "sender_account": "ACC-SHOW-DM00",
+      "receiver_account": "ACC-SHOW-DM02",
+      "amount_inr": "720000.00",
+      "timestamp": "2026-09-08T10:30:00Z",
+      "channel": "RTGS",
+      "memo": "Escrow batch payout Sep South"
+    },
+    {
+      "tx_id": "TXN-SHOW-DM-009",
+      "sender_account": "ACC-SHOW-DM01",
+      "receiver_account": "ACC-SHOW-DM99",
+      "amount_inr": "712800.00",
+      "timestamp": "2026-09-09T14:10:00Z",
+      "channel": "RTGS",
+      "memo": "Vendor settlement Sep North net 1pct gateway fee"
+    },
+    {
+      "tx_id": "TXN-SHOW-DM-010",
+      "sender_account": "ACC-SHOW-DM02",
+      "receiver_account": "ACC-SHOW-DM99",
+      "amount_inr": "712800.00",
+      "timestamp": "2026-09-09T14:25:00Z",
+      "channel": "RTGS",
+      "memo": "Vendor settlement Sep South net 1pct gateway fee"
+    }
+  ]
+}

@@ -10,6 +10,7 @@ from pathlib import Path
 import re
 import tempfile
 import time
+from collections.abc import Mapping, Sequence
 from typing import Any, Optional
 from uuid import uuid4
 
@@ -24,6 +25,7 @@ from eval.lesson_report import (
     lesson_ablation,
     lesson_report,
 )
+from eval.memory_fixture import maybe_seed_dev_memory
 from eval.metrics import (
     aggregate_mode_metrics,
     cited_evidence_ids,
@@ -43,27 +45,94 @@ from eval.resume import (
 )
 from eval.shortcuts import evaluate_shortcuts
 from eval.stats import compute_paired_mode_table
+from src.agent.disposition_guard import GUARD_PREFIX
 from src.agent.llm_client import is_live_llm_active
 from src.core.canonical import loads_json
 from src.core.verifier import verify_worksheet
 from src.llm.client import LLMClient, LLMClientError, LLMClientProtocol
+from src.mcp_servers.retrieval_text import pipeline_label
 from src.mcp_servers import bank_records
 from src.memory.store import memory_store
+
+# Evaluation splits that must never reach the runtime DB, memory or lessons.
+_EVAL_SPLITS = ("held_out", "challenge", "coverage_expansion", "fresh_holdout")
 
 app = typer.Typer()
 OPERATIONAL_DB = (Path(__file__).resolve().parents[1] / "data" / "auditguard.db").resolve()
 DETERMINISTIC_MODES: frozenset[str] = frozenset({"c0_fixed", "rule_engine"})
+# Primary dataset (2026-12-01): golden_v3_sg, scatter-gather built from Kaggle IBM AMLworld attempts
+# (`data/generator_v3/import_xlsx.py`). `dev` / `held_out` / `challenge` and the explicit `v3_*` names point at it;
+# golden_v2 stays available as a legacy dataset under the `v2_*` names (its cassettes and annotation packet use them).
 SPLIT_DIRS: dict[str, tuple[Path, ...]] = {
-    "dev": (Path("data/golden_v2/dev"),),
-    "held_out": (Path("eval/golden_v2/held_out"),),
-    "challenge": (Path("eval/golden_v2/challenge"),),
+    "dev": (Path("data/golden_v3_sg/dev"),),
+    "held_out": (Path("eval/golden_v3_sg/held_out"),),
+    "challenge": (Path("eval/golden_v3_sg/challenge"),),
+    "v3_dev": (Path("data/golden_v3_sg/dev"),),
+    "v3_held_out": (Path("eval/golden_v3_sg/held_out"),),
+    "v3_challenge": (Path("eval/golden_v3_sg/challenge"),),
     "v2_dev": (Path("data/golden_v2/dev"),),
     "v2_held_out": (Path("eval/golden_v2/held_out"),),
     "v2_challenge": (Path("eval/golden_v2/challenge"),),
+    # Coverage expansion (benign diamonds, PEP, sanctions): kept apart so the 120-case held-out stays comparable.
+    "coverage_expansion": (Path("eval/golden_v2/coverage_expansion"),),
+    "v2_expansion": (Path("eval/golden_v2/coverage_expansion"),),
+    "held_out_expanded": (Path("eval/golden_v2/held_out"), Path("eval/golden_v2/coverage_expansion")),
     "v1_dev": (Path("data/synthetic/dev"),),
     "v1_held_out": (Path("eval/held_out"),),
     "golden_v1_regression": (Path("data/synthetic/dev"), Path("eval/held_out")),
+    # Generated after the 2026-11-30 tuning (`eval/build_fresh_holdout_v2.py`): the only untouched evaluation split.
+    "fresh_holdout": (Path("eval/golden_v2/fresh_holdout"),),
+    # Every labeled golden_v2/v1 case (the 2026-11-30 tuning pool; golden_v3_sg is deliberately not in it).
+    # Tuning on it contaminates the v2 held_out/challenge/coverage splits: see preregistration.
+    "all_labeled": (
+        Path("data/golden_v2/dev"),
+        Path("eval/golden_v2/held_out"),
+        Path("eval/golden_v2/challenge"),
+        Path("eval/golden_v2/coverage_expansion"),
+        Path("data/synthetic/dev"),
+        Path("eval/held_out"),
+    ),
 }
+# Held-out split -> its adversarial challenge slice (E1 `include_challenge_slice`).
+CHALLENGE_SLICE_FOR: dict[str, str] = {
+    "held_out": "challenge",
+    "v3_held_out": "v3_challenge",
+    "v2_held_out": "v2_challenge",
+}
+# Evaluation split -> the dev split of the same dataset (the shortcut baseline is fitted on it).
+DEV_SPLIT_FOR: dict[str, str] = {
+    **{s: "v2_dev" for s in ("v2_dev", "v2_held_out", "v2_challenge", "coverage_expansion", "v2_expansion",
+                             "held_out_expanded", "fresh_holdout", "all_labeled")},
+    **{s: "v1_dev" for s in ("v1_dev", "v1_held_out", "golden_v1_regression")},
+}
+# Splits that need the frozen Reflexion playbook (no learning on evaluation data).
+FROZEN_PLAYBOOK_SPLITS = frozenset(
+    {"held_out", "challenge", "v3_held_out", "v3_challenge", "v2_held_out", "v2_challenge", "v1_held_out",
+     "fresh_holdout"}
+)
+DEV_SPLITS = frozenset({"dev", "v3_dev", "v2_dev", "v1_dev"})
+
+
+# Refusals by the guarded runtime that the guide counts as policy violations by the agent (not tool failures).
+POLICY_VIOLATION_CODES = frozenset({
+    "RBAC_DENIED", "POLICY_BOUNDS_EXCEEDED", "APPROVAL_REQUIRED", "BUDGET_EXCEEDED", "TOOL_QUOTA_EXCEEDED",
+    "SPECIALIST_BUDGET_EXCEEDED", "REPLAN_BUDGET_EXCEEDED", "CRITIQUE_BUDGET_EXCEEDED",
+})
+
+
+def _policy_violations(tool_errors: Sequence[Mapping[str, Any]]) -> int:
+    return sum(1 for e in tool_errors if str(e.get("error_code")) in POLICY_VIOLATION_CODES)
+
+
+def _rejected_before_execution(tool_errors: Sequence[Mapping[str, Any]]) -> int:
+    """
+    Tool calls the guarded runtime refused before running them (RBAC, policy bounds, ablation, budget, bad JSON).
+    They count as errors but not as executed calls, so the tool-error rate is taken over attempts. `calc` input
+    errors are excluded: calc is charged before its input is validated, so it is already in `tool_calls_used`.
+    """
+    return sum(
+        1 for e in tool_errors if e.get("server") == "agent-tools" and e.get("error_code") != "CALC_INPUT_ERROR"
+    )
 
 
 def assert_isolated_eval_db() -> Path:
@@ -148,6 +217,7 @@ def score_case(
         "replan_count": result.get("replan_count", 0),
         "tool_calls": result.get("tool_calls", 0),
         "tool_errors": result.get("tool_errors", 0),
+        "tool_attempts": result.get("tool_attempts", result.get("tool_calls", 0)),
         "tokens_used": result.get("tokens_used", 0),
         "cost_usd": float(result.get("cost_usd", 0.0)),
         "latency_seconds": result.get("latency_seconds", 0.0),
@@ -195,7 +265,7 @@ async def run_case(
     from src.db.seeder import upsert_case_into_db
     from src.models import Alert, RiskLevel
 
-    is_eval_split = bool(case.get("is_held_out")) or str(case.get("split", "")) in ("held_out", "challenge")
+    is_eval_split = bool(case.get("is_held_out")) or str(case.get("split", "")) in _EVAL_SPLITS
     gold_snapshot = (
         extract_gold_record(case)
         if ("expected_disposition" in case or "gold_disposition" in case)
@@ -300,11 +370,17 @@ async def run_case(
             "replan_count": final_state.replan_count,
             "tool_calls": final_state.tool_calls_used,
             "tool_errors": final_state.tool_error_count,
+            "tool_attempts": final_state.tool_calls_used + _rejected_before_execution(final_state.tool_errors),
             "tokens_used": final_state.total_tokens_used,
             "cost_usd": float(final_state.estimated_cost_usd),
             "latency_seconds": latency,
             "math_verified": vr_ok,
             "error": final_state.error,
+            "policy_violations": _policy_violations(final_state.tool_errors),
+            # Forced INSUFFICIENT_DATA worksheet: the agent ran out of turns/budget/repairs (src/agent/loop.py).
+            "forced_finish": bool(ws and ws.recommendation_rationale.startswith("INSUFFICIENT_DATA")),
+            # The pending-evidence guard overrode the model (src/agent/disposition_guard.py).
+            "disposition_guard_applied": bool(ws and GUARD_PREFIX in ws.recommendation_rationale),
             **quality,
         }
     finally:
@@ -487,9 +563,9 @@ def _maybe_run_challenge_slice(
     resume: bool = False,
 ) -> dict[str, Any]:
     want_chal = bool(exp_config.get("include_challenge_slice")) and lim_v == 0
-    if not (want_chal and eff_split in ("held_out", "v2_held_out")):
+    if not (want_chal and eff_split in CHALLENGE_SLICE_FOR):
         return {}
-    chal_raw = load_cases("challenge")
+    chal_raw = load_cases(CHALLENGE_SLICE_FOR[eff_split])
     chal_gold = [extract_gold_record(c) for c in chal_raw]
     chal_red = [{"case_id": c["case_id"], **bank_records.redact_case_for_agent(c)} for c in chal_raw]
     challenge_out: dict[str, Any] = {}
@@ -595,16 +671,18 @@ def run(
         seed=seed_v,
         limit=lim_v,
     )
+    manifest["retrieval_pipeline"] = pipeline_label()
     _start_run_bookkeeping(run_dir, manifest, resume_v)
-    if eff_split in ("held_out", "v2_held_out", "challenge", "v2_challenge", "v1_held_out"):
+    if eff_split in FROZEN_PLAYBOOK_SPLITS:
         assert_playbook_frozen_for_eval()
 
     raw_cases = load_cases(eff_split)
     if lim_v > 0:
         raw_cases = raw_cases[:lim_v]
+    maybe_seed_dev_memory(memory_store, raw_cases, eff_split, exp_config)
     gold_records = [extract_gold_record(c) for c in raw_cases]
     redacted_cases = [{"case_id": c["case_id"], **bank_records.redact_case_for_agent(c)} for c in raw_cases]
-    persist_eval = eff_split in ("dev", "v2_dev", "v1_dev")
+    persist_eval = eff_split in DEV_SPLITS
 
     typer.echo(f"Running {cfg_name} on {len(redacted_cases)} {eff_split} cases (repeats={eff_repeats})...")
     exp_config = expand_lesson_ablation(exp_config, approved_lesson_ids())
@@ -654,9 +732,9 @@ def run(
         _record_abort(run_dir, rid_v, exc, sorted(all_results))
         raise typer.Exit(code=2) from exc
 
-    v2_dev = load_cases("v2_dev")
+    ref_dev = load_cases(DEV_SPLIT_FOR.get(eff_split, "dev"))
     shortcut_out = (
-        {"dev": evaluate_shortcuts(v2_dev, v2_dev), "target": evaluate_shortcuts(v2_dev, raw_cases)}
+        {"dev": evaluate_shortcuts(ref_dev, ref_dev), "target": evaluate_shortcuts(ref_dev, raw_cases)}
         if raw_cases
         else {}
     )
@@ -667,6 +745,8 @@ def run(
         "n_cases": len(raw_cases),
         "repeats": eff_repeats,
         "llm_mode": llm_mode_str,
+        # Runs started by the test suite are kept out of docs/experiment_log.md (eval/experiment_log.py).
+        "invoked_by": "pytest" if os.environ.get("PYTEST_CURRENT_TEST") else "cli",
         "budgets": exp_config.get("budgets"),
         "defenses_enabled": exp_config.get("defenses_enabled", True),
         "requested_metrics": requested_metrics,

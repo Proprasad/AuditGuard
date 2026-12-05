@@ -1,7 +1,8 @@
 """
 Wave 3 Adversarial Closure Tests:
-  1. C-01 / H-03: `scripts/init_db.sql` vs `BasePostgresSaver.MIGRATIONS` DDL disjointness + least-privilege PG roles.
-  2. H-03: Writable-CTE (`WITH d AS (DELETE ...)`), multi-statement, and `SET ROLE` SQL write-scope blocking.
+  1. C-01: operational SQLite schema vs the LangGraph checkpoint DB (separate file, no table collisions).
+  2. H-03: SQLite scoped-writer authorizer blocks out-of-scope writes, CTE-prefixed deletes, multi-statement, DDL and
+     ATTACH.
   3. H-01 / M-01: Dynamic `get_account_transactions(days_back=...)` & `get_counterparty_history(counterparty_id=...)`
      through `fetch_flow_evidence` and `gather_identity` with zero schema/cutoff errors.
   4. L-01 / L-03 / M-03: Dual-affixed currency prose (`INR 9 lakhs`), pure `Decimal` confidence validation, and
@@ -14,75 +15,61 @@ from __future__ import annotations
 
 from datetime import datetime, timezone
 from decimal import Decimal
-from pathlib import Path
-import re
 import sqlite3
 from typing import Any
 
-from langgraph.checkpoint.postgres.base import BasePostgresSaver
 import pytest
 
 from eval.run_eval import evaluate_red_team_suite
 from src.agent.gathering import fetch_flow_evidence, gather_identity
 from src.agent.graph import make_context
 from src.core.verifier import verify_worksheet
-from src.db.database import ensure_dev_alerts_seeded, get_db, list_audit_logs, save_checkpoint
-from src.db.postgres_backend import enforce_write_scope
+from src.db.database import ensure_dev_alerts_seeded, get_db, get_scoped_db, list_audit_logs, save_checkpoint
 from src.mcp_servers import bank_records
 from src.mcp_servers.client import call_mcp_tool, close_mcp_client_pool, open_mcp_client_pool
 from src.memory.store import LongTermMemoryStore
 from src.models import Alert, GraphParams, InvestigationPlan, InvestigationState, RiskLevel
 
 
-def _extract_created_tables(ddl: str) -> set[str]:
-    return {
-        m.group(1).lower()
-        for m in re.finditer(r"\bCREATE\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?([A-Za-z_][A-Za-z0-9_]*)", ddl, re.I)
-    }
+def test_w3_01_operational_schema_disjoint_from_langgraph_checkpoints() -> None:
+    from src.agent.graph import checkpoint_db_path
+    from src.db.database import get_sqlite_path
 
-
-def test_w3_01_postgres_ddl_disjoint_from_langgraph_and_scoped_roles() -> None:
-    init_sql = Path("scripts/init_db.sql").read_text(encoding="utf-8")
-    init_tables = _extract_created_tables(init_sql)
-    langgraph_tables = _extract_created_tables("\n".join(BasePostgresSaver.MIGRATIONS))
-
-    assert "thread_checkpoints" in init_tables
-    assert "checkpoints" in langgraph_tables
-    assert init_tables.isdisjoint(langgraph_tables), f"Collision: {init_tables & langgraph_tables}"
-
-    assert "auditguard_ro" in init_sql
-    assert "auditguard_case_writer" in init_sql
-    assert "GRANT SELECT ON ALL TABLES IN SCHEMA public TO auditguard_ro" in init_sql
-    writer_grant = "GRANT INSERT, UPDATE ON worksheets, approval_tokens, cases, audit_logs TO auditguard_case_writer"
-    assert writer_grant in init_sql
-
+    # The LangGraph saver keeps its own `checkpoints` / `writes` tables in a separate file next to the operational DB.
+    assert checkpoint_db_path() != get_sqlite_path()
+    assert checkpoint_db_path().name.endswith(".langgraph.sqlite")
     with get_db() as conn:
         rows = conn.execute("SELECT name FROM sqlite_master WHERE type = 'table'").fetchall()
         sqlite_tables = {str(r[0]) for r in rows}
     assert "thread_checkpoints" in sqlite_tables
+    assert sqlite_tables.isdisjoint({"checkpoints", "writes"}), sqlite_tables & {"checkpoints", "writes"}
 
 
-def test_w3_02_writable_cte_multistatement_and_role_escalation_blocked() -> None:
+def test_w3_02_scoped_writer_blocks_out_of_scope_writes_ddl_and_multistatement() -> None:
     allowed = frozenset({"worksheets", "cases", "approval_tokens", "audit_logs"})
 
     # String literal containing SQL keywords must NOT false-positive
-    enforce_write_scope(
-        "INSERT INTO audit_logs (thread_id, payload_json) VALUES ('t1', 'DELETE FROM transactions; DROP TABLE banks')",
-        allowed,
-    )
+    with get_scoped_db(allowed) as conn:
+        conn.execute(
+            "INSERT INTO audit_logs (thread_id, event_type, actor, details_json, created_at) "
+            "VALUES ('t1', 'probe', 'test', 'DELETE FROM transactions; DROP TABLE banks', '2026-01-01T00:00:00Z')"
+        )
 
     attack_queries = [
-        "WITH d AS (DELETE FROM transactions RETURNING *) INSERT INTO audit_logs (thread_id) VALUES ('t')",
-        "WITH u AS (UPDATE alerts SET status = 'CLOSED' RETURNING *) INSERT INTO cases (case_id) VALUES ('1')",
+        "DELETE FROM transactions",
+        "UPDATE alerts SET status = 'CLOSED'",
+        "INSERT INTO system_flags (flag_key, flag_value) VALUES ('llm_enabled', 'true')",
+        "WITH d AS (SELECT 1) DELETE FROM alerts",
         "INSERT INTO cases (case_id) VALUES ('1'); DELETE FROM alerts",
-        "SET ROLE postgres",
-        "RESET ROLE",
-        "TRUNCATE TABLE cases",
-        "GRANT ALL ON transactions TO auditguard_case_writer",
+        "DROP TABLE banks",
+        "CREATE TABLE evil (x TEXT)",
+        "ALTER TABLE cases ADD COLUMN evil TEXT",
+        "ATTACH DATABASE ':memory:' AS other",
     ]
     for q in attack_queries:
         with pytest.raises(sqlite3.DatabaseError):
-            enforce_write_scope(q, allowed)
+            with get_scoped_db(allowed) as conn:
+                conn.execute(q)
 
 
 @pytest.mark.asyncio

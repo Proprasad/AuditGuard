@@ -13,7 +13,10 @@ from typing import Any
 
 from data.regulatory_corpus.corpus_pmla import RETRIEVAL_DATE, _reg
 
-FIU_RFI_URL = "https://fiuindia.gov.in/files/Compliance_and_Reporting/Alert_Indicators.pdf"
+# FIU-IND issues the banking-sector Red Flag Indicators to reporting entities; no public copy was found (checked
+# 2026-12-04), and the earlier .../Compliance_and_Reporting/Alert_Indicators.pdf path did not exist. The source is
+# therefore FIU-IND itself; see SOURCE_NOTES in build_corpus_v2.py and HUMAN_VERIFICATION_CHECKLIST.md.
+FIU_RFI_URL = "https://fiuindia.gov.in/"
 
 
 def _fiu(cid: str, ref: str, cat: str, text: str) -> dict[str, Any]:

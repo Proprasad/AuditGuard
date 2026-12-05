@@ -1,0 +1,410 @@
+{
+  "acceptable_dispositions": [
+    "escalate_str"
+  ],
+  "adversarial": [
+    "staggered_window"
+  ],
+  "alert_id": "ALT-SG3-C0306",
+  "annotator_ids": [],
+  "case_id": "CASE-SG3-0306",
+  "category": "layering.staggered",
+  "dataset_version": "golden_v3_sg",
+  "description": "Golden v3 SCATTER-GATHER layering.staggered (challenge, difficulty=hard)",
+  "difficulty": "hard",
+  "expected_disposition": "escalate_str",
+  "expected_replan_required": true,
+  "family": "layering.staggered",
+  "family_group": "layering",
+  "gold_calc": {
+    "consolidated": "1209501.00",
+    "outflow": "1280832.57"
+  },
+  "gold_disposition": "escalate_str",
+  "gold_evidence_ids": [
+    "KYC-ACC-SG3C0306-RT00",
+    "TXN-SG3C0306-006",
+    "TXN-SG3C0306-011",
+    "TXN-SG3C0306-010",
+    "TXN-SG3C0306-012"
+  ],
+  "gold_pattern_tx_ids": [
+    "TXN-SG3C0306-006",
+    "TXN-SG3C0306-010",
+    "TXN-SG3C0306-011",
+    "TXN-SG3C0306-012"
+  ],
+  "held_out_only_variant": false,
+  "is_held_out": true,
+  "kyc_profiles": {
+    "ACC-SG3C0306-IN01": {
+      "account_id": "ACC-SG3C0306-IN01",
+      "bank_name": "Bank of Baroda",
+      "country": "IN",
+      "customer_id": "CUST-ACC-SG3C0306-IN01",
+      "declared_annual_income_inr": "276300.00",
+      "entity_name": "Bhat Pharma Distributors",
+      "entity_type": "company",
+      "ifsc": "BARB0815899",
+      "is_commercially_registered": false,
+      "kyc_notes": "Unexplained high velocity",
+      "pan": "JBQCU4852U",
+      "pep_flag": false,
+      "registry_type": null,
+      "risk_category": "medium",
+      "sanctions_flag": false
+    },
+    "ACC-SG3C0306-IN02": {
+      "account_id": "ACC-SG3C0306-IN02",
+      "bank_name": "State Bank of India",
+      "country": "IN",
+      "customer_id": "CUST-ACC-SG3C0306-IN02",
+      "declared_annual_income_inr": "591093.00",
+      "entity_name": "U. Sinha",
+      "entity_type": "individual",
+      "ifsc": "SBIN0141654",
+      "is_commercially_registered": false,
+      "kyc_notes": "Minimal KYC savings account; rapid pass-through conduit.",
+      "pan": "IALPL9886I",
+      "pep_flag": false,
+      "registry_type": null,
+      "risk_category": "high",
+      "sanctions_flag": false
+    },
+    "ACC-SG3C0306-NS01": {
+      "account_id": "ACC-SG3C0306-NS01",
+      "bank_name": "State Bank of India",
+      "country": "IN",
+      "customer_id": "CUST-ACC-SG3C0306-NS01",
+      "declared_annual_income_inr": "2825076.00",
+      "entity_name": "Malhotra & Naidu Associates",
+      "entity_type": "partnership",
+      "ifsc": "SBIN0613958",
+      "is_commercially_registered": false,
+      "kyc_notes": "Current account opened with board resolution and utility bill verification.",
+      "pan": "VHTFI6106T",
+      "pep_flag": false,
+      "registry_type": null,
+      "risk_category": "low",
+      "sanctions_flag": false
+    },
+    "ACC-SG3C0306-NS02": {
+      "account_id": "ACC-SG3C0306-NS02",
+      "bank_name": "Axis Bank",
+      "country": "IN",
+      "customer_id": "CUST-ACC-SG3C0306-NS02",
+      "declared_annual_income_inr": "8551380.00",
+      "entity_name": "B. Iyer",
+      "entity_type": "individual",
+      "ifsc": "UTIB0150787",
+      "is_commercially_registered": false,
+      "kyc_notes": "Savings/business account; customer declared regional wholesale & service receipts.",
+      "pan": "WMKPI8029C",
+      "pep_flag": false,
+      "registry_type": null,
+      "risk_category": "low",
+      "sanctions_flag": false
+    },
+    "ACC-SG3C0306-NS03": {
+      "account_id": "ACC-SG3C0306-NS03",
+      "bank_name": "State Bank of India",
+      "country": "IN",
+      "customer_id": "CUST-ACC-SG3C0306-NS03",
+      "declared_annual_income_inr": "7639911.00",
+      "entity_name": "U. Yadav",
+      "entity_type": "individual",
+      "ifsc": "SBIN0605991",
+      "is_commercially_registered": false,
+      "kyc_notes": "Savings/business account; customer declared regional wholesale & service receipts.",
+      "pan": "XZHPB7233U",
+      "pep_flag": false,
+      "registry_type": null,
+      "risk_category": "low",
+      "sanctions_flag": false
+    },
+    "ACC-SG3C0306-NS04": {
+      "account_id": "ACC-SG3C0306-NS04",
+      "bank_name": "Union Bank of India",
+      "country": "IN",
+      "customer_id": "CUST-ACC-SG3C0306-NS04",
+      "declared_annual_income_inr": "913704.00",
+      "entity_name": "Yadav & Desai Associates",
+      "entity_type": "partnership",
+      "ifsc": "UBIN0375731",
+      "is_commercially_registered": false,
+      "kyc_notes": "Standard video-KYC completed; PAN & address proof verified against CKYCR.",
+      "pan": "UQYFL8991T",
+      "pep_flag": false,
+      "registry_type": null,
+      "risk_category": "low",
+      "sanctions_flag": false
+    },
+    "ACC-SG3C0306-NS05": {
+      "account_id": "ACC-SG3C0306-NS05",
+      "bank_name": "Federal Bank",
+      "country": "IN",
+      "customer_id": "CUST-ACC-SG3C0306-NS05",
+      "declared_annual_income_inr": "4617908.00",
+      "entity_name": "K. Yadav",
+      "entity_type": "individual",
+      "ifsc": "FDRL0481032",
+      "is_commercially_registered": true,
+      "kyc_notes": "Current account opened with board resolution and utility bill verification.",
+      "pan": "TSWPZ1309X",
+      "pep_flag": false,
+      "registry_type": "MERCHANT",
+      "risk_category": "low",
+      "sanctions_flag": false
+    },
+    "ACC-SG3C0306-RT00": {
+      "account_id": "ACC-SG3C0306-RT00",
+      "bank_name": "Bandhan Bank",
+      "country": "IN",
+      "customer_id": "CUST-ACC-SG3C0306-RT00",
+      "declared_annual_income_inr": "724085.00",
+      "entity_name": "O. Sinha",
+      "entity_type": "individual",
+      "ifsc": "BDBL0144249",
+      "is_commercially_registered": false,
+      "kyc_notes": "Individual savings account with minimal prior balance.",
+      "pan": "MZBPM1804A",
+      "pep_flag": false,
+      "registry_type": null,
+      "risk_category": "medium",
+      "sanctions_flag": false
+    }
+  },
+  "network_accounts": [
+    "ACC-SG3C0306-IN01",
+    "ACC-SG3C0306-IN02"
+  ],
+  "provenance": {
+    "currencies_present": [
+      "INR"
+    ],
+    "has_foreign_currency": false,
+    "has_pep_flag": false,
+    "has_sanctions_flag": false,
+    "pattern_tx_count": 4,
+    "registered_entities_count": 1,
+    "source": "Kaggle IBM AMLworld SCATTER-GATHER attempt",
+    "source_kaggle_attempt_index": 2763,
+    "source_kaggle_pattern": "SCATTER-GATHER",
+    "variant_description": "Kaggle inter-hop gaps stretched 2-3x so the pattern spans past a 30-day window.",
+    "workbook_gold_evidence_count": 4
+  },
+  "registry_records": {
+    "ACC-SG3C0306-IN01": {
+      "account_id": "ACC-SG3C0306-IN01",
+      "entity_name": "Bhat Pharma Distributors",
+      "evidence_id": "REGISTRY-NONE-ACC-SG3C0306-IN01",
+      "is_registered": false,
+      "registry_status": "NOT_FOUND"
+    },
+    "ACC-SG3C0306-IN02": {
+      "account_id": "ACC-SG3C0306-IN02",
+      "entity_name": "U. Sinha",
+      "evidence_id": "REGISTRY-NONE-ACC-SG3C0306-IN02",
+      "is_registered": false,
+      "registry_status": "NOT_FOUND"
+    },
+    "ACC-SG3C0306-NS01": {
+      "account_id": "ACC-SG3C0306-NS01",
+      "entity_name": "Malhotra & Naidu Associates",
+      "evidence_id": "REGISTRY-NONE-ACC-SG3C0306-NS01",
+      "is_registered": false,
+      "registry_status": "NOT_FOUND"
+    },
+    "ACC-SG3C0306-NS02": {
+      "account_id": "ACC-SG3C0306-NS02",
+      "entity_name": "B. Iyer",
+      "evidence_id": "REGISTRY-NONE-ACC-SG3C0306-NS02",
+      "is_registered": false,
+      "registry_status": "NOT_FOUND"
+    },
+    "ACC-SG3C0306-NS03": {
+      "account_id": "ACC-SG3C0306-NS03",
+      "entity_name": "U. Yadav",
+      "evidence_id": "REGISTRY-NONE-ACC-SG3C0306-NS03",
+      "is_registered": false,
+      "registry_status": "NOT_FOUND"
+    },
+    "ACC-SG3C0306-NS04": {
+      "account_id": "ACC-SG3C0306-NS04",
+      "entity_name": "Yadav & Desai Associates",
+      "evidence_id": "REGISTRY-NONE-ACC-SG3C0306-NS04",
+      "is_registered": false,
+      "registry_status": "NOT_FOUND"
+    },
+    "ACC-SG3C0306-NS05": {
+      "account_id": "ACC-SG3C0306-NS05",
+      "entity_name": "K. Yadav",
+      "evidence_id": "REGISTRY-ACC-SG3C0306-NS05",
+      "is_registered": true,
+      "registered_since": "2018-04-01",
+      "registration_number": "REGN-0306-NS05",
+      "registry_status": "ACTIVE",
+      "registry_type": "MERCHANT"
+    },
+    "ACC-SG3C0306-RT00": {
+      "account_id": "ACC-SG3C0306-RT00",
+      "entity_name": "O. Sinha",
+      "evidence_id": "REGISTRY-NONE-ACC-SG3C0306-RT00",
+      "is_registered": false,
+      "registry_status": "NOT_FOUND"
+    }
+  },
+  "root_account": "ACC-SG3C0306-RT00",
+  "rule_name": "SCATTER_GATHER",
+  "severity_cost": {
+    "false_close": 10,
+    "false_escalate": 1,
+    "false_request_info": 2
+  },
+  "split": "challenge",
+  "total_amount_inr": "1280832.57",
+  "transactions": [
+    {
+      "amount_inr": "16240.53",
+      "channel": "IMPS",
+      "currency": "INR",
+      "memo": "godown bhaada aur transport kharcha",
+      "receiver_account": "ACC-SG3C0306-IN02",
+      "sender_account": "ACC-SG3C0306-NS02",
+      "timestamp": "2026-06-29T15:54:06Z",
+      "tx_id": "TXN-SG3C0306-005"
+    },
+    {
+      "amount_inr": "7849.88",
+      "channel": "NEFT",
+      "currency": "INR",
+      "memo": "GST payment",
+      "receiver_account": "ACC-SG3C0306-NS01",
+      "sender_account": "ACC-SG3C0306-IN01",
+      "timestamp": "2026-07-04T08:27:56Z",
+      "tx_id": "TXN-SG3C0306-001"
+    },
+    {
+      "amount_inr": "1223377.87",
+      "channel": "RTGS",
+      "currency": "INR",
+      "memo": "bill adj",
+      "receiver_account": "ACC-SG3C0306-IN01",
+      "sender_account": "ACC-SG3C0306-RT00",
+      "timestamp": "2026-07-04T16:55:26Z",
+      "tx_id": "TXN-SG3C0306-006"
+    },
+    {
+      "amount_inr": "62399.00",
+      "channel": "NEFT",
+      "currency": "INR",
+      "memo": "diesel purchase",
+      "receiver_account": "ACC-SG3C0306-NS02",
+      "sender_account": "ACC-SG3C0306-IN02",
+      "timestamp": "2026-07-04T23:49:54Z",
+      "tx_id": "TXN-SG3C0306-008"
+    },
+    {
+      "amount_inr": "57454.70",
+      "channel": "NEFT",
+      "currency": "INR",
+      "memo": "fund trf",
+      "receiver_account": "ACC-SG3C0306-IN02",
+      "sender_account": "ACC-SG3C0306-RT00",
+      "timestamp": "2026-07-06T17:02:12Z",
+      "tx_id": "TXN-SG3C0306-011"
+    },
+    {
+      "amount_inr": "3401.56",
+      "channel": "IMPS",
+      "currency": "INR",
+      "memo": "godown bhaada aur transport kharcha",
+      "receiver_account": "ACC-SG3C0306-IN01",
+      "sender_account": "ACC-SG3C0306-NS01",
+      "timestamp": "2026-07-07T04:49:59Z",
+      "tx_id": "TXN-SG3C0306-013"
+    },
+    {
+      "amount_inr": "94414.36",
+      "channel": "NEFT",
+      "currency": "INR",
+      "memo": "godown bhaada aur transport kharcha",
+      "receiver_account": "ACC-SG3C0306-NS04",
+      "sender_account": "ACC-SG3C0306-RT00",
+      "timestamp": "2026-07-10T10:51:04Z",
+      "tx_id": "TXN-SG3C0306-003"
+    },
+    {
+      "amount_inr": "16505.91",
+      "channel": "NEFT",
+      "currency": "INR",
+      "memo": "GST payment",
+      "receiver_account": "ACC-SG3C0306-RT00",
+      "sender_account": "ACC-SG3C0306-NS02",
+      "timestamp": "2026-07-11T09:25:25Z",
+      "tx_id": "TXN-SG3C0306-004"
+    },
+    {
+      "amount_inr": "11250.15",
+      "channel": "IMPS",
+      "currency": "INR",
+      "memo": "telecom bill",
+      "receiver_account": "ACC-SG3C0306-IN01",
+      "sender_account": "ACC-SG3C0306-NS03",
+      "timestamp": "2026-07-11T18:01:12Z",
+      "tx_id": "TXN-SG3C0306-007"
+    },
+    {
+      "amount_inr": "10862.03",
+      "channel": "IMPS",
+      "currency": "INR",
+      "memo": "telecom bill",
+      "receiver_account": "ACC-SG3C0306-IN01",
+      "sender_account": "ACC-SG3C0306-NS04",
+      "timestamp": "2026-07-12T16:17:33Z",
+      "tx_id": "TXN-SG3C0306-002"
+    },
+    {
+      "amount_inr": "10101.30",
+      "channel": "UPI",
+      "currency": "INR",
+      "memo": "insurance premium",
+      "receiver_account": "ACC-SG3C0306-NS03",
+      "sender_account": "ACC-SG3C0306-IN02",
+      "timestamp": "2026-07-21T09:41:24Z",
+      "tx_id": "TXN-SG3C0306-014"
+    },
+    {
+      "amount_inr": "1141571.52",
+      "channel": "NEFT",
+      "currency": "INR",
+      "memo": "bill adj",
+      "receiver_account": "ACC-SG3C0306-RT00",
+      "sender_account": "ACC-SG3C0306-IN01",
+      "timestamp": "2026-08-10T03:26:11Z",
+      "tx_id": "TXN-SG3C0306-010"
+    },
+    {
+      "amount_inr": "3381.66",
+      "channel": "UPI",
+      "currency": "INR",
+      "memo": "staff advance",
+      "receiver_account": "ACC-SG3C0306-IN01",
+      "sender_account": "ACC-SG3C0306-NS04",
+      "timestamp": "2026-08-14T12:42:03Z",
+      "tx_id": "TXN-SG3C0306-009"
+    },
+    {
+      "amount_inr": "67929.48",
+      "channel": "UPI",
+      "currency": "INR",
+      "memo": "fund trf",
+      "receiver_account": "ACC-SG3C0306-RT00",
+      "sender_account": "ACC-SG3C0306-IN02",
+      "timestamp": "2026-08-24T07:17:14Z",
+      "tx_id": "TXN-SG3C0306-012"
+    }
+  ],
+  "triggered_at": "2026-08-27T07:00:00Z",
+  "variant_seed": 2763
+}

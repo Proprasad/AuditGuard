@@ -5,8 +5,9 @@ Usage:
     python scripts/purge_operational_db.py --check                 # read-only scan, exit 1 if leakage
     python scripts/purge_operational_db.py --purge --reset-runtime # delete leakage + runtime pollution
 
-Held-out identifiers (alert IDs, case IDs, transaction IDs, account IDs) are read from
-`eval/held_out/*.json`. Every TEXT column of every table is scanned (JSON blobs included).
+Held-out identifiers (alert IDs, case IDs, transaction IDs, account IDs) are read from every evaluation split
+(`HELD_OUT_DIRS`: golden_v3_sg held_out/challenge, golden_v2 splits, v1 `eval/held_out`). Every TEXT column of
+every table is scanned (JSON blobs included).
 Reference data (alerts/transactions/accounts/customers/commercial_registry) is only deleted for
 identifiers that exist exclusively in the held-out split (never for IDs shared with the dev split).
 """
@@ -23,11 +24,16 @@ from typing import Any
 ROOT = Path(__file__).resolve().parents[1]
 DB_PATH = ROOT / "data" / "auditguard.db"
 HELD_OUT_DIRS = (
+    ROOT / "eval" / "golden_v3_sg" / "held_out",
+    ROOT / "eval" / "golden_v3_sg" / "challenge",
     ROOT / "eval" / "held_out",
     ROOT / "eval" / "golden_v2" / "held_out",
     ROOT / "eval" / "golden_v2" / "challenge",
+    ROOT / "eval" / "golden_v2" / "coverage_expansion",
+    ROOT / "eval" / "golden_v2" / "fresh_holdout",
 )
 DEV_DIRS = (
+    ROOT / "data" / "golden_v3_sg" / "dev",
     ROOT / "data" / "synthetic" / "dev",
     ROOT / "data" / "golden_v2" / "dev",
 )

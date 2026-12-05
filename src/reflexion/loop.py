@@ -21,11 +21,15 @@ from typing import Any, Optional
 
 from pydantic import Field
 
+from src.agent.prompts import prompt_text
 from src.config import get_policy
 from src.core.canonical import canonical_sha256, parse_utc_timestamp, to_money
 from src.llm.client import LLMClientProtocol
 from src.memory.store import LongTermMemoryStore, ReflexionLesson, memory_store
 from src.models import StrictModel
+
+# Evaluation splits that must never reach the runtime DB, memory or lessons.
+_EVAL_SPLITS = ("held_out", "challenge", "coverage_expansion", "fresh_holdout")
 
 FORBIDDEN_TRACE_LABEL_KEYS: frozenset[str] = frozenset(
     {
@@ -44,6 +48,7 @@ FORBIDDEN_TRACE_LABEL_KEYS: frozenset[str] = frozenset(
         "adversarial",
         "is_held_out",
         "split",
+        "provenance",
     }
 )
 _CASE_SPECIFIC_ID_RE = re.compile(r"\b(?:ACC|TXN|ALT|CASE|DWS|CUST)-[A-Za-z0-9\-_]+\b", re.IGNORECASE)
@@ -87,7 +92,7 @@ class CandidateLessonDraft(StrictModel):
 
 
 def _assert_dev_split_allowed(record: Mapping[str, Any]) -> None:
-    if record.get("is_held_out") or str(record.get("split", "")) in ("held_out", "challenge"):
+    if record.get("is_held_out") or str(record.get("split", "")) in _EVAL_SPLITS:
         raise PermissionError("Reflexion lesson generation is forbidden on held-out or challenge splits")
 
 
@@ -255,15 +260,7 @@ async def reflect_on_failure_trace(
             "amount_tolerance": [str(gb.amount_tolerance.default), str(gb.amount_tolerance.max)],
         },
     }
-    sys_msg = (
-        "You are an AML Investigation Process Reflector.\n"
-        "Given ONLY the sanitized execution trace below (no ground-truth labels are provided), diagnose "
-        "why the investigation trace may have been incomplete or miscalibrated, and write ONE generalizable "
-        "procedural lesson within policy bounds (`time_window_days`, `max_hops`, `amount_tolerance`, "
-        "`check_commercial_registry`, `get_counterparty_history`, `calc`).\n"
-        "NEVER mention specific account/transaction/case IDs.\n"
-        'Return JSON ONLY: {"trigger_precondition": "...", "observed_failure": "...", "actionable_rule": "..."}'
-    )
+    sys_msg = prompt_text("reflector")  # config/prompts/reflector.yaml
     resp = await llm_client.chat(
         [
             {"role": "system", "content": sys_msg},
@@ -303,7 +300,7 @@ async def run_dev_reflexion_llm(
             continue
         cid = str(res.get("case_id", ""))
         trace = traces_by_id.get(cid)
-        if not trace or trace.get("is_held_out", False) or str(trace.get("split", "dev")) in ("held_out", "challenge"):
+        if not trace or trace.get("is_held_out", False) or str(trace.get("split", "dev")) in _EVAL_SPLITS:
             continue
         lesson = await reflect_on_failure_trace(
             trace, llm_client, actual_disposition=str(res.get("actual", "unknown"))
@@ -326,7 +323,7 @@ def run_dev_reflexion(
         if res.get("correct"):
             continue
         case = cases_by_id.get(res.get("case_id", ""))
-        if not case or case.get("is_held_out", True) or str(case.get("split", "")) in ("held_out", "challenge"):
+        if not case or case.get("is_held_out", True) or str(case.get("split", "")) in _EVAL_SPLITS:
             continue
         lesson = generate_candidate_lesson(case, str(res.get("actual", "unknown")))
         if lesson.lesson_id not in seen_ids and store.add_lesson(lesson):

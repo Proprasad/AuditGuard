@@ -3,10 +3,11 @@ AuditGuard C0 - Fair Fixed Deterministic Workflow Baseline (`src/agent/c0_fixed.
 
 Topology: `START -> gather_evidence -> draft -> human_gate(interrupt) -> commit_disposition -> END`
 Fair v3 baseline (`docs/AGENT_GUIDE.md` §4 Phase 2.5):
-  * Wider fixed scan window (`time_window_days=14`, `max_hops=4`)
+  * One fixed scan window from `config/models.yaml` `c0_fixed` (30 days / 4 hops since the 2026-11-30 tuning)
   * KYC + commercial registry checks (`get_kyc_profile` + `check_commercial_registry`) for `root`
-    and up to `3` counterparties
+    and up to `c0_fixed.max_counterparties` counterparties
   * Three-way fixed decision rule capable of outputting `escalate_str`, `close_benign`, and `request_info`
+    (a root whose own registration is expired, revoked, suspended or contradicts its KYC defers to request_info)
   * Zero replanning, zero LLM calls (`tokens_used=0`, `cost_usd=0`), identical `GuardedToolbox` & verifier
 """
 
@@ -26,6 +27,7 @@ from src.agent.telemetry import agent_status, compute_network_flow_summary, step
 from src.agent.tooling import GuardedToolbox, is_error
 from src.core.adapters import flow_paths_from_result, graph_tx_payload, is_registered, kyc_summaries
 from src.core.canonical import to_confidence
+from src.core.corroboration import root_registry_issue
 from src.db.database import utc_now_iso
 from src.guardrails.guardrails import unwrap_untrusted_data
 from src.models import (
@@ -37,11 +39,9 @@ from src.models import (
     HypothesisLabel,
     InvestigationState,
 )
+from src.typology_registry import typology_registry
 
 ROLE = "c0_fixed"
-C0_FIXED_WINDOW_DAYS = 14
-C0_FIXED_MAX_HOPS = 4
-C0_MAX_COUNTERPARTIES = 3
 
 
 def _err(result: dict[str, Any]) -> str:
@@ -49,17 +49,17 @@ def _err(result: dict[str, Any]) -> str:
 
 
 def _c0_graph_params(ctx: RunContext) -> GraphParams:
-    gb = ctx.policy.graph_bounds
+    gb, c0 = ctx.policy.graph_bounds, ctx.policy.c0_fixed
     return GraphParams(
-        time_window_days=min(gb.time_window_days.max, max(gb.time_window_days.min, C0_FIXED_WINDOW_DAYS)),
-        max_hops=min(gb.max_hops.max, max(gb.max_hops.min, C0_FIXED_MAX_HOPS)),
+        time_window_days=min(gb.time_window_days.max, max(gb.time_window_days.min, c0.window_days)),
+        max_hops=min(gb.max_hops.max, max(gb.max_hops.min, c0.max_hops)),
         amount_tolerance=gb.amount_tolerance.default,
         min_intermediaries=gb.min_intermediaries.default,
     )
 
 
 def _select_c0_accounts(
-    root: str, txs: list[dict[str, Any]], paths: list[FundFlowPath], network: list[str]
+    root: str, txs: list[dict[str, Any]], paths: list[FundFlowPath], network: list[str], max_counterparties: int
 ) -> list[str]:
     terminals = [p.nodes[-1] for p in paths if len(p.nodes) >= 2 and p.nodes[-1] != root]
     outbound = [
@@ -68,7 +68,7 @@ def _select_c0_accounts(
         if t.get("sender_account") == root and t.get("receiver_account") and t["receiver_account"] != root
     ]
     counterparties = list(dict.fromkeys([*terminals, *outbound, *(a for a in network if a != root)]))
-    return [root, *counterparties[:C0_MAX_COUNTERPARTIES]]
+    return [root, *counterparties[:max_counterparties]]
 
 
 async def _profile_c0_accounts(
@@ -163,7 +163,7 @@ async def scan_node(state: InvestigationState, ctx: RunContext) -> dict[str, Any
         registry.update({p.path_id: p.model_dump(mode="json") for p in paths})
         await _enrich_c0_conservation(ctx, box, graph, paths, params, registry, calc_log)
 
-    targets = _select_c0_accounts(root, txs, paths, network)
+    targets = _select_c0_accounts(root, txs, paths, network, ctx.policy.c0_fixed.max_counterparties)
     profiles = await _profile_c0_accounts(ctx, box, targets, registry, degraded)
 
     clauses: list[dict[str, Any]] = []
@@ -219,6 +219,32 @@ def _c0_three_way_decision(
     multi_hop = [p for p in state.fund_flow_paths if p.hop_count >= 2]
     root_kyc = state.kyc_profiles[0] if state.kyc_profiles else {}
     counterparties = state.kyc_profiles[1:]
+    any_pep = any(bool(k.get("pep_flag")) for k in state.kyc_profiles)
+    if any(bool(k.get("sanctions_flag")) for k in state.kyc_profiles):
+        return (
+            DispositionDecision.ESCALATE_STR,
+            ctx.policy.scoring.c0_sanctions_confidence,
+            f"C0 Fair Baseline: positive sanctions watchlist flag detected in fixed {window} KYC scan.",
+        )
+    if any_pep and not multi_hop:
+        return (
+            DispositionDecision.REQUEST_INFO,
+            ctx.policy.scoring.c0_request_info_confidence,
+            f"C0 Fair Baseline: PEP flag detected in fixed {window} scan; Enhanced Due Diligence required.",
+        )
+    corr, missing = assess_state_evidence(state, ctx.policy, degraded=degraded)
+    if missing.pending_documents:
+        return (
+            DispositionDecision.REQUEST_INFO,
+            ctx.policy.scoring.c0_request_info_confidence,
+            f"C0 Fair Baseline: KYC file records outstanding evidence ({missing.pending_documents[0]}).",
+        )
+    if root_registry_issue(state.alert.root_account, missing):
+        return (
+            DispositionDecision.REQUEST_INFO,
+            ctx.policy.scoring.c0_request_info_confidence,
+            f"C0 Fair Baseline: root commercial registration is stale or conflicts with KYC in fixed {window} scan.",
+        )
     root_reg = is_registered(root_kyc)
     root_risk = str(root_kyc.get("risk_category", "")).lower()
     cp_all_low_reg = bool(counterparties) and all(
@@ -226,9 +252,12 @@ def _c0_three_way_decision(
     )
 
     if multi_hop:
-        if not degraded and root_reg and root_risk == "low" and cp_all_low_reg and not any(
+        low_risk_settlement = root_reg and root_risk == "low" and cp_all_low_reg and not any(
             p.is_suspicious for p in multi_hop
-        ):
+        )
+        # Same registration corroboration as the rule engine (established registry, turnover covering the flows).
+        corroborated = corr.corroborated_benign and not missing.has_explicit_missing_data
+        if not degraded and not any_pep and (low_risk_settlement or corroborated):
             return (
                 DispositionDecision.CLOSE_BENIGN,
                 Decimal("0.76"),
@@ -240,11 +269,12 @@ def _c0_three_way_decision(
             f"C0 Fair Baseline: {len(multi_hop)} multi-hop path(s) detected in fixed {window} scan.",
         )
 
-    if not degraded and state.kyc_profiles and root_reg and root_risk in ("low", "medium"):
+    corroborated = root_reg or corr.corroboration_score > 0
+    if not degraded and state.kyc_profiles and corroborated and root_risk in ("low", "medium"):
         return (
             DispositionDecision.CLOSE_BENIGN,
             Decimal("0.78"),
-            f"C0 Fair Baseline: 0 multi-hop paths in fixed {window} scan and active commercial registration verified.",
+            f"C0 Fair Baseline: 0 multi-hop paths in fixed {window} scan and commercial registration corroborated.",
         )
     return (
         DispositionDecision.REQUEST_INFO,
@@ -285,7 +315,10 @@ def _c0_telemetry(
         {
             "agent_id": "c0_pipeline",
             "agent_name": "Fair Fixed Deterministic Baseline (C0)",
-            "task": "Fixed 14d/4-hop scan + root/counterparty KYC & registry + 3-way rule (no replanning, no LLM)",
+            "task": (
+                f"Fixed {params.time_window_days}d/{params.max_hops}-hop scan + root/counterparty KYC & registry + "
+                "3-way rule (no replanning, no LLM)"
+            ),
             "status": agent_status(tool_errors),
             "started_at": ctx.node_started_at.get("gather_evidence", utc_now_iso()),
             "duration_ms": round(scan_ms + draft_ms, 1),
@@ -309,7 +342,7 @@ def _c0_hypotheses(
     return [
         Hypothesis(
             label=HypothesisLabel.SUSPICIOUS,
-            explanation="Fixed 14d/4-hop multi-hop scatter-gather topology assessment.",
+            explanation="Fixed-window multi-hop scatter-gather topology assessment (no replanning).",
             confidence=to_confidence(susp_conf),
             regulatory_citations=citations,
             evidence_ids=ev_ids,
@@ -329,8 +362,15 @@ async def draft_node(state: InvestigationState, ctx: RunContext) -> dict[str, An
     box = ctx.box("primary")
     params = _c0_graph_params(ctx)
     degraded = sorted({*state.degraded_evidence, *security_notes(box), *tool_error_notes(ctx)})
-    citations = [c["clause_id"] for c in state.regulatory_clauses if c.get("clause_id")]
     disposition, confidence, rationale = _c0_three_way_decision(state, ctx, params, degraded)
+    # Cite only clauses whose category fits the disposition's typology; fall back to all retrieved clauses.
+    allowed_cats = typology_registry.allowed_categories_for_claim(disposition.value)
+    all_citations = [str(c["clause_id"]) for c in state.regulatory_clauses if c.get("clause_id")]
+    citations = [
+        str(c["clause_id"])
+        for c in state.regulatory_clauses
+        if c.get("clause_id") and (not allowed_cats or str(c.get("category", "")) in allowed_cats)
+    ] or all_citations
     if degraded:
         rationale += " Degraded evidence: " + "; ".join(degraded)
     _, missing = assess_state_evidence(state, ctx.policy, degraded=degraded)

@@ -25,15 +25,17 @@ from src.agent.loop import execute_tool_turn_batch, persist_forced_finish
 from src.agent.loop_context import tool_message
 from src.agent.llm_budget import budgeted_chat
 from src.agent.planning import RunContext, emit_tool_event, resolve_model_for_role
-from src.agent.prompts import render_c2_supervisor_prompt, render_specialist_prompt
+from src.agent.prompts import render_c2_reporter_instruction, render_c2_supervisor_prompt, render_specialist_prompt
 from src.agent.tooling import is_error
 from src.agent.tools import AgentToolRuntime, build_openai_tools
 from src.core.canonical import Ratio
+from src.core.corroboration import corroboration_facts
 from src.guardrails.guardrails import wrap_untrusted_data
-from src.memory.store import memory_store, trim_live_context
+from src.memory.store import active_memory, trim_live_context
 from src.memory.subject_history import render_subject_history, subject_history
 from src.reflexion.retrieval import observed_feature_text, select_lessons
 from src.llm.client import LLMClientProtocol
+from src.observability.case_metrics import record_llm_output_error
 from src.models import (
     DispositionWorksheet,
     InvestigationState,
@@ -132,15 +134,18 @@ async def _supervisor_plan(
         model=model_id,
         temperature=spec.temperature,
         max_tokens=spec.max_tokens,
+        role="c2_supervisor",
     )
     if resp is None:
         return fallback("cost budget: the supervisor plan call's worst-case cost would exceed the case budget")
     parsed_dict = _parse_json_obj(resp.text)
     if parsed_dict is None:
+        record_llm_output_error("invalid_json")
         return fallback("supervisor response contained no JSON object")
     try:
         validated = SupervisorPlanOutput.model_validate(parsed_dict)
     except ValidationError as exc:
+        record_llm_output_error("schema_failure")
         return fallback(f"supervisor plan failed validation: {exc.error_count()} error(s): {exc.errors()[0]['msg']}")
     routing, enriched_ho = build_routing_plan(parsed_dict, validated.handoffs, max_calls)
     return validated.steps, enriched_ho, routing
@@ -183,6 +188,7 @@ async def _run_evidence_specialist(
             model=model_id,
             temperature=spec.temperature,
             max_tokens=spec.max_tokens,
+            role=role,
         )
         if resp is None:
             break
@@ -265,7 +271,7 @@ async def _supervisor_should_replan(
     lessons: list[str] = []
     if ctx.reflexion_enabled and ctx.memory_enabled:
         observed = observed_feature_text(flow_rt.alert, flow_rt.fund_flow_paths, flow_rt.transactions)
-        lessons = await asyncio.to_thread(select_lessons, memory_store, observed, ctx.policy)
+        lessons = await asyncio.to_thread(select_lessons, active_memory(), observed, ctx.policy)
         ctx.offered_lessons.extend(les for les in lessons if les not in ctx.offered_lessons)
     lesson_txt = "".join(f"Reviewed playbook lesson matching the observed flows: {les}\n" for les in lessons)
     prompt = (
@@ -288,7 +294,8 @@ async def _supervisor_should_replan(
         ],
         model=model_id,
         temperature=spec.temperature,
-        max_tokens=512,
+        max_tokens=spec.max_tokens,  # gpt-5 models count hidden reasoning here; 512 cut replies off
+        role="c2_supervisor",
     )
     if resp is None:
         return None
@@ -298,6 +305,7 @@ async def _supervisor_should_replan(
             verdict = SupervisorReplanCheck.model_validate(raw)
             return verdict if verdict.request_replan else None
         except ValidationError:
+            record_llm_output_error("schema_failure")
             return None
     return None
 
@@ -318,6 +326,14 @@ def _critic_initial_messages(
             {"clause_id": c["clause_id"], "title": c.get("title", "")} for c in merged_rt.regulatory_clauses[:5]
         ],
         "known_evidence_ids": sorted(merged_rt.evidence_registry.keys())[:60],
+        "corroboration": corroboration_facts(
+            state.alert.root_account,
+            merged_rt.kyc_profiles,
+            merged_rt.fund_flow_paths,
+            merged_rt.transactions,
+            merged_rt.evidence_registry,
+            merged_rt.degraded_evidence,
+        ),
     }
     if state.hypothesis_assessment:
         ev_preview["hypothesis_assessment"] = state.hypothesis_assessment
@@ -330,14 +346,7 @@ def _critic_initial_messages(
     )
     return [
         {"role": "system", "content": sys_prompt},
-        {
-            "role": "user",
-            "content": (
-                "Synthesize the specialist findings, use `calc` if any figure is needed, and invoke `finish` "
-                "with both `suspicious_hypothesis` and `benign_hypothesis`, exact `evidence_ids` from "
-                "`known_evidence_ids`, `regulatory_citations`, and a non-empty `missing_evidence` list."
-            ),
-        },
+        {"role": "user", "content": render_c2_reporter_instruction()},
     ]
 
 
@@ -357,7 +366,8 @@ async def _run_reporter_critic(
     tools = build_openai_tools("reporter_critic", include_finish=True, replanning_enabled=False)
     messages = _critic_initial_messages(handoff, merged_rt, state, findings)
 
-    repair_used = False
+    repairs_used = 0
+    max_repairs = ctx.policy.agent_limits.c2_finish_repairs
     forced_reason = "reporter_critic finished turns without valid finish"
     last_model = model_id
     worksheet: Optional[DispositionWorksheet] = None
@@ -368,7 +378,7 @@ async def _run_reporter_critic(
             break
         resp = await budgeted_chat(
             ctx, llm_client, messages, tools=tools, model=model_id, temperature=spec.temperature,
-            max_tokens=spec.max_tokens,
+            max_tokens=spec.max_tokens, role="reporter_critic",
         )
         if resp is None:
             forced_reason = "cost budget exhausted before reporter_critic finish"
@@ -380,14 +390,15 @@ async def _run_reporter_critic(
                 messages.append({"role": "user", "content": "Call the `finish` tool now to submit the worksheet."})
                 continue
             break
-        ws, repair_used, abort, batch_reason = await execute_tool_turn_batch(
+        ws, repairs_used, abort, batch_reason = await execute_tool_turn_batch(
             tool_calls=resp.tool_calls,
             messages=messages,
             runtime=merged_rt,
             ctx=ctx,
             state=state,
             model_name=last_model,
-            repair_used=repair_used,
+            repairs_used=repairs_used,
+            max_repairs=max_repairs,
             turns_left=(turn + 1 < CRITIC_MAX_TURNS),
         )
         if batch_reason:

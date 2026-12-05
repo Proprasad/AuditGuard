@@ -238,7 +238,7 @@ def compute_companions(
 
 
 class LLMJudge:
-    """Cross-family Gemini judge (`temperature=0`) with blind inputs, pairwise randomization & raw audit logs."""
+    """Cross-family judge (`temperature=0`) with blind inputs, pairwise randomization & raw audit logs."""
 
     def __init__(
         self,
@@ -252,6 +252,7 @@ class LLMJudge:
         policy = get_policy()
         self.model = judge_model or policy.model_for("judge").model_id
         self.max_tokens = policy.model_for("judge").max_tokens
+        self.response_format_kind = policy.model_for("judge").response_format
         self.family_check = (
             validate_cross_family_judge(self.model)
             if enforce_cross_family
@@ -259,6 +260,12 @@ class LLMJudge:
         )
         self.client: LLMClientProtocol = llm_client or LLMClient(mode="live", run_id=run_id, runs_dir=runs_dir)
         self.raw_log_path = Path(runs_dir) / run_id / "judge_raw_responses.jsonl"
+
+    def _response_format(self, output_model: type[StrictModel], name: str) -> dict[str, Any]:
+        if self.response_format_kind == "json_schema":
+            schema = {"name": name, "strict": True, "schema": output_model.model_json_schema()}
+            return {"type": "json_schema", "json_schema": schema}
+        return {"type": "json_object"}
 
     def _append_raw_log_sync(self, entry: dict[str, Any]) -> None:
         self.raw_log_path.parent.mkdir(parents=True, exist_ok=True)
@@ -281,7 +288,7 @@ class LLMJudge:
             model=self.model,
             temperature="0.0",
             max_tokens=self.max_tokens,
-            response_format={"type": "json_object"},
+            response_format=self._response_format(JudgeScoreOutput, "judge_score"),
         )
         scores = JudgeScoreOutput.model_validate(_extract_json_dict(resp.text))
         companions = compute_companions(
@@ -342,7 +349,7 @@ class LLMJudge:
             model=self.model,
             temperature="0.0",
             max_tokens=max(1536, self.max_tokens),
-            response_format={"type": "json_object"},
+            response_format=self._response_format(PairwiseJudgeOutput, "judge_pairwise"),
         )
         parsed = PairwiseJudgeOutput.model_validate(_extract_json_dict(resp.text))
         await asyncio.to_thread(

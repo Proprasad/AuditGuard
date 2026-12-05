@@ -1,0 +1,11 @@
+id: R2-bge-base-hybrid_rrf
+group: R2
+base: wave1
+description: BAAI/bge-base-en-v1.5 bi-encoder (768-d, query prefix); hybrid_rrf.
+mode: hybrid_rrf
+decompose: true
+top_k: 5
+retrieval:
+  dense_encoder: BAAI/bge-base-en-v1.5
+  embedding_query_prefix: 'Represent this sentence for searching relevant passages: '
+  embedding_doc_prefix: ''

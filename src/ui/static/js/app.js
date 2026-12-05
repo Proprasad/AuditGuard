@@ -6,6 +6,7 @@
 import { AuditGuardAPI, formatINR } from "./api.js?v=1.2.4";
 import { TransactionGraphView } from "./graph-view.js?v=1.2.4";
 import { renderDonutChart, renderTimelineChart } from "./charts.js?v=1.2.4";
+import { renderReportsView } from "./reports-view.js?v=1.2.4";
 
 const api = new AuditGuardAPI();
 
@@ -25,6 +26,7 @@ const state = {
   runSeq: 0,
   tracePaused: false,
   traceEvents: [],
+  graphPath: [],
   regulationsCache: {},
 };
 
@@ -423,6 +425,10 @@ async function runLiveInvestigation() {
       onEvent: (evName, payload) => {
         if (runSeq !== state.runSeq) return;
         appendTraceEvent(evName, payload);
+        if (evName === "node_completed") {
+          const node = String(payload.node || "");
+          renderGraphPath([...state.graphPath, { node, kind: node.endsWith("replan") ? "replan" : "node" }]);
+        }
       },
       interrupt_required: async (data) => {
         if (runSeq !== state.runSeq) return;
@@ -468,6 +474,8 @@ async function loadTerminalState(runSeq) {
   try {
     const thread = await api.getThreadState(state.threadId);
     if (runSeq !== state.runSeq) return null;
+    renderTraceLink(thread);
+    renderGraphPath(thread.graph_path || []);
     return thread.state || {};
   } catch (err) {
     if (runSeq === state.runSeq) {
@@ -475,6 +483,20 @@ async function loadTerminalState(runSeq) {
       showGateFeedback(`Failed to load investigation state: ${err.message}`, "danger");
     }
     return null;
+  }
+}
+
+// Link from the case to its trace (audit area 10); hidden when tracing export is off. Only http(s) URLs are used.
+function renderTraceLink(thread) {
+  const link = document.getElementById("invTraceLink");
+  const url = String((thread && thread.trace_url) || "");
+  const ok = /^https?:\/\//.test(url);
+  link.hidden = !ok;
+  if (ok) {
+    link.href = url;
+    link.title = `Trace ${String(thread.trace_id || "")}`;
+  } else {
+    link.removeAttribute("href");
   }
 }
 
@@ -488,7 +510,16 @@ function updateHeaderMetadata() {
   document.getElementById("sidebarModeLabel").textContent = modeLabel(state.mode);
 }
 
+// The nodes this case really ran, in order (audit area 6): replans and the human gate are highlighted.
+function renderGraphPath(path) {
+  state.graphPath = path;
+  document.getElementById("graphPathList").innerHTML = path
+    .map((p) => `<li class="gp-node gp-${esc(p.kind)}">${esc(p.node)}</li>`)
+    .join("");
+}
+
 function renderRunningSkeleton() {
+  renderGraphPath([]);
   document.getElementById("wfStepsList").innerHTML = `
     <div class="wf-step status-running">
       <div class="wf-step-left"><span class="wf-dot running">●</span><span>Running ${esc(modeLabel(state.mode))}...</span></div>
@@ -973,12 +1004,14 @@ async function handleDecision(action) {
       state.invStatus = "rejected";
       const updated = await api.getThreadState(state.threadId);
       state.invState = updated.state;
+      renderGraphPath(updated.graph_path || []);
       renderFullInvestigationState();
       showGateFeedback(`Disposition rejected and logged to manual review queue.`, "danger");
     } else {
       state.invStatus = "committed";
       const updated = await api.getThreadState(state.threadId);
       state.invState = updated.state;
+      renderGraphPath(updated.graph_path || []);
       renderFullInvestigationState();
       await refreshHealthAndCatalog();
       showGateFeedback(
@@ -1045,6 +1078,15 @@ async function switchSidebarView(navName) {
   subView.innerHTML = `<div class="panel-card">Loading ${esc(navName)}...</div>`;
 
   try {
+    if (navName === "reports") {
+      await renderReportsView(subView, api, {
+        esc,
+        openModal,
+        closeModal,
+        onAuthError: (err) => (err.status === 401 ? ensureLogin() : openModal("Report failed", `<p>${esc(err.message)}</p>`)),
+      });
+      return;
+    }
     if (navName === "alerts") {
       const data = await api.getAlerts(60);
       syncAlertCatalog(data.alerts || []);

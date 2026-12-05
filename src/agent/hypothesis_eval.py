@@ -21,6 +21,7 @@ import re
 from typing import Any, Literal, Optional
 
 from src.agent.critique import run_independent_critique
+from src.agent.tooling import execution_failures, is_refusal_note
 from src.agent.planning import RunContext, sync_budget
 from src.config import get_policy
 from src.core.adapters import is_registered
@@ -84,15 +85,26 @@ def _detect_suspicious_typologies(
     income_mismatch: bool,
     high_risk: bool,
     missing_ubo: bool,
+    *,
+    any_pep: bool = False,
+    any_sanctions: bool = False,
+    is_structuring_10l: bool = False,
+    unexplained_multihop: bool = True,
 ) -> list[str]:
     found: list[str] = []
     multi = [p for p in paths if p.hop_count >= 2]
-    if multi:
+    if multi and unexplained_multihop:
         found.append("scatter_gather_multi_hop")
-    if any(p.time_span_days >= Decimal("7.00") for p in multi):
+    if any(p.time_span_days >= Decimal("7.00") for p in multi) and unexplained_multihop:
         found.append("staggered_transfer_layering")
     if any(p.retention_pct >= Decimal("5.00") for p in multi):
         found.append("possible_intermediary_fee_skimming")
+    if any_sanctions:
+        found.append("sanctions_watchlist_match")
+    if any_pep:
+        found.append("pep_wealth_or_edd_scrutiny")
+    if is_structuring_10l:
+        found.append("electronic_sub_threshold_structuring_str")
     if income_mismatch or high_risk:
         found.append("contradictory_kyc_or_income_mismatch")
     if missing_ubo:
@@ -213,6 +225,11 @@ class _CaseSignals:
     merchants_ok: bool
     corpus_low: str
     missing_ubo: bool
+    any_pep: bool
+    any_sanctions: bool
+    is_struct_10l: bool
+    # Multi-hop paths that registry age, 12-month cadence and low-risk registered recipients do not explain.
+    unexplained_multi: bool
 
 
 def _case_signals(
@@ -243,18 +260,24 @@ def _case_signals(
     raw_inc = root_kyc.get("declared_annual_income_inr")
     income = to_money(raw_inc) if raw_inc not in (None, "") else Decimal("0.00")
     corpus_low = _clean_text_corpus(transactions, kyc_profiles)
+    multi = [p for p in fund_flow_paths if p.hop_count >= 2]
+    any_sanctions = any(bool(k.get("sanctions_flag")) for k in kyc_profiles)
     return _CaseSignals(
         root_kyc=root_kyc,
         corr=corr,
         missing_rep=missing_rep,
-        multi=[p for p in fund_flow_paths if p.hop_count >= 2],
-        flagged_path=any(p.is_suspicious for p in fund_flow_paths),
+        multi=multi,
+        flagged_path=(any(p.is_suspicious for p in fund_flow_paths) and corr.has_unexplained_multihop) or any_sanctions,
         risk=str(root_kyc.get("risk_category") or "").lower(),
         income=income,
         income_mismatch=income > 0 and alert.total_amount_inr > income,
         merchants_ok=bool(recipients) and all(is_registered(k) for k in recipients),
         corpus_low=corpus_low,
         missing_ubo=(not root_kyc) or any(c in corpus_low for c in _OWNERSHIP_GAP_CUES),
+        any_pep=any(bool(k.get("pep_flag")) for k in kyc_profiles),
+        any_sanctions=any_sanctions,
+        is_struct_10l="structuring_10l" in alert.rule_name.lower() and not corr.corroborated_benign,
+        unexplained_multi=bool(multi) and corr.has_unexplained_multihop,
     )
 
 
@@ -283,22 +306,32 @@ def _evidence_ids(
 def _claims(alert: Alert, sig: _CaseSignals) -> tuple[list[str], list[str], list[str]]:
     """`(suspicious_claims, benign_claims, contradictions)` grounded in the case signals."""
     corr, multi, risk, root = sig.corr, sig.multi, sig.risk, alert.root_account
+    unexplained = sig.unexplained_multi
     susp_claims: list[str] = []
     benign_claims: list[str] = []
     contradictions: list[str] = []
-    if multi:
+    if unexplained:
         p0 = multi[0]
         susp_claims.append(
             f"Multi-hop path {p0.path_id} spans {p0.time_span_days}d across {p0.hop_count} hops "
             f"(outflow INR {p0.total_outflow_inr}, consolidated INR {p0.total_consolidated_inr}, "
             f"retention {p0.retention_pct}%)."
         )
-    if sig.income_mismatch:
-        susp_claims.append(
-            f"Alert amount INR {alert.total_amount_inr} exceeds declared annual income INR {sig.income}."
-        )
-    if risk == "high":
-        susp_claims.append(f"Root account {root} carries HIGH KYC risk category.")
+    for active, note in (
+        (sig.any_sanctions, "Confirmed UAPA Section 51A / UNSC / MHA watchlist flag on network KYC profile."),
+        (sig.any_pep, "Politically Exposed Person (PEP) flag requires RBI KYC Para 41 EDD scrutiny."),
+        (
+            sig.is_struct_10l,
+            "Electronic sub-INR-10L split scatter-gather pattern triggers PMLR Rule 2(1)(g) STR review.",
+        ),
+        (
+            sig.income_mismatch,
+            f"Alert amount INR {alert.total_amount_inr} exceeds declared annual income INR {sig.income}.",
+        ),
+        (risk == "high", f"Root account {root} carries HIGH KYC risk category."),
+    ):
+        if active:
+            susp_claims.append(note)
     if corr.registry_active and corr.corroborated_benign:
         benign_claims.append(
             f"Corroborated registration (score={corr.corroboration_score}, age_days={corr.registry_age_days}, "
@@ -309,14 +342,14 @@ def _claims(alert: Alert, sig: _CaseSignals) -> tuple[list[str], list[str], list
             f"Registry flag active on {root} but uncorroborated or contradicted by multi-hop topology "
             f"(score={corr.corroboration_score}, age_days={corr.registry_age_days})."
         )
-    if corr.recurring_payroll_12m and not multi:
+    if corr.recurring_payroll_12m and not unexplained:
         benign_claims.append(
             f"Recurring 12-month counterparty cadence ({corr.counterparty_tx_count} tx "
             f"over {corr.counterparty_span_days}d)."
         )
-    if sig.merchants_ok and risk == "low" and not multi:
+    if sig.merchants_ok and risk == "low" and not unexplained and not sig.any_pep and not sig.any_sanctions:
         benign_claims.append("Low-risk customer transacting directly with commercially registered counterparties.")
-    if multi and corr.registry_active and risk == "low":
+    if unexplained and corr.registry_active and risk == "low":
         contradictions.append("Low-risk registered entity exhibits multi-hop scatter-gather consolidation.")
     return susp_claims, benign_claims, contradictions
 
@@ -399,28 +432,42 @@ def evaluate_competing_hypotheses(
     """Evaluate competing suspicious vs. benign hypotheses; `max_replans` defaults to the configured budget."""
     if max_replans is None:
         max_replans = get_policy().budgets.max_replans
+    # Refused calls are the agent's planning errors, not gaps in the case data (see `execution_failures`).
+    tool_errors = execution_failures(tool_errors)
+    degraded_evidence = [d for d in degraded_evidence if not is_refusal_note(d)]
     sig = _case_signals(
         alert, transactions, fund_flow_paths, kyc_profiles, evidence_registry, degraded_evidence,
         at_max_window=replan_count >= max_replans,
     )
-    corr, multi, risk = sig.corr, sig.multi, sig.risk
-    susp_typs = _detect_suspicious_typologies(fund_flow_paths, sig.income_mismatch, risk == "high", sig.missing_ubo)
+    corr, risk = sig.corr, sig.risk
+    susp_typs = _detect_suspicious_typologies(
+        fund_flow_paths,
+        sig.income_mismatch,
+        risk == "high",
+        sig.missing_ubo,
+        any_pep=sig.any_pep,
+        any_sanctions=sig.any_sanctions,
+        is_structuring_10l=sig.is_struct_10l,
+        unexplained_multihop=corr.has_unexplained_multihop,
+    )
     benign_typs = _detect_benign_typologies(
         sig.corpus_low, corr.registry_active, corr.recurring_payroll_12m, sig.merchants_ok
     )
     susp_claims, benign_claims, contradictions = _claims(alert, sig)
     missing_items = _missing_items(sig, kyc_profiles, regulatory_clauses)
+    # A sanctions hit is decisive on its own: it counts as suspicious topology and is never deferred as a data gap.
+    clean_non_pep = not sig.unexplained_multi and not sig.any_pep and not sig.any_sanctions
     s_out, b_out, leader, overall, distinction = _classify_outcomes(
-        has_multi_hop=bool(multi),
+        has_multi_hop=sig.unexplained_multi or sig.any_sanctions,
         flagged_path=sig.flagged_path,
         corroborated_benign=corr.corroborated_benign,
-        merchants_verified_low_risk=(sig.merchants_ok and risk == "low" and not multi),
-        recurring_payroll_clean=(corr.recurring_payroll_12m and not multi),
+        merchants_verified_low_risk=(sig.merchants_ok and risk == "low" and clean_non_pep),
+        recurring_payroll_clean=(corr.recurring_payroll_12m and clean_non_pep),
         registry_uncorroborated=(corr.registry_active and not corr.corroborated_benign),
         has_kyc=bool(kyc_profiles),
-        has_missing_data=sig.missing_rep.has_explicit_missing_data or (not kyc_profiles),
+        has_missing_data=(sig.missing_rep.has_explicit_missing_data or (not kyc_profiles)) and not sig.any_sanctions,
         has_tool_errors=bool(tool_errors),
-        can_replan_more=(replan_count < max_replans),
+        can_replan_more=(replan_count < max_replans) and not sig.any_sanctions,
         has_transactions=bool(transactions),
     )
     next_step = _next_step(overall)

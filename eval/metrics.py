@@ -13,7 +13,7 @@ Implements every metric specified in `docs/AGENT_GUIDE.md` §4 Phase 5:
   * `citation_validity_rate`: fraction of citations that exist AND are typology-relevant
   * `judge_scores`: per-criterion G1..G7 mean / pass-rate (when judge evaluation is enabled)
   * `cost_usd`, `tokens`, `latency_s`, `tool_calls`: mean, 95% CI, plus `p50` and `p95`
-  * `tool_error_rate`: total_tool_errors / total_tool_calls
+  * `tool_error_rate`: total_tool_errors / total_tool_attempts (executed calls + calls refused before execution)
 """
 
 from __future__ import annotations
@@ -254,6 +254,24 @@ def _slice_breakdown(
     return out
 
 
+def run_outcomes(runs: list[dict[str, Any]], execution_label: str) -> dict[str, int]:
+    """
+    Every case run accounted for (guide: report failed and timed-out runs, never drop them). `offline_fallback` counts
+    LLM-mode runs that executed the deterministic fallback graph; they are not LLM results.
+    """
+    def _err(r: dict[str, Any]) -> str:
+        return str(r.get("error") or "")
+
+    timed_out = sum(1 for r in runs if "timeout" in _err(r).lower() or "timed out" in _err(r).lower())
+    errored = sum(1 for r in runs if (_err(r) or str(r.get("actual", r.get("disposition"))) == "unknown")) - timed_out
+    offline = len(runs) if execution_label.startswith("offline (") else 0
+    forced = sum(1 for r in runs if r.get("forced_finish"))
+    return {
+        "runs": len(runs), "completed": len(runs) - errored - timed_out, "errored": errored, "timed_out": timed_out,
+        "forced_request_info": forced, "offline_fallback": offline,
+    }
+
+
 def aggregate_mode_metrics(
     repeat_runs: list[list[dict[str, Any]]],
     cases: list[dict[str, Any]],
@@ -310,7 +328,8 @@ def aggregate_mode_metrics(
                 "latency_s": sum(float(r.get("latency_seconds", 0.0)) for r in reps) / n_rep,
                 "tool_calls": sum(float(r.get("tool_calls", 0)) for r in reps) / n_rep,
                 "tool_errors": sum(int(r.get("tool_errors", 0)) for r in reps),
-                "total_calls_sum": sum(int(r.get("tool_calls", 0)) for r in reps),
+                # Attempts (executed + refused before execution), so errors can never exceed the denominator.
+                "total_calls_sum": sum(int(r.get("tool_attempts", r.get("tool_calls", 0))) for r in reps),
                 "math_verified": sum(1.0 if r.get("math_verified") else 0.0 for r in reps) / n_rep,
                 "replans": sum(float(r.get("replan_count", 0)) for r in reps) / n_rep,
             }
@@ -397,6 +416,8 @@ def aggregate_mode_metrics(
         "avg_replans": round(sum(p["replans"] for p in per_case) / n_cases, 6),
         "tool_errors": tot_errs,
         "tool_error_rate": tool_err_w["mean"],
+        "run_outcomes": run_outcomes(flat, execution_label),
+        "policy_violations_total": sum(int(r.get("policy_violations", 0)) for r in flat),
         "verified_rate": round(sum(p["math_verified"] for p in per_case) / n_cases, 6),
         "repeats_executed": n_rep,
         "correct": sum(1 for r in repeat_runs[-1] if r["correct"]),

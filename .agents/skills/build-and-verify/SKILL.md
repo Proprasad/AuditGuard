@@ -48,7 +48,7 @@ python -m mypy src/ --strict
 
 ### 3. Lint
 ```bash
-python -m ruff check src/ eval/ data/generator_v2/ data/regulatory_corpus/ tests/ scripts/ --select E,F,B,S,DTZ,BLE,T20,C901
+python -m ruff check src/ eval/ data/generator_v2/ data/generator_v3/ data/regulatory_corpus/ tests/ scripts/ --select E,F,B,S,DTZ,BLE,T20,C901
 ```
 *(Note: No JavaScript/CSS linter is configured in this repository.)*
 

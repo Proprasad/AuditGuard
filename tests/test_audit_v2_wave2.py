@@ -1,6 +1,7 @@
 """Audit V2 Wave 2 regression tests (finding IDs refer to docs/audit/AUDIT_REPORT_V2.md).
 
-AG2-05 / AG2-06 (PostgreSQL read-only sessions and pool reset) live in `tests/test_postgres_live.py`.
+AG2-05 / AG2-06 (PostgreSQL read-only sessions and pool reset) were retired with the PostgreSQL backend: persistence
+is SQLite only.
 """
 
 from __future__ import annotations

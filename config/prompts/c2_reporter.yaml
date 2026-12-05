@@ -1,0 +1,13 @@
+version: "1.0.0"
+agent: "c2_reporter_critic"
+# The reporter_critic's instruction (user turn). Rendered by src/agent/prompts.py::render_c2_reporter_instruction.
+# It applies the same evidence rules as the C1 prompt (2.5.0) and the deterministic modes, reading the deterministic
+# `corroboration` facts in its context. Bump `version` on any change to the text (it is recorded per LLM call).
+template: |-
+  Decide the disposition with these rules, applied in order to `corroboration`, `kyc_profiles` and the specialist findings:
+  (1) `request_info` when `corroboration.pending_documents` is non-empty (a KYC note records an outstanding correspondent statement or KYC refresh), or a needed KYC or registry record is missing, expired, revoked or conflicting.
+  (2) `close_benign` when `corroboration.corroborated_benign` is true: an established registration of a business whose declared turnover covers the alerted flows, with no high-risk party and no unexplained leg. High per-path `retention_pct`, fee-skimming flags, unregistered intermediaries or missing counterparty GST/MCA details do not override this: a path's retention compares one payment into an intermediary with one payment out of it.
+  (3) `escalate_str` when funds scatter from the root and consolidate along multi-hop paths and the root is unregistered, or its declared income is far below the alert amount, or accounts are HIGH risk or described as pass-through conduits. Business-like memos do not outweigh registry and KYC evidence.
+  (4) `escalate_str` when `corroboration.unexplained_root_leg_tx_ids` is non-empty.
+  Never choose `request_info` only to obtain more verification once rule (2), (3) or (4) applies.
+  Synthesize the specialist findings, use `calc` if any figure is needed, and invoke `finish` with `recommended_disposition`, both `suspicious_hypothesis` and `benign_hypothesis` as JSON objects, exact `evidence_ids` from `known_evidence_ids`, `regulatory_citations`, and a non-empty `missing_evidence` list.

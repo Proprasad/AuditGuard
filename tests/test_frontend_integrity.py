@@ -38,7 +38,7 @@ def test_every_static_dom_id_in_app_js_exists_in_index_html():
     assert "switchNav(" not in app_js, "app.js must call switchSidebarView(), not undefined switchNav()"
 
 
-def test_all_9_sidebar_navs_and_5_center_tabs_present():
+def test_all_10_sidebar_navs_and_5_center_tabs_present():
     html_text = (STATIC_DIR / "index.html").read_text(encoding="utf-8")
     navs = set(re.findall(r'data-nav="([^"]+)"', html_text))
     tabs = set(re.findall(r'data-tab="([^"]+)"', html_text))
@@ -50,6 +50,7 @@ def test_all_9_sidebar_navs_and_5_center_tabs_present():
         "customers",
         "graph_explorer",
         "regulations",
+        "reports",
         "audit",
         "analytics",
         "settings",
@@ -150,3 +151,21 @@ def test_export_route_rejects_missing_token(client):
     resp = client.get("/api/v1/investigations/any-thread/export")
     assert resp.status_code == 401
     assert resp.json()["detail"] == "UNAUTHORIZED: Bearer token required"
+
+
+def test_reports_view_contract():
+    """Disposition reports: authenticated fetches, escaped rows, senior-only forms, register CSV and STR badges."""
+    app_js = (STATIC_DIR / "js" / "app.js").read_text(encoding="utf-8")
+    api_js = (STATIC_DIR / "js" / "api.js").read_text(encoding="utf-8")
+    view_js = (STATIC_DIR / "js" / "reports-view.js").read_text(encoding="utf-8")
+    assert 'navName === "reports"' in app_js and "renderReportsView(subView, api" in app_js
+    for method in ("getReportRegister(", "getReportRegisterCsv(", "reassignInvestigation(", "recordStrFiling(",
+                   "currentRole("):
+        assert method in api_js
+    csv_method = api_js[api_js.index("async getReportRegisterCsv("):]
+    assert "this._authHeaders()" in csv_method[: csv_method.index("\n  }\n")]
+    assert "/api/v1/reports?" in api_js and "/str-filing" in api_js and "/assignment" in api_js
+    assert 'isSenior(api)' in view_js and '["senior_reviewer", "admin"]' in view_js
+    assert "STR decision pending" in view_js and "Download CSV" in view_js
+    assert not re.search(r"\$\{row\.[a-z_]+\}", view_js), "every register value goes through esc()"
+    assert not re.search(r"window\.open\([^)]*/api/", view_js), "reports open through an authenticated fetch"

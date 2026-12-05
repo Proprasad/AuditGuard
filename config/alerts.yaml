@@ -1,0 +1,15 @@
+# Alert thresholds (audit area 6). The API exports each one as `auditguard_alert_threshold{name="..."}`; the rules in
+# monitoring/alerts.yml compare against that gauge, so a threshold is changed here only. Restart the API to apply.
+thresholds:
+  citation_failure_ratio: "0.02"        # share of worksheet citations that failed verification (98% SLO)
+  latency_slo_seconds: "45"             # p95 over 5 min: the C2 SLO for hosted models (local models exceed it)
+  latency_p95_seconds: "600"            # p95 over 10 min: a run this slow is stuck, also on a local model
+  mcp_repeated_failures: "5"            # failed calls of one tool in 5 min
+  llm_error_ratio: "0.10"               # failed or unusable LLM answers / LLM calls over 5 min
+  tool_error_ratio: "0.10"              # failed tool calls / tool calls over 5 min (hook refusals are not failures)
+  case_cost_usd: "0.15"                 # = budgets.max_cost_usd_per_case; idle for local models, which cost 0
+  hourly_cost_usd: "2.00"               # LLM spend in the last hour; idle for local models
+  guardrail_blocks: "10"                # blocked, denied or withheld decisions in 5 min
+  retrieval_fallbacks: "0"              # searches served by a fallback ranker or vector store in 10 min
+  offline_fallbacks: "0"                # C1/C2 runs that ran without their LLM in 10 min
+  approval_pending_seconds: "900"       # = approval token TTL

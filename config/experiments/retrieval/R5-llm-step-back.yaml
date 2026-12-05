@@ -1,0 +1,12 @@
+id: R5-llm-step-back
+group: R5
+base: current
+description: 'Step-back: one broader LLM question, retrieved and RRF-fused with the
+  original query. Default profile (cross-encoder); abstention from the original query.'
+mode: hybrid_rrf_rerank
+decompose: true
+top_k: 5
+retrieval: {}
+query_llm:
+  arm: step_back
+  cassette: eval/cassettes/retrieval_r5_queries.jsonl

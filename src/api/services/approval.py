@@ -15,6 +15,7 @@ from src.db.database import get_ro_db, save_checkpoint, utc_now_iso
 from src.guardrails.guardrails import apply_input_guardrails, detect_injection
 from src.memory.store import memory_store
 from src.models import DecisionRequest, DispositionDecision, EditWorksheetRequest
+from src.observability.case_metrics import record_guardrail
 
 logger = logging.getLogger("auditguard.approval")
 ALLOWED_FINAL = {
@@ -264,6 +265,7 @@ async def approve(thread: dict[str, Any], req: DecisionRequest, reviewer: str) -
 
     guard = apply_input_guardrails(req.notes)
     if not guard.allowed:
+        record_guardrail("input", "blocked", str(guard.blocked_reason))
         raise DecisionError(422, "GUARDRAIL_BLOCKED", guard.blocked_reason)
 
     result = await resume_and_commit_gate(
@@ -314,6 +316,7 @@ def _persist_reject(thread: dict[str, Any], worksheet_id: str, reviewer: str, no
 async def reject(thread: dict[str, Any], req: DecisionRequest, reviewer: str) -> dict[str, Any]:
     guard = apply_input_guardrails(req.notes)
     if not guard.allowed:
+        record_guardrail("input", "blocked", str(guard.blocked_reason))
         raise DecisionError(422, "GUARDRAIL_BLOCKED", guard.blocked_reason)
     # Serialised with the approve commit (which runs under the same lock inside the gate resume), and the DB update
     # only moves a still-pending worksheet, so a concurrent approve and reject can never both take effect (AG2-02).

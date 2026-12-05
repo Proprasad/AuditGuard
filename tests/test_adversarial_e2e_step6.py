@@ -25,7 +25,7 @@ import respx
 
 from eval.run_eval import OPERATIONAL_DB, prepare_isolated_eval_db
 from src.agent.c1_single import run_investigation
-from src.config import settings
+from src.config import reload_policy, settings
 from src.core.canonical import to_money
 from src.db.database import get_db
 from src.guardrails.hooks import decode_llm_tool_content
@@ -153,11 +153,19 @@ def test_16_right_to_erasure_purges_all_tables_and_loki_scrubber(client, auth):
             "SELECT acc.customer_id FROM alerts a JOIN accounts acc ON "
             "a.seed_account_id = acc.account_id WHERE a.alert_id = 'ALT-2026-0412'"
         ).fetchone()[0]
-        assert conn.execute("SELECT COUNT(*) FROM entity_profiles WHERE customer_id = ?", (cust_id,)).fetchone()[0] == 1
-        assert conn.execute("SELECT COUNT(*) FROM case_episodes WHERE customer_id = ?", (cust_id,)).fetchone()[0] == 1
+    # Long-term memory lives in the LangGraph store (audit area 5).
+    from src.memory.backend import memory_db_path
+    from src.memory.store import memory_store
+
+    assert memory_store.get_entity_profile(cust_id) is not None
+    assert len(memory_store.get_case_episodes(cust_id)) == 1
 
     erased = client.delete(f"/api/v1/memory/{cust_id}", headers=senior)
     assert erased.status_code == 200
+    assert memory_store.get_entity_profile(cust_id) is None and memory_store.get_case_episodes(cust_id) == []
+    with sqlite3.connect(memory_db_path()) as store_conn:
+        left = store_conn.execute("SELECT COUNT(*) FROM store WHERE prefix LIKE ?", (f"%{cust_id}%",)).fetchone()[0]
+    assert left == 0
     with get_db() as conn:
         assert conn.execute("SELECT COUNT(*) FROM entity_profiles WHERE customer_id = ?", (cust_id,)).fetchone()[0] == 0
         assert conn.execute("SELECT COUNT(*) FROM case_episodes WHERE customer_id = ?", (cust_id,)).fetchone()[0] == 0
@@ -190,12 +198,22 @@ def test_16_right_to_erasure_purges_all_tables_and_loki_scrubber(client, auth):
     assert scrubbed_extra["reviewer_notes"] == "[REDACTED]" and scrubbed_extra["customer_id"] == "[REDACTED]"
 
 
+@pytest.fixture
+def hosted_model(monkeypatch):
+    """A hosted, priced model: the defaults are the free local Qwen, and test 17 asserts a non-zero cost."""
+    for key in ("OPENAI_MODEL", "OPENAI_STRONG_MODEL", "OPENAI_SPECIALIST_MODEL"):
+        monkeypatch.setenv(key, "openai/gpt-5-mini")
+    reload_policy()
+    yield
+    monkeypatch.undo()
+    reload_policy()
+
+
 @pytest.mark.asyncio
-async def test_17_respx_mocked_openrouter_http_end_to_end(monkeypatch):
+async def test_17_respx_mocked_openrouter_http_end_to_end(monkeypatch, hosted_model):
     monkeypatch.setenv("LLM_ENABLED", "true")
     monkeypatch.setenv("OPENROUTER_API_KEY", "sk-or-v1-respxtestkey1234567890abcdef")
     monkeypatch.setenv("OPENAI_BASE_URL", "https://openrouter.ai/api/v1")
-
     url = "https://openrouter.ai/api/v1/chat/completions"
     call_idx = 0
 

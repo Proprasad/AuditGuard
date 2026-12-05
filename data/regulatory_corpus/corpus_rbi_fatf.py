@@ -17,7 +17,8 @@ from data.regulatory_corpus.corpus_pmla import _reg
 
 RBI_KYC_URL = "https://www.rbi.org.in/Scripts/BS_ViewMasDirections.aspx?id=11566"
 RBI_PA_URL = "https://www.rbi.org.in/Scripts/NotificationUser.aspx?Id=11822"
-CHIT_URL = "https://www.indiacode.nic.in/handle/123456789/1798"
+# India Code record of the Chit Funds Act, 1982 (Act No. 40 of 1982, Act ID 198240); handle 1798 was a different record.
+CHIT_URL = "https://www.indiacode.nic.in/handle/123456789/1797"
 FATF_URL = "https://www.fatf-gafi.org/en/publications/Fatfrecommendations/Fatf-recommendations.html"
 
 
@@ -299,6 +300,37 @@ def build_rbi_fatf_passages() -> list[dict[str, Any]]:
             account takeover or rented mule activity. Analysts encountering dormant reactivation combined
             with rapid pass-through flows must treat the pattern as high-priority suspicious layering unless
             verified documentary proof of lawful origin is obtained.""",
+        ),
+        # ---- RBI KYC Master Direction: UAPA Section 51A & UNSC Sanctions Screening (Para 51-53) ----
+        _kyc(
+            "RBI-KYC-2016-P51-P01",
+            "Chapter IX, Para 51-53 (UAPA Section 51A, UNSC 1267 & MHA Watchlist Screening)",
+            "sanctions",
+            """Under Chapter IX (Paragraphs 51 to 53) of the RBI Master Direction on KYC (2016), Regulated
+            Entities must ensure strict compliance with Section 51A of the Unlawful Activities (Prevention)
+            Act, 1967 (UAPA), Weapons of Mass Destruction Act obligations, and consolidated sanctions lists
+            notified by the Ministry of Home Affairs (MHA) and United Nations Security Council (UNSC
+            Resolutions 1267/1989 and 1988). Banks must screen existing customers, beneficial owners, and
+            domestic or cross-border wire counterparties continuously against updated UNSC and MHA designated
+            lists. Where a verified positive match is identified on a seed, intermediary, or destination
+            account, the alert cannot be closed as benign; Regulated Entities must immediately escalate the
+            matter to the Principal Officer for statutory reporting to FIU-IND and designated authorities
+            under UAPA Section 51A procedures following mandatory human compliance review.""",
+        ),
+        _kyc(
+            "RBI-KYC-2016-P51-P02",
+            "Chapter IX, Para 51-53 (Sanctions Homonym & Near-Name False-Positive Disambiguation)",
+            "sanctions",
+            """Sanctions and watchlist screening under Chapter IX (Paragraphs 51 to 53) of the RBI Master
+            Direction on KYC (2016) frequently generates fuzzy or phonetic near-name alerts in high-population
+            Indian customer bases where common surnames and trade names overlap with designated individuals.
+            Before escalating an alert solely on a name-similarity hit, compliance investigators must perform
+            identity disambiguation against authoritative secondary identifiers on file—including verified
+            Permanent Account Number (PAN), date of birth, parentage, CKYCR identifier, passport or OVD
+            number, and active GSTIN or MCA registration. When secondary identifiers conclusively rule out
+            the designated person (`sanctions_flag: false` after screening clearance) and fund flows match
+            corborated commercial or supplier activity, the false-positive hit is documented in KYC notes
+            and may be recommended for benign closure subject to human reviewer sign-off.""",
         ),
         # ---- RBI KYC Master Direction: NPOs & Charitable Trusts (Para 56 / Rule 9(9A)) ----
         _kyc(

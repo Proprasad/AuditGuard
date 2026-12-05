@@ -29,8 +29,14 @@ from eval.calibration_stats import (
     read_and_validate_annotator_csv,
     spearman_rho,
 )
-from eval.judge import ORDINAL_CRITERIA, validate_cross_family_judge
+from eval.judge import (
+    ORDINAL_CRITERIA,
+    CrossFamilyViolationError,
+    infer_model_family,
+    validate_cross_family_judge,
+)
 from eval.judge_prompts import PROMPT_VERSION, load_rubric_text_and_version
+from src.config import get_policy
 
 DEFAULT_LABELS_DIR = Path("eval/human_labels")
 DEFAULT_MANIFEST_PATH = Path("eval/calibration_manifest/packet_manifest.json")
@@ -123,12 +129,29 @@ def _load_blinded_packet(labels_dir: Path) -> dict[str, dict[str, Any]]:
     return out
 
 
+def _self_preference_status() -> dict[str, Any]:
+    """
+    The cross-family check as a reported fact. A same-family judge (e.g. every role on local Qwen) is recorded as
+    `cross_family_verified: False` with the violation, not hidden; `LLMJudge` still refuses to score by default.
+    """
+    try:
+        return validate_cross_family_judge()
+    except CrossFamilyViolationError as exc:
+        judge_model = get_policy().model_for("judge").model_id
+        return {
+            "judge_model": judge_model,
+            "judge_family": infer_model_family(judge_model),
+            "cross_family_verified": False,
+            "violation": str(exc),
+        }
+
+
 def _compute_bias_and_companions(
     packet: Mapping[str, Mapping[str, Any]],
     judge_scores: Mapping[str, Mapping[str, Any]] | None,
     swap_records: Sequence[Mapping[str, Any]] | None,
 ) -> tuple[dict[str, Any], dict[str, Any]]:
-    family_info = validate_cross_family_judge()
+    family_info = _self_preference_status()
     lengths: list[float] = []
     ord_means: list[float] = []
     if judge_scores:

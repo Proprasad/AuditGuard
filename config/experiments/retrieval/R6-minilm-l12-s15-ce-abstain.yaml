@@ -1,0 +1,13 @@
+id: R6-minilm-l12-s15-ce-abstain
+group: R6
+base: wave1
+description: MiniLM-L-12 cross-encoder on a shortlist of 15; abstain when its top
+  score < 0.39 (midpoint of the tune margin 0.019-0.755).
+mode: hybrid_rrf_rerank
+decompose: true
+top_k: 5
+retrieval:
+  reranker: cross-encoder/ms-marco-MiniLM-L-12-v2
+  rerank_shortlist: 15
+  abstention_signal: reranker
+  reranker_abstain_min: '0.39'

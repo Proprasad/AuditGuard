@@ -10,6 +10,7 @@ from collections.abc import AsyncGenerator, Awaitable, Callable
 from contextlib import asynccontextmanager
 import logging
 import time
+from typing import Any
 
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
@@ -22,9 +23,9 @@ from src.agent.llm_client import close_shared_llm_client, open_shared_llm_client
 from src.api.services.runner import mark_interrupted_threads, shutdown_background
 from src.api.users import ensure_seed_users
 from src.config import env_mapping, reload_policy, settings, validate_startup
-from src.db.database import ensure_dev_alerts_seeded, init_db, use_postgres_active
-from src.db.postgres_backend import close_postgres_pool, open_postgres_pool
+from src.db.database import ensure_dev_alerts_seeded, init_db
 from src.mcp_servers.client import close_mcp_client_pool, open_mcp_client_pool
+from src.observability.case_metrics import set_case_log_sink
 from src.observability.correlation import (
     CORRELATION_HEADER,
     bind_correlation_id,
@@ -40,8 +41,6 @@ def _startup_sync() -> None:
     for warning in validate_startup():
         logger.warning("startup warning (dev/test only): %s", warning)
     policy = reload_policy()
-    if use_postgres_active():
-        open_postgres_pool(settings.sync_database_url)
     init_db()
     if settings.is_dev:
         ensure_dev_alerts_seeded()
@@ -56,19 +55,24 @@ def _startup_sync() -> None:
     )
 
 
+def _ship_case_record(event: str, message: str, level: str, fields: dict[str, Any]) -> None:
+    emit_loki_log(stream_type="case_flow", event=event, message=message, level=level, extra=fields)
+
+
 @asynccontextmanager
 async def lifespan(_app: FastAPI) -> AsyncGenerator[None, None]:
-    """Fail-fast startup: validated secrets/auth, validated PolicyConfig, initialised schema, shared HTTP/DB pools."""
+    """Fail-fast startup: validated secrets/auth, validated PolicyConfig, initialised schema, shared HTTP pools."""
     await asyncio.to_thread(_startup_sync)
     await open_shared_llm_client()
     open_mcp_client_pool()
+    set_case_log_sink(_ship_case_record)  # one Loki record per node, LLM call, tool call and guardrail decision
     try:
         yield
     finally:
+        set_case_log_sink(None)
         await shutdown_background()  # before the pools that running investigations use are closed (AG2-30)
         await close_mcp_client_pool()
         await close_shared_llm_client()
-        await asyncio.to_thread(close_postgres_pool)
 
 
 app = FastAPI(
@@ -151,8 +155,8 @@ async def validation_handler(_request: Request, exc: RequestValidationError) -> 
 
 
 from src.api.deps import STATIC_DIR  # noqa: E402
-from src.api.routes import data, investigations, ui  # noqa: E402
+from src.api.routes import data, investigations, reports, ui  # noqa: E402
 
 app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
-for _router in (ui.router, data.router, investigations.router):
+for _router in (ui.router, data.router, investigations.router, reports.router):
     app.include_router(_router)

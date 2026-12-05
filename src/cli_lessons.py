@@ -37,6 +37,29 @@ def list_cmd(
         )
 
 
+@lessons_app.command("review")
+def review_cmd(lesson_id: str, playbook: str = _PLAYBOOK) -> None:
+    """Everything a reviewer needs for one lesson: full text, provenance and the commands to decide."""
+    data = _run("review", review.load, playbook)
+    found = [les for les in data.get("lessons", []) if les.get("lesson_id") == lesson_id]
+    if not found:
+        typer.echo(f"unknown lesson {lesson_id!r}", err=True)
+        raise typer.Exit(code=1)
+    les = found[0]
+    trace = les.get("source_trace") or "not recorded (lesson built by a script; judge it on its text)"
+    typer.echo(
+        f"{lesson_id} [{les.get('status', 'pending')}]  created {les.get('created_at', '-')}\n"
+        f"  IF      {les.get('trigger_precondition')}\n  FAILURE {les.get('observed_failure')}\n"
+        f"  THEN    {les.get('actionable_rule')}\n"
+        f"  reviewer: {les.get('reviewer') or '- (none recorded)'}  rationale: {les.get('reviewer_rationale', '-')}\n"
+        f"  source trace: {trace}\n"
+        f"  playbook frozen={data.get('frozen', False)} by {data.get('frozen_by', '-')}\n\n"
+        "Check: generalises beyond one case, names no case/account IDs, uses only policy-bounded actions, and is "
+        "not derived from gold labels.\n"
+        f"Then run `lessons accept|reject|edit {lesson_id} --reviewer NAME --reason ...`."
+    )
+
+
 @lessons_app.command("accept")
 def accept_cmd(lesson_id: str, reviewer: str = _REVIEWER, reason: str = _REASON, playbook: str = _PLAYBOOK) -> None:
     """Approve a pending lesson (refused if its prompt-facing text leaks gold labels)."""

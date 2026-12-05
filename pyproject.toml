@@ -24,41 +24,49 @@ dependencies = [
     # Real graph runtime + durable checkpointing (always installed)
     "langgraph>=0.2.60",
     "langgraph-checkpoint-sqlite>=2.0.0",
-    "langgraph-checkpoint-postgres>=2.0.0",
     "langchain-core>=0.3.0",
     "aiosqlite>=0.20.0",
-    "psycopg[binary,pool]>=3.2.0",
+    # MCP tool invocation in src/mcp_servers/client.py (0.3.2 verified with mcp 1.30 / langchain-core 1.8)
+    "langchain-mcp-adapters>=0.3.2,<0.4",
+    # Traces for every run, node, LLM and tool call (audit area 10); exporting them needs the [observability] extra
+    # <1.46: that release made get_logger() keyword-only, and FastAPI 0.165 calls it positionally on every request
+    "opentelemetry-api>=1.26.0,<1.46",
+    "opentelemetry-sdk>=1.26.0,<1.46",
+    # Retrieval (required since 2026-12-05, no fallback): the all-MiniLM-L6-v2 bi-encoder and MiniLM-L-6
+    # cross-encoder, with the passage vectors in Qdrant (a server, or embedded local mode). Install torch from the
+    # CPU wheel index (--extra-index-url https://download.pytorch.org/whl/cpu) to avoid CUDA builds.
+    "qdrant-client>=1.11.0",
+    "sentence-transformers>=3.0.0",
 ]
 
 [project.optional-dependencies]
-llm = [
-    "langchain>=0.3.0",
-    "langchain-openai>=0.2.0",
-]
+# rank-bm25 only cross-checks our BM25 scorer in a test; the retrieval models and Qdrant client are core dependencies
 rag = [
-    "qdrant-client>=1.11.0",
     "rank-bm25>=0.2.2",
-    "sentence-transformers>=3.0.0",
+]
+# RAGAS evaluation metrics (eval/ragas_eval.py); not needed by the app or CI
+eval = [
+    "ragas>=0.4.4,<0.5",
 ]
 ui = [
     "chainlit>=2.0.0",
 ]
 observability = [
-    "langfuse>=3.0.0",
-    "opentelemetry-api>=1.26.0",
-    "opentelemetry-sdk>=1.26.0",
+    # OTLP/HTTP span export to the self-hosted Langfuse (docker-compose.tracing.yml); Langfuse ingests OTel
+    # natively, so its Python SDK is not needed.
+    "opentelemetry-exporter-otlp-proto-http>=1.26.0,<1.46",
 ]
 dev = [
     "pytest>=8.3.0",
     "pytest-asyncio>=0.23.0",
-    "pytest-cov>=5.0.0",
     "respx>=0.21.0",
     "ruff>=0.6.0",
     "mypy>=1.11.0",
     "types-PyYAML>=6.0.0",
+    "openpyxl>=3.1.0",  # data/generator_v3/import_xlsx.py (re-importing the golden_v3_sg handover workbooks)
 ]
 full = [
-    "auditguard[llm,rag,ui,observability,dev]",
+    "auditguard[rag,ui,observability,dev]",
 ]
 
 [project.scripts]

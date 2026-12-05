@@ -42,6 +42,17 @@ def _has_word(blob: str, words: tuple[str, ...]) -> bool:
     return any(re.search(rf"\b{re.escape(w)}", blob) for w in words)
 
 
+def _screening_query(profiles: list[dict[str, Any]], prof_blob: str) -> str | None:
+    """Sanctions / PEP screening hits outrank topology cues: they decide which obligations apply."""
+    if any(bool(k.get("sanctions_flag")) for k in profiles) or _has_word(
+        prof_blob, ("uapa", "unsc", "sanctions", "watchlist")
+    ):
+        return "UAPA Section 51A UNSC 1267 MHA sanctions watchlist screening STR escalation RBI Para 51"
+    if any(bool(k.get("pep_flag")) for k in profiles) or _has_word(prof_blob, ("pep", "politically exposed")):
+        return "Politically Exposed Person PEP senior management approval source of wealth RBI Para 41"
+    return None
+
+
 def _typology_query(alert: Alert, paths: list[FundFlowPath], profiles: list[dict[str, Any]]) -> str:
     """Formulate a case-specific typology query from reconstructed paths, amounts, and root KYC."""
     multi = [p for p in paths if p.hop_count >= 2]
@@ -51,6 +62,8 @@ def _typology_query(alert: Alert, paths: list[FundFlowPath], profiles: list[dict
     rule_low = alert.rule_name.lower()
     prof_blob = _clean_profile_blob(profiles)
 
+    if (screening := _screening_query(profiles, prof_blob)) is not None:
+        return screening
     qt = get_policy().query_typology
     if max_hops >= qt.multi_tier_min_hops or "two_tier" in rule_low or "multi_tier" in rule_low:
         return "multi-tier four to five hop shell layering consolidation FIU-IND red flag"
@@ -58,18 +71,23 @@ def _typology_query(alert: Alert, paths: list[FundFlowPath], profiles: list[dict
         return "intermediary mule fee skimming 5 to 12 percent commission retention FIU-IND"
     if max_span >= qt.staggered_min_span_days or "stagger" in rule_low:
         return "staggered delayed 14 to 30 day scatter-gather consolidation layering replanning"
+    if "scatter_gather_structuring_10l" in rule_low or ("structur" in rule_low and "scatter" in rule_low):
+        return (
+            "electronic split transfers sub-threshold structuring STR no monetary threshold "
+            "PMLR Rule 2(1)(g) Rule 3(1)(D) FIU-IND-RFI-BA-17"
+        )
     if "structur" in rule_low or "smurf" in rule_low:
         return "structuring smurfing cash transfers below INR 10 lakh CTR threshold PMLR Rule 3"
     if _has_word(prof_blob, ("dormant", "inoperative")) or "dormant" in rule_low:
         return "dormant newly opened savings account high-velocity IMPS reactivation red flag"
-    if _has_word(prof_blob, ("pep", "politically exposed")):
-        return "Politically Exposed Person PEP senior management approval source of wealth RBI Para 41"
     return f"rapid pass-through scatter-gather layering PMLA Section 3 FIU-IND {alert.rule_name}"
 
 
 def _benign_hypothesis_query(profiles: list[dict[str, Any]]) -> str:
     """Formulate a case-specific benign hypothesis query from customer entity & registry cues."""
     blob = _clean_profile_blob(profiles)
+    if _has_word(blob, ("homonym", "near-name", "disambiguat")):
+        return "sanctions homonym near-name false positive PAN DOB disambiguation RBI Para 51"
     if _has_word(blob, ("marketplace", "ecommerce", "aggregator", "escrow", "nodal", "seller")):
         return "RBI Payment Aggregator escrow marketplace seller settlement cadence benign look-alike"
     if _has_word(blob, ("payroll", "salary", "employer", "epfo")):
@@ -83,10 +101,15 @@ def _benign_hypothesis_query(profiles: list[dict[str, Any]]) -> str:
     return "commercial registration GSTIN MCA counterparty history corroboration benign look-alike RBI Para 35"
 
 
-def _missing_evidence_query(paths: list[FundFlowPath], profiles: list[dict[str, Any]], degraded: list[str]) -> str:
-    """Formulate a case-specific query for missing/degraded evidence or incomplete legs."""
+def _missing_evidence_query(
+    paths: list[FundFlowPath], profiles: list[dict[str, Any]], degraded: list[str], *, profiles_pending: bool = False
+) -> str:
+    """
+    Formulate a case-specific query for missing/degraded evidence or incomplete legs. `profiles_pending` means KYC is
+    being gathered concurrently (C2 fan-out): an empty profile list is then not evidence that KYC is missing.
+    """
     deg_blob = " ".join(degraded).lower()
-    if "kyc" in deg_blob or not profiles:
+    if "kyc" in deg_blob or (not profiles and not profiles_pending):
         return "expired minimal KYC unavailable fresh CDD periodic updation RBI Para 46 request_info"
     if any(w in deg_blob for w in ("external", "correspondent", "wire", "unavailable", "timeout")):
         return "external correspondent bank visibility gap wire transfer originator metadata RBI Para 64 FATF R16"
@@ -103,12 +126,14 @@ def build_case_regulatory_queries(
     paths: list[FundFlowPath],
     profiles: list[dict[str, Any]],
     degraded: list[str],
+    *,
+    profiles_pending: bool = False,
 ) -> list[str]:
     """Build 3 case-specific regulatory queries: (1) typology, (2) benign hypothesis, (3) missing evidence."""
     return [
         _typology_query(alert, paths, profiles),
         _benign_hypothesis_query(profiles),
-        _missing_evidence_query(paths, profiles, degraded),
+        _missing_evidence_query(paths, profiles, degraded, profiles_pending=profiles_pending),
     ]
 
 
@@ -256,6 +281,7 @@ async def gather_regulatory(
     *,
     paths: list[FundFlowPath] | None = None,
     profiles: list[dict[str, Any]] | None = None,
+    profiles_pending: bool = False,
 ) -> tuple[list[dict[str, Any]], list[str]]:
     if not ctx.allow_rag:
         return [], []
@@ -270,6 +296,7 @@ async def gather_regulatory(
             paths if paths is not None else state.fund_flow_paths,
             profiles if profiles is not None else state.kyc_profiles,
             degraded,
+            profiles_pending=profiles_pending,
         )
         queries = plan.regulatory_queries if (plan and plan.regulatory_queries) else case_queries
         res = await reg_box.call(

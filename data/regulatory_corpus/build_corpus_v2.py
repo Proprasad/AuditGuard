@@ -15,6 +15,7 @@ import json
 from pathlib import Path
 from typing import Any
 
+from data.regulatory_corpus.corpus_review import apply_reviews, replacements
 from data.regulatory_corpus.corpus_enrichment import ensure_chunk_word_range
 from data.regulatory_corpus.corpus_fiu_sop import build_fiu_and_sop_passages
 from data.regulatory_corpus.corpus_pmla import RETRIEVAL_DATE, build_pmla_and_pmlr_passages
@@ -37,7 +38,9 @@ def collect_all_passages() -> list[dict[str, Any]]:
         *build_rbi_fatf_passages(),
         *build_fiu_and_sop_passages(),
     ]
-    passages = [ensure_chunk_word_range(rec, MIN_WORDS, MAX_WORDS) for rec in raw_passages]
+    # Human review decisions (verified / corrected / rejected) from review_log.jsonl; none = unchanged corpus.
+    reviewed = apply_reviews(raw_passages)
+    passages = [ensure_chunk_word_range(rec, MIN_WORDS, MAX_WORDS) for rec in reviewed]
     seen_ids: set[str] = set()
     errors: list[str] = []
     for rec in passages:
@@ -58,11 +61,29 @@ def collect_all_passages() -> list[dict[str, Any]]:
             errors.append(f"{pid}: invalid source_type={rec.get('source_type')!r}")
         if not rec.get("source_url") or not rec.get("retrieval_date") or not rec.get("clause_number"):
             errors.append(f"{pid}: missing required provenance metadata")
+    for old, new in replacements().items():
+        if new not in seen_ids:
+            errors.append(f"{old} is rejected in favour of {new}, which is not in the corpus")
     if len(passages) < MIN_PASSAGES:
         errors.append(f"Corpus size {len(passages)} < required minimum {MIN_PASSAGES}")
     if errors:
         raise ValueError("Corpus v2 validation failed:\n  - " + "\n  - ".join(errors))
     return passages
+
+
+# Source links checked on 2026-12-04 (HTTP status and page identity). Rendered under the checklist table.
+SOURCE_NOTES: tuple[str, ...] = (
+    "PMLA 2002 (India Code handle 2036), RBI KYC Master Direction (id=11566; RBI now shows it updated as on "
+    "14 Aug 2025) and RBI PA/PG Guidelines 2020 (Id=11822) resolve to the named documents.",
+    "FATF Recommendations: the canonical FATF page; it serves a bot challenge to scripted clients, so open it in a "
+    "browser.",
+    "Chit Funds Act, 1982: corrected to India Code handle 1797 (Act No. 40 of 1982); handle 1798 was another record.",
+    "PML (Maintenance of Records) Rules, 2005: corrected to FIU-IND's Rules page (per-rule anchors, links the Rules "
+    "PDF); the earlier files/Act_and_Rules/PML_Rules_2005.pdf path did not exist.",
+    "FIU-IND banking Red Flag Indicators: FIU-IND issues these to reporting entities and no public copy was found; "
+    "the earlier files/Compliance_and_Reporting/Alert_Indicators.pdf path did not exist. The 20 FIU-IND-RFI-BA "
+    "passages are paraphrases linked to the FIU-IND home page until a reviewer supplies the issued document.",
+)
 
 
 def _render_checklist(passages: list[dict[str, Any]]) -> str:
@@ -77,7 +98,9 @@ def _render_checklist(passages: list[dict[str, Any]]) -> str:
         f"- **Total Passages:** `{len(passages)}` "
         f"(`{sum(1 for p in passages if p['source_type'] == 'regulatory')}` regulatory, "
         f"`{sum(1 for p in passages if p['source_type'] == 'internal')}` internal SOPs)",
-        "- **Status:** `PENDING [HUMAN] REVIEW` (`human_verified: false` on all regulatory passages)",
+        f"- **Status:** `{sum(1 for p in passages if p['source_type'] == 'regulatory' and p.get('human_verified'))}`"
+        f" of `{sum(1 for p in passages if p['source_type'] == 'regulatory')}` regulatory passages human-verified "
+        "(review with `python -m src.cli corpus next`; decisions in `review_log.jsonl`)",
         "",
         "> **Action Required (`[HUMAN]`):** Verify exact section, rule, clause, and paragraph numbering",
         "> against official Gazette of India / India Code / RBI / FIU-IND / FATF originals before",
@@ -90,7 +113,7 @@ def _render_checklist(passages: list[dict[str, Any]]) -> str:
         url = items[0]["source_url"]
         sample_refs = ", ".join(dict.fromkeys(str(i["clause_number"]).split("(")[0].strip() for i in items[:4]))
         lines.append(f"| {doc} | {len(items)} | {url} | {sample_refs} | `[ ] PENDING` |")
-    lines.append("")
+    lines += ["", "## Source link notes", "", *(f"- {note}" for note in SOURCE_NOTES), ""]
     return "\n".join(lines)
 
 

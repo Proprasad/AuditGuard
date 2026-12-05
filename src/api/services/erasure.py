@@ -1,10 +1,14 @@
 """
-Right-to-erasure for one customer across the LangGraph checkpoint saver and the operational DB.
+Right-to-erasure for one customer across the LangGraph checkpoint saver, the LangGraph memory store and the
+operational DB.
 
-The two stores cannot share one transaction, so the order is fixed and every failure is loud:
+The stores cannot share one transaction, so the order is fixed and every failure is loud:
   1. The checkpoint saver is purged first. If that fails, nothing has changed; the call fails and can be retried.
-  2. The operational tables are then redacted in one DB transaction. If that fails, the saver copy is already gone
-     (over-erasure of the subject's own data is the safe direction); the call fails and a retry completes it.
+  2. The customer's long-term memory namespaces (`entity_profiles`, `subject_history`) are deleted from the
+     LangGraph store next.
+  3. The operational tables are then redacted in one DB transaction (including the legacy pre-store memory tables).
+  If stage 2 or 3 fails, the earlier copies are already gone (over-erasure of the subject's own data is the safe
+  direction); the call fails and a retry completes it.
 Erasure is refused up front (`409 ERASURE_BLOCKED_ACTIVE_RUN`) while any of the subject's investigations is still
 running, because a running graph re-persists its state after every node (audit AG2-15). Each failure writes a
 `customer_erasure_failed` audit row (hashed customer id, stage, error type) and raises `ErasureIncomplete`; the API
@@ -23,26 +27,14 @@ import sqlite3
 from typing import Any
 
 from src.agent.graph import checkpoint_db_path
-from src.config import settings
 from src.core.canonical import dumps_json
-from src.db.database import DbConn, append_audit_log, get_db, init_db, use_postgres_active, utc_now_iso
+from src.db.database import DbConn, append_audit_log, get_db, init_db, utc_now_iso
 from src.memory.store import memory_store
 
 logger = logging.getLogger("auditguard.erasure")
 
 
-def _db_errors() -> tuple[type[BaseException], ...]:
-    errors: list[type[BaseException]] = [sqlite3.Error, OSError]
-    try:
-        import psycopg
-
-        errors.append(psycopg.Error)
-    except ImportError:  # pragma: no cover - psycopg is a core dependency; SQLite-only installs still work
-        pass
-    return tuple(errors)
-
-
-_DB_ERRORS = _db_errors()
+_DB_ERRORS: tuple[type[BaseException], ...] = (sqlite3.Error, OSError)
 
 
 class ErasureBlocked(RuntimeError):
@@ -84,36 +76,9 @@ def _update_many(conn: DbConn, sql: str, marker: str, keys: list[str]) -> int:
     return total
 
 
-def _delete_pg_saver_table(pg_conn: Any, tbl: str, threads: list[str]) -> int:
-    with pg_conn.cursor() as cur:
-        exists = cur.execute(
-            "SELECT 1 FROM information_schema.tables WHERE table_schema = 'public' AND table_name = %s",
-            (tbl,),
-        ).fetchone()
-        if not exists:
-            return 0
-        removed = 0
-        for tid in threads:
-            cur.execute(f"DELETE FROM {tbl} WHERE thread_id = %s", (tid,))  # noqa: S608
-            removed += int(cur.rowcount or 0)
-        return removed
-
-
-def _purge_postgres_saver(threads: list[str]) -> int:
-    import psycopg
-
-    saver_tables = ("checkpoint_writes", "checkpoint_blobs", "checkpoints")
-    with psycopg.connect(settings.sync_database_url) as pg_conn:
-        removed = sum(_delete_pg_saver_table(pg_conn, t, threads) for t in saver_tables)
-        pg_conn.commit()
-    return removed
-
-
 def _purge_langgraph_saver(threads: list[str]) -> int:
     if not threads:
         return 0
-    if use_postgres_active():
-        return _purge_postgres_saver(threads)
     saver_path = checkpoint_db_path()
     if not saver_path.exists():
         return 0
@@ -216,22 +181,27 @@ def erase_customer(customer_id: str, actor: str) -> dict[str, Any]:
     except _DB_ERRORS as exc:
         raise _fail("checkpoint_saver", exc, actor, customer_hash) from exc
     try:
+        memory = memory_store.forget_customer(customer_id)
+    except _DB_ERRORS as exc:
+        raise _fail("memory_store", exc, actor, customer_hash) from exc
+    try:
         with get_db() as conn:
             counts = _redact_operational(conn, customer_id, scope, marker, f"REDACTED-{customer_hash}")
     except _DB_ERRORS as exc:
         raise _fail("operational", exc, actor, customer_hash) from exc
     counts["langgraph_saver"] = saver_removed
+    counts["memory_store_profiles"] = int(memory["profile_removed"])
+    counts["memory_store_episodes"] = int(memory["episodes_removed"])
     with get_db() as conn:
         late = [t for t in _collect_scope(conn, customer_id).threads if t not in scope.threads]
     if late:
         # An investigation was registered while erasing; its data was not covered. Fail loudly so the retry does.
         late_exc = RuntimeError(f"{len(late)} new thread(s)")
         raise _fail("new_investigation_during_erasure", late_exc, actor, customer_hash)
-    mem_profile_removed, mem_episodes_removed = memory_store.evict_customer_cache(customer_id)
     result = {
         "customer_id": customer_id,
-        "profile_removed": mem_profile_removed or counts["entity_profiles"] > 0,
-        "episodes_removed": max(mem_episodes_removed, counts["case_episodes"]),
+        "profile_removed": bool(memory["profile_removed"]) or counts["entity_profiles"] > 0,
+        "episodes_removed": max(int(memory["episodes_removed"]), counts["case_episodes"]),
         "tables": counts,
         "deleted_at": utc_now_iso(),
     }

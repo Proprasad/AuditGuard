@@ -16,6 +16,7 @@ from src.agent.planning import RunContext
 from src.llm.client import LLMClientProtocol
 from src.llm.cost import estimate_prompt_ceiling_usd
 from src.llm.schemas import ChatResponse
+from src.observability import tracing
 
 
 async def budgeted_chat(
@@ -27,20 +28,22 @@ async def budgeted_chat(
     temperature: Decimal,
     max_tokens: int,
     tools: Optional[list[dict[str, Any]]] = None,
+    role: str = "",
 ) -> Optional[ChatResponse]:
     """Send one chat turn if the reserved worst-case cost fits the budget; `None` means the budget refused it."""
     ceiling = estimate_prompt_ceiling_usd(model, messages, max_tokens)
     if not ctx.ledger.try_reserve_llm(ceiling).allowed:
         return None
     try:
-        resp = await llm_client.chat(
-            messages,
-            tools=tools,
-            model=model,
-            temperature=temperature,
-            max_tokens=max_tokens,
-            seed=ctx.seed,
-        )
+        with tracing.agent_role(role):  # names the agent on the trace's `llm` span (audit area 10)
+            resp = await llm_client.chat(
+                messages,
+                tools=tools,
+                model=model,
+                temperature=temperature,
+                max_tokens=max_tokens,
+                seed=ctx.seed,
+            )
     finally:
         ctx.ledger.release_llm_reservation(ceiling)
     ctx.ledger.record_llm_usage(resp.usage.prompt_tokens, resp.usage.completion_tokens, resp.cost_usd)

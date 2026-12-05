@@ -4,7 +4,8 @@ Subject history read (audit AG-05): prior human-approved dispositions for the al
 Scope: only the customer who holds the alert's root account, never network counterparties (no cross-subject
 leakage), and never an earlier episode of this same alert (that would hand the agent its own previous answer).
 The block is labelled as possibly stale context, reaches LLM prompts only inside `<untrusted_data>`, and is off
-when `memory_enabled` is False. Episodes exist only after a human approval commit (`save_case_episode`).
+when `memory_enabled` is False. Episodes exist only after a human approval commit (`save_case_episode`). Inside a
+graph run the read goes through the store LangGraph injected (`compile(store=...)`, see `active_memory`).
 """
 
 from __future__ import annotations
@@ -14,7 +15,7 @@ from typing import Any, Optional
 from src.config import get_policy
 from src.db.database import get_ro_db
 from src.guardrails.guardrails import wrap_untrusted_data
-from src.memory.store import memory_store
+from src.memory.store import active_memory
 from src.models import Alert
 
 STALE_NOTE = (
@@ -35,7 +36,7 @@ def subject_history(alert: Alert, *, memory_enabled: bool) -> Optional[dict[str,
     customer_id = _customer_of(alert.root_account)
     if customer_id is None:
         return None
-    episodes = [e for e in memory_store.get_case_episodes(customer_id) if e.get("alert_id") != alert.alert_id]
+    episodes = [e for e in active_memory().get_case_episodes(customer_id) if e.get("alert_id") != alert.alert_id]
     if not episodes:
         return None
     recent = episodes[-get_policy().memory.subject_history_max_episodes :]

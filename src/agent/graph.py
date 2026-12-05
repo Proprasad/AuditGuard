@@ -6,7 +6,9 @@ Topology:
                                                                    \\--(otherwise)--> draft -> human_gate (interrupt)
                                                                    --(approve + token)--> commit_disposition -> END
 
-* Durable checkpointing: `AsyncSqliteSaver` locally / `AsyncPostgresSaver` when `USE_POSTGRES=true`.
+* Durable checkpointing: `AsyncSqliteSaver` on `data/auditguard.langgraph.sqlite` (next to the operational DB).
+* Long-term memory: the same file holds the LangGraph `SqliteStore` (`src/memory/backend.py`), passed to every
+  compiled graph as `store=`; nodes read memory through it (`src.memory.store.active_memory`).
 * Native `interrupt()` pauses the run at `human_gate`; resuming with an `approval_token` executes `commit_disposition`
   through `GuardedToolbox` (`has_human_approval_token=True`). The bearer token is passed out-of-band (a context
   variable), never through graph state or the resume value, so the checkpoint history never holds it. If
@@ -41,12 +43,16 @@ from src.agent.llm_client import is_live_llm_active
 from src.agent.loop import run_c1_agent_loop
 from src.agent.nodes import RunContext
 from src.agent.tooling import GuardedToolbox
-from src.config import get_policy, settings
+from src.config import get_policy
 from src.core.policy import PolicyConfig
-from src.db.database import get_sqlite_path, load_checkpoint, save_checkpoint, utc_now_iso
+from src.db.database import load_checkpoint, save_checkpoint, utc_now_iso
 from src.llm.client import LLMClient, LLMClientProtocol
 from src.llm.replay import LLMMode
 from src.llm.schemas import ChatResponse
+from src.memory.backend import memory_db_path
+from src.memory.store import memory_store
+from src.observability import tracing
+from src.observability.case_metrics import run_attributes
 from src.models import Alert, InvestigationState
 
 logger = logging.getLogger("auditguard.graph")
@@ -127,7 +133,7 @@ def make_context(mode: str, thread_id: str, **flags: Any) -> RunContext:
 
 
 def checkpoint_db_path() -> Path:
-    return Path(get_sqlite_path()).with_suffix(".langgraph.sqlite")
+    return memory_db_path()
 
 
 def _saver_lock(db_str: str) -> asyncio.Lock:
@@ -136,25 +142,18 @@ def _saver_lock(db_str: str) -> asyncio.Lock:
 
 @asynccontextmanager
 async def open_saver() -> AsyncIterator[Any]:
-    if settings.use_postgres:
-        from langgraph.checkpoint.postgres.aio import AsyncPostgresSaver
+    import aiosqlite
+    from langgraph.checkpoint.sqlite.aio import AsyncSqliteSaver
 
-        async with AsyncPostgresSaver.from_conn_string(settings.sync_database_url) as saver:
-            await saver.setup()
-            yield saver
-    else:
-        import aiosqlite
-        from langgraph.checkpoint.sqlite.aio import AsyncSqliteSaver
-
-        db_file = checkpoint_db_path()
-        db_str = str(db_file.resolve())
-        db_file.parent.mkdir(parents=True, exist_ok=True)
-        async with aiosqlite.connect(db_str, timeout=30.0) as conn:
-            await conn.execute("PRAGMA busy_timeout = 30000;")
-            sq_saver = AsyncSqliteSaver(conn)
-            sq_saver.lock = _saver_lock(db_str)
-            await sq_saver.setup()  # idempotent (CREATE TABLE IF NOT EXISTS), serialised by the shared lock
-            yield sq_saver
+    db_file = checkpoint_db_path()
+    db_str = str(db_file.resolve())
+    db_file.parent.mkdir(parents=True, exist_ok=True)
+    async with aiosqlite.connect(db_str, timeout=30.0) as conn:
+        await conn.execute("PRAGMA busy_timeout = 30000;")
+        sq_saver = AsyncSqliteSaver(conn)
+        sq_saver.lock = _saver_lock(db_str)
+        await sq_saver.setup()  # idempotent (CREATE TABLE IF NOT EXISTS), serialised by the shared lock
+        yield sq_saver
 
 
 NodeFn = Callable[[InvestigationState, RunContext], Awaitable[dict[str, Any]]]
@@ -178,7 +177,9 @@ def _persist(thread_id: str, mode: str, inv: dict[str, Any], status: str = "runn
 def _wrap(name: str, fn: NodeFn, ctx: RunContext, thread_id: str) -> Callable[[GState], Awaitable[GState]]:
     async def run(gs: GState) -> GState:
         ctx.node_started_at[name] = utc_now_iso()
-        out = await fn(as_state(gs["inv"]), ctx)
+        with tracing.span("node", f"node {name}", {"node": name, "mode": ctx.mode, "thread_id": thread_id}) as span:
+            out = await fn(as_state(gs["inv"]), ctx)
+            span.set_attribute("auditguard.status", "ok")
         update = to_jsonable_python(out)
         merged = merge_investigation(gs["inv"], update)
         await asyncio.to_thread(_persist, thread_id, ctx.mode, merged)
@@ -194,15 +195,17 @@ async def _human_gate(gs: GState, config: RunnableConfig) -> GState:
     ws = inv.get("worksheet") or {}
     token = var_child_runnable_config.set(config)
     try:
-        decision = interrupt(
-            {
-                "thread_id": inv.get("thread_id"),
-                "worksheet_id": ws.get("worksheet_id"),
-                "payload_hash": ws.get("payload_hash"),
-                "recommended_disposition": ws.get("recommended_disposition"),
-                "verification_failed": inv.get("error") == "verification_failed",
-            }
-        )
+        with tracing.span("node", "node human_gate", {"node": "human_gate", "thread_id": inv.get("thread_id")}) as sp:
+            decision = interrupt(
+                {
+                    "thread_id": inv.get("thread_id"),
+                    "worksheet_id": ws.get("worksheet_id"),
+                    "payload_hash": ws.get("payload_hash"),
+                    "recommended_disposition": ws.get("recommended_disposition"),
+                    "verification_failed": inv.get("error") == "verification_failed",
+                }
+            )
+            sp.set_attributes({"auditguard.status": "ok", "gate.action": str((decision or {}).get("action", ""))})
     finally:
         var_child_runnable_config.reset(token)
     payload = decision if isinstance(decision, dict) else {}
@@ -222,6 +225,12 @@ async def _human_gate(gs: GState, config: RunnableConfig) -> GState:
 
 def _make_commit_node(ctx: RunContext) -> Callable[[GState], Awaitable[GState]]:
     async def _commit_disposition(gs: GState) -> GState:
+        with tracing.span("node", "node commit_disposition", {"node": "commit_disposition"}) as sp:
+            out = await _commit(gs)
+            sp.set_attribute("auditguard.status", "ok" if out["inv"]["current_node"] == "committed" else "error")
+        return out
+
+    async def _commit(gs: GState) -> GState:
         gate = dict(gs.get("gate") or {})
         res = await ctx.box("primary").call(
             "case-actions",
@@ -349,6 +358,18 @@ class _GateOnlyLLM:
         raise RuntimeError("_GateOnlyLLM cannot execute chat turns during post-interrupt gate resume")
 
 
+def _trace_llm_mode(ctx: RunContext) -> str:
+    """How this run reaches an LLM, for the trace (`replay` runs are tagged so they never pass for live ones)."""
+    if not ctx.allow_llm or ctx.mode in ("c0_fixed", "rule_engine"):
+        return "none"
+    client_mode = getattr(ctx.llm_client, "mode", None)
+    if isinstance(client_mode, str):
+        return client_mode
+    if ctx.llm_client is not None:
+        return "injected"
+    return (ctx.llm_mode or os.getenv("LLM_MODE") or "auto").strip().lower()
+
+
 def _resolve_llm_client(ctx: RunContext) -> Optional[LLMClientProtocol]:
     if not ctx.allow_llm or ctx.mode in ("c0_fixed", "rule_engine"):
         return None
@@ -370,7 +391,7 @@ def _resolve_llm_client(ctx: RunContext) -> Optional[LLMClientProtocol]:
 
 
 async def _preresolve_llm_switch(ctx: RunContext) -> None:
-    """Read the runtime LLM switch (a synchronous SQLite/Postgres lookup) in a worker thread, not on the loop."""
+    """Read the runtime LLM switch (a synchronous SQLite lookup) in a worker thread, not on the loop."""
     if ctx.live_llm_active is None and ctx.allow_llm and ctx.llm_client is None and not ctx.force_deterministic:
         ctx.live_llm_active = await asyncio.to_thread(is_live_llm_active)
 
@@ -473,8 +494,11 @@ async def run_graph(
     ctx = make_context(mode, thread_id, **flags)
     config = _config(thread_id, ctx.policy, ctx.mode)
     await _preresolve_llm_switch(ctx)
-    async with thread_lock(thread_id), open_saver() as saver:
-        compiled = select_graph(ctx, thread_id).compile(checkpointer=saver)
+    store = await asyncio.to_thread(getattr, memory_store, "backend")
+    async with tracing.run_span(thread_id, ctx.mode, _trace_llm_mode(ctx), phase="resume" if resume else "run") \
+            as run_trace, \
+            thread_lock(thread_id), open_saver() as saver:
+        compiled = select_graph(ctx, thread_id).compile(checkpointer=saver, store=store)
         snapshot = await compiled.aget_state(config)
         graph_input: Optional[dict[str, Any]]
         if resume and snapshot.values:
@@ -497,9 +521,10 @@ async def run_graph(
             if inv and on_node is not None:
                 on_node(inv)
         final = await compiled.aget_state(config)
-    if not final.values:
-        raise RuntimeError("graph finished without state")
-    state = as_state(final.values["inv"])
+        if not final.values:
+            raise RuntimeError("graph finished without state")
+        state = as_state(final.values["inv"])
+        run_trace.set_attributes(run_attributes(ctx.mode, state))
     await asyncio.to_thread(_persist, thread_id, mode, final.values["inv"], "interrupt_required")
     return state
 
@@ -519,8 +544,10 @@ async def _resume_human_gate(thread_id: str, mode: str, decision: dict[str, Any]
     """Resume the paused `human_gate` with `decision`; returns the graph output, or `_NOT_PAUSED`."""
     ctx = await _context_for_gate_resume(mode, thread_id)
     config = _config(thread_id, ctx.policy, ctx.mode)
-    async with thread_lock(thread_id), open_saver() as saver:
-        compiled = select_graph(ctx, thread_id).compile(checkpointer=saver)
+    store = await asyncio.to_thread(getattr, memory_store, "backend")
+    async with tracing.run_span(thread_id, ctx.mode, _trace_llm_mode(ctx), phase="approval"), \
+            thread_lock(thread_id), open_saver() as saver:
+        compiled = select_graph(ctx, thread_id).compile(checkpointer=saver, store=store)
         if not _is_paused(await compiled.aget_state(config)):
             return _NOT_PAUSED
         return await compiled.ainvoke(Command(resume=decision), config)

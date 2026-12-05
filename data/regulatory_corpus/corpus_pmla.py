@@ -14,7 +14,9 @@ from typing import Any
 
 RETRIEVAL_DATE = "2026-11-24"
 PMLA_URL = "https://www.indiacode.nic.in/handle/123456789/2036"
-PMLR_URL = "https://fiuindia.gov.in/files/Act_and_Rules/PML_Rules_2005.pdf"
+# FIU-IND page for the PML (Maintenance of Records) Rules, 2005: per-rule anchors and the Rules PDF
+# (fiuindia.gov.in/pdfs/AML_legislation/PMLA_2005.pdf). The earlier files/Act_and_Rules/... path did not exist.
+PMLR_URL = "https://fiuindia.gov.in/files/AML_Legislation/notification.html"
 
 
 def _reg(

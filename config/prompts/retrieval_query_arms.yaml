@@ -1,0 +1,22 @@
+# Query-side LLM arms for the RAG review (R5): HyDE, multi-query, step-back. Bump `version` on any change (the text
+# feeds the retrieval cassette hash). Generated text is only a retrieval input: it never becomes evidence or a citation.
+version: "1.0.0"
+system: >-
+  You help search an Indian anti-money-laundering regulatory corpus (PMLA 2002, PML Rules 2005, RBI KYC Master
+  Direction, FIU-IND red flag indicators, FATF Recommendations, RBI payment aggregator guidelines, Chit Funds Act and
+  internal bank SOPs). Follow the output format exactly. Do not add explanations.
+hyde: >-
+  Write one short passage (60 to 120 words) in the style of the regulation, direction, indicator list or SOP that
+  would answer the question below. Plain text only.
+
+  Question: {query}
+multi_query: >-
+  Rewrite the question below as 3 different search queries for that corpus, each using different terminology
+  (statutory terms, banking terms, plain language). Return exactly 3 lines, one query per line, no numbering.
+
+  Question: {query}
+step_back: >-
+  Write one broader question about the regulatory concept behind the question below, suitable for searching that
+  corpus. Return one line only.
+
+  Question: {query}

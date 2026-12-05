@@ -9,7 +9,7 @@ This guide provides the exact prerequisites, architecture summary, environment v
 - **Operating System:** Windows 10/11, macOS, or Linux (CPU-only; no GPU required)
 - **Python:** Python `>= 3.10` (verified on Python `3.10.8`)
 - **Database (Local Default):** Built-in Python `sqlite3` (`data/auditguard.db`) — **zero external database server required to run locally**
-- **Optional Full-Stack Containers:** Docker Desktop `>= 4.30` with Docker Compose v2 (for PostgreSQL 16, 4 HTTP FastMCP containers, Chainlit, Loki, Prometheus, and Grafana)
+- **Optional Full-Stack Containers:** Docker Desktop `>= 4.30` with Docker Compose v2 (for the shared SQLite volume, 4 HTTP FastMCP containers, Chainlit, Loki, Prometheus, and Grafana)
 
 ---
 
@@ -31,7 +31,7 @@ pip install -e ".[dev]"
 
 Optional extras (Chainlit UI, extra RAG/LLM/observability packages):
 ```powershell
-pip install -e ".[llm,rag,ui,observability]"
+pip install -e ".[rag,ui,observability]"
 ```
 
 ---
@@ -75,7 +75,6 @@ Copy-Item .env.example .env
 |----------------------|---------|---------|
 | `ENVIRONMENT` | `development` | Runtime profile (`development`, `staging`, `production`) |
 | `SQLITE_DB_PATH` | `data/auditguard.db` | Local relational SQLite database file |
-| `USE_POSTGRES` | `false` | Set `true` in Docker/production to use PostgreSQL |
 | `MCP_TRANSPORT` | `inprocess` | `inprocess` (single-process local execution) or `http` (4 separate FastMCP HTTP servers on `:8010–8013`) |
 | `OPENAI_API_KEY` | `sk-placeholder` | OpenRouter/OpenAI API key (deterministic evidence-grounded reasoning runs locally when unset) |
 | `OPENAI_MODEL` | `openai/gpt-4.1-mini` | Pinned model for C1 investigator & C2 specialists |

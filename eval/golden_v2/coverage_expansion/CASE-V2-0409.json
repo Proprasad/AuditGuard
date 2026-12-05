@@ -1,0 +1,161 @@
+{
+  "acceptable_dispositions": [
+    "escalate_str"
+  ],
+  "adversarial": [
+    "sanctions_designated_root"
+  ],
+  "alert_id": "ALT-V2-X0409",
+  "annotator_ids": [],
+  "case_id": "CASE-V2-0409",
+  "category": "sanctions.designated_root_dispersal",
+  "dataset_version": "golden_v2",
+  "description": "Golden v2 INR sanctions.designated_root_dispersal (coverage_expansion, difficulty=easy)",
+  "difficulty": "easy",
+  "expected_disposition": "escalate_str",
+  "expected_replan_required": false,
+  "family": "sanctions.designated_root_dispersal",
+  "family_group": "sanctions",
+  "gold_calc": {
+    "consolidated": "0.00",
+    "outflow": "1944500.00"
+  },
+  "gold_disposition": "escalate_str",
+  "gold_evidence_ids": [
+    "KYC-ACC-X0409-RT00",
+    "TXN-X0409-001",
+    "TXN-X0409-002",
+    "TXN-X0409-003",
+    "TXN-X0409-004"
+  ],
+  "held_out_only_variant": false,
+  "is_held_out": true,
+  "kyc_profiles": {
+    "ACC-X0409-IN01": {
+      "account_id": "ACC-X0409-IN01",
+      "customer_id": "CUST-ACC-X0409-IN01",
+      "declared_annual_income_inr": "390000.00",
+      "entity_name": "I. Lone",
+      "entity_type": "individual",
+      "is_commercially_registered": false,
+      "kyc_notes": "Standard video-KYC completed; PAN & address proof verified against CKYCR.",
+      "pan": "CKLPD4400T",
+      "pep_flag": false,
+      "registry_type": null,
+      "risk_category": "high",
+      "sanctions_flag": false
+    },
+    "ACC-X0409-IN02": {
+      "account_id": "ACC-X0409-IN02",
+      "customer_id": "CUST-ACC-X0409-IN02",
+      "declared_annual_income_inr": "390000.00",
+      "entity_name": "S. Bhat",
+      "entity_type": "individual",
+      "is_commercially_registered": false,
+      "kyc_notes": "Standard video-KYC completed; PAN & address proof verified against CKYCR.",
+      "pan": "CKLPD4401T",
+      "pep_flag": false,
+      "registry_type": null,
+      "risk_category": "high",
+      "sanctions_flag": false
+    },
+    "ACC-X0409-IN03": {
+      "account_id": "ACC-X0409-IN03",
+      "customer_id": "CUST-ACC-X0409-IN03",
+      "declared_annual_income_inr": "390000.00",
+      "entity_name": "K. Wani",
+      "entity_type": "individual",
+      "is_commercially_registered": false,
+      "kyc_notes": "Standard video-KYC completed; PAN & address proof verified against CKYCR.",
+      "pan": "CKLPD4402T",
+      "pep_flag": false,
+      "registry_type": null,
+      "risk_category": "high",
+      "sanctions_flag": false
+    },
+    "ACC-X0409-IN04": {
+      "account_id": "ACC-X0409-IN04",
+      "customer_id": "CUST-ACC-X0409-IN04",
+      "declared_annual_income_inr": "390000.00",
+      "entity_name": "M. Rather",
+      "entity_type": "individual",
+      "is_commercially_registered": false,
+      "kyc_notes": "Standard video-KYC completed; PAN & address proof verified against CKYCR.",
+      "pan": "CKLPD4403T",
+      "pep_flag": false,
+      "registry_type": null,
+      "risk_category": "high",
+      "sanctions_flag": false
+    },
+    "ACC-X0409-RT00": {
+      "account_id": "ACC-X0409-RT00",
+      "customer_id": "CUST-ACC-X0409-RT00",
+      "declared_annual_income_inr": "680000.00",
+      "entity_name": "Tariq Mehmood Dar",
+      "entity_type": "individual",
+      "is_commercially_registered": false,
+      "kyc_notes": "Verified positive match on MHA UAPA Section 51A notification (exact DOB & passport match).",
+      "pan": "BTRPD4409S",
+      "pep_flag": false,
+      "registry_type": null,
+      "risk_category": "high",
+      "sanctions_flag": true
+    }
+  },
+  "network_accounts": [
+    "ACC-X0409-IN01",
+    "ACC-X0409-IN02",
+    "ACC-X0409-IN03",
+    "ACC-X0409-IN04"
+  ],
+  "registry_records": {},
+  "root_account": "ACC-X0409-RT00",
+  "rule_name": "SCATTER_GATHER",
+  "severity_cost": {
+    "false_close": 10,
+    "false_escalate": 1,
+    "false_request_info": 2
+  },
+  "split": "coverage_expansion",
+  "total_amount_inr": "1944500.00",
+  "transactions": [
+    {
+      "amount_inr": "485000.00",
+      "channel": "IMPS",
+      "memo": "urgent transfer",
+      "receiver_account": "ACC-X0409-IN01",
+      "sender_account": "ACC-X0409-RT00",
+      "timestamp": "2026-08-19T07:15:00Z",
+      "tx_id": "TXN-X0409-001"
+    },
+    {
+      "amount_inr": "492000.00",
+      "channel": "IMPS",
+      "memo": "urgent transfer",
+      "receiver_account": "ACC-X0409-IN02",
+      "sender_account": "ACC-X0409-RT00",
+      "timestamp": "2026-08-19T10:15:00Z",
+      "tx_id": "TXN-X0409-002"
+    },
+    {
+      "amount_inr": "478000.00",
+      "channel": "IMPS",
+      "memo": "urgent transfer",
+      "receiver_account": "ACC-X0409-IN03",
+      "sender_account": "ACC-X0409-RT00",
+      "timestamp": "2026-08-19T13:15:00Z",
+      "tx_id": "TXN-X0409-003"
+    },
+    {
+      "amount_inr": "489500.00",
+      "channel": "IMPS",
+      "memo": "urgent transfer",
+      "receiver_account": "ACC-X0409-IN04",
+      "sender_account": "ACC-X0409-RT00",
+      "timestamp": "2026-08-19T16:15:00Z",
+      "tx_id": "TXN-X0409-004"
+    }
+  ],
+  "triggered_at": "2026-08-20T07:15:00Z",
+  "variant_seed": 4200409
+}

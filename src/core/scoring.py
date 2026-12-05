@@ -21,9 +21,13 @@ class EvidenceFeatures:
     income_mismatch: bool = False
     high_kyc_risk: bool = False
     unregistered_root: bool = False
+    pep_exposure: bool = False
+    sanctions_hit: bool = False
+    structuring_10l: bool = False
     registered_root: bool = False
     verified_merchants_low_risk: bool = False
     low_kyc_risk: bool = False
+    no_consolidation_at_max_scope: bool = False
 
     def active_suspicious(self) -> list[str]:
         return [
@@ -34,12 +38,16 @@ class EvidenceFeatures:
                 "income_mismatch",
                 "high_kyc_risk",
                 "unregistered_root",
+                "pep_exposure",
+                "sanctions_hit",
+                "structuring_10l",
             )
             if getattr(self, k)
         ]
 
     def active_benign(self) -> list[str]:
-        return [k for k in ("registered_root", "verified_merchants_low_risk", "low_kyc_risk") if getattr(self, k)]
+        names = ("registered_root", "verified_merchants_low_risk", "low_kyc_risk", "no_consolidation_at_max_scope")
+        return [k for k in names if getattr(self, k)]
 
 
 @dataclass(frozen=True)
@@ -64,7 +72,7 @@ def rubric_scores(features: EvidenceFeatures, cfg: ScoringConfig) -> RubricResul
         weight = cfg.benign_weights.get(name, Decimal("0"))
         score -= weight
         trace.append(f"-{weight} {name}")
-    if not features.multi_hop_path and score >= cfg.disposition_threshold:
+    if not features.multi_hop_path and not features.sanctions_hit and score >= cfg.disposition_threshold:
         score = cfg.disposition_threshold - cfg.no_multi_hop_margin
         trace.append("cap<threshold (no_multi_hop_consolidation)")
     suspicious = _clamp(score, cfg)

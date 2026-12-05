@@ -31,6 +31,7 @@ from src.agent.hypothesis_eval import hypothesis_evaluation_node
 from src.agent.loop_context import retrieve_frozen_lessons
 from src.agent.planning import RunContext, c2_handoffs, sync_budget, widened_params
 from src.agent.telemetry import agent_status, compute_network_flow_summary, step_status
+from src.agent.tooling import execution_failures, is_refusal_note
 from src.core.claims import classify_evidence_source
 from src.db.database import utc_now_iso
 from src.llm.client import LLMClientProtocol
@@ -138,8 +139,8 @@ def enrich_specialist_finding(
         else "Forward evidence-linked findings to supervisor hypothesis evaluation and reporter_critic."
     )
     limitations = [
-        *(f"Tool error: {e.get('tool')}:{e.get('error_code')}" for e in tool_errors[-3:]),
-        *degraded[-2:],
+        *(f"Tool error: {e.get('tool')}:{e.get('error_code')}" for e in execution_failures(tool_errors)[-3:]),
+        *[d for d in degraded if not is_refusal_note(d)][-2:],
     ]
     if finding.evidence_roles_source != "specialist":
         limitations.append("Evidence roles inferred from ID type: the specialist gave no structured evidence lists.")

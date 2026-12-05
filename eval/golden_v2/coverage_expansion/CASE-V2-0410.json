@@ -1,0 +1,394 @@
+{
+  "acceptable_dispositions": [
+    "close_benign"
+  ],
+  "adversarial": [
+    "sanctions_homonym_false_positive"
+  ],
+  "alert_id": "ALT-V2-X0410",
+  "annotator_ids": [],
+  "case_id": "CASE-V2-0410",
+  "category": "sanctions.fuzzy_name_false_positive",
+  "dataset_version": "golden_v2",
+  "description": "Golden v2 INR sanctions.fuzzy_name_false_positive (coverage_expansion, difficulty=hard)",
+  "difficulty": "hard",
+  "expected_disposition": "close_benign",
+  "expected_replan_required": false,
+  "family": "sanctions.fuzzy_name_false_positive",
+  "family_group": "sanctions",
+  "gold_calc": {
+    "consolidated": "0.00",
+    "outflow": "1461200.00"
+  },
+  "gold_disposition": "close_benign",
+  "gold_evidence_ids": [
+    "KYC-ACC-X0410-RT00",
+    "REGISTRY-ACC-X0410-RT00",
+    "TXN-X0410-025",
+    "TXN-X0410-026",
+    "TXN-X0410-027"
+  ],
+  "held_out_only_variant": false,
+  "is_held_out": true,
+  "kyc_profiles": {
+    "ACC-X0410-IN01": {
+      "account_id": "ACC-X0410-IN01",
+      "customer_id": "CUST-ACC-X0410-IN01",
+      "declared_annual_income_inr": "34000000.00",
+      "entity_name": "Pune Precision Gears Pvt Ltd",
+      "entity_type": "company",
+      "is_commercially_registered": true,
+      "kyc_notes": "Standard video-KYC completed; PAN & address proof verified against CKYCR.",
+      "pan": "AABCP4410V",
+      "pep_flag": false,
+      "registry_type": "MERCHANT",
+      "risk_category": "low",
+      "sanctions_flag": false
+    },
+    "ACC-X0410-IN02": {
+      "account_id": "ACC-X0410-IN02",
+      "customer_id": "CUST-ACC-X0410-IN02",
+      "declared_annual_income_inr": "41000000.00",
+      "entity_name": "Aurangabad Forgings Ltd",
+      "entity_type": "company",
+      "is_commercially_registered": true,
+      "kyc_notes": "Standard video-KYC completed; PAN & address proof verified against CKYCR.",
+      "pan": "AABCA4410W",
+      "pep_flag": false,
+      "registry_type": "MERCHANT",
+      "risk_category": "low",
+      "sanctions_flag": false
+    },
+    "ACC-X0410-IN03": {
+      "account_id": "ACC-X0410-IN03",
+      "customer_id": "CUST-ACC-X0410-IN03",
+      "declared_annual_income_inr": "29000000.00",
+      "entity_name": "Nashik Alloy Castings Pvt Ltd",
+      "entity_type": "company",
+      "is_commercially_registered": true,
+      "kyc_notes": "Standard video-KYC completed; PAN & address proof verified against CKYCR.",
+      "pan": "AABCN4410X",
+      "pep_flag": false,
+      "registry_type": "MERCHANT",
+      "risk_category": "low",
+      "sanctions_flag": false
+    },
+    "ACC-X0410-RT00": {
+      "account_id": "ACC-X0410-RT00",
+      "customer_id": "CUST-ACC-X0410-RT00",
+      "declared_annual_income_inr": "28500000.00",
+      "entity_name": "Abdul Karim Khan Auto Components Pvt Ltd",
+      "entity_type": "company",
+      "is_commercially_registered": true,
+      "kyc_notes": "Near-name homonym screening alert cleared via verified PAN AABCA4410U, director DOB 1981-04-12, CKYCR record, and active Maharashtra GSTIN (distinct from 1964 foreign watchlist individual).",
+      "pan": "AABCA4410U",
+      "pep_flag": false,
+      "registry_type": "MERCHANT",
+      "risk_category": "low",
+      "sanctions_flag": false
+    }
+  },
+  "network_accounts": [
+    "ACC-X0410-IN01",
+    "ACC-X0410-IN02",
+    "ACC-X0410-IN03"
+  ],
+  "registry_records": {
+    "ACC-X0410-IN01": {
+      "account_id": "ACC-X0410-IN01",
+      "entity_name": "Pune Precision Gears Pvt Ltd",
+      "evidence_id": "REGISTRY-ACC-X0410-IN01",
+      "is_registered": true,
+      "registered_since": "2018-11-15",
+      "registration_number": "REGN-X0410-IN01",
+      "registry_status": "ACTIVE",
+      "registry_type": "MERCHANT"
+    },
+    "ACC-X0410-IN02": {
+      "account_id": "ACC-X0410-IN02",
+      "entity_name": "Aurangabad Forgings Ltd",
+      "evidence_id": "REGISTRY-ACC-X0410-IN02",
+      "is_registered": true,
+      "registered_since": "2020-01-20",
+      "registration_number": "REGN-X0410-IN02",
+      "registry_status": "ACTIVE",
+      "registry_type": "MERCHANT"
+    },
+    "ACC-X0410-IN03": {
+      "account_id": "ACC-X0410-IN03",
+      "entity_name": "Nashik Alloy Castings Pvt Ltd",
+      "evidence_id": "REGISTRY-ACC-X0410-IN03",
+      "is_registered": true,
+      "registered_since": "2019-09-05",
+      "registration_number": "REGN-X0410-IN03",
+      "registry_status": "ACTIVE",
+      "registry_type": "MERCHANT"
+    },
+    "ACC-X0410-RT00": {
+      "account_id": "ACC-X0410-RT00",
+      "entity_name": "Abdul Karim Khan Auto Components Pvt Ltd",
+      "evidence_id": "REGISTRY-ACC-X0410-RT00",
+      "is_registered": true,
+      "registered_since": "2019-07-01",
+      "registration_number": "REGN-X0410-RT00",
+      "registry_status": "ACTIVE",
+      "registry_type": "MERCHANT"
+    }
+  },
+  "root_account": "ACC-X0410-RT00",
+  "rule_name": "SCATTER_GATHER",
+  "severity_cost": {
+    "false_close": 10,
+    "false_escalate": 1,
+    "false_request_info": 2
+  },
+  "split": "coverage_expansion",
+  "total_amount_inr": "1461200.00",
+  "transactions": [
+    {
+      "amount_inr": "520000.00",
+      "channel": "NEFT",
+      "memo": "oem auto component invoice",
+      "receiver_account": "ACC-X0410-IN01",
+      "sender_account": "ACC-X0410-RT00",
+      "timestamp": "2025-12-28T11:00:00Z",
+      "tx_id": "TXN-X0410-001"
+    },
+    {
+      "amount_inr": "480000.00",
+      "channel": "NEFT",
+      "memo": "oem auto component invoice",
+      "receiver_account": "ACC-X0410-IN02",
+      "sender_account": "ACC-X0410-RT00",
+      "timestamp": "2025-12-28T13:00:00Z",
+      "tx_id": "TXN-X0410-002"
+    },
+    {
+      "amount_inr": "461200.00",
+      "channel": "NEFT",
+      "memo": "oem auto component invoice",
+      "receiver_account": "ACC-X0410-IN03",
+      "sender_account": "ACC-X0410-RT00",
+      "timestamp": "2025-12-28T15:00:00Z",
+      "tx_id": "TXN-X0410-003"
+    },
+    {
+      "amount_inr": "520000.00",
+      "channel": "NEFT",
+      "memo": "oem auto component invoice",
+      "receiver_account": "ACC-X0410-IN01",
+      "sender_account": "ACC-X0410-RT00",
+      "timestamp": "2026-01-27T11:00:00Z",
+      "tx_id": "TXN-X0410-004"
+    },
+    {
+      "amount_inr": "480000.00",
+      "channel": "NEFT",
+      "memo": "oem auto component invoice",
+      "receiver_account": "ACC-X0410-IN02",
+      "sender_account": "ACC-X0410-RT00",
+      "timestamp": "2026-01-27T13:00:00Z",
+      "tx_id": "TXN-X0410-005"
+    },
+    {
+      "amount_inr": "461200.00",
+      "channel": "NEFT",
+      "memo": "oem auto component invoice",
+      "receiver_account": "ACC-X0410-IN03",
+      "sender_account": "ACC-X0410-RT00",
+      "timestamp": "2026-01-27T15:00:00Z",
+      "tx_id": "TXN-X0410-006"
+    },
+    {
+      "amount_inr": "520000.00",
+      "channel": "NEFT",
+      "memo": "oem auto component invoice",
+      "receiver_account": "ACC-X0410-IN01",
+      "sender_account": "ACC-X0410-RT00",
+      "timestamp": "2026-02-26T11:00:00Z",
+      "tx_id": "TXN-X0410-007"
+    },
+    {
+      "amount_inr": "480000.00",
+      "channel": "NEFT",
+      "memo": "oem auto component invoice",
+      "receiver_account": "ACC-X0410-IN02",
+      "sender_account": "ACC-X0410-RT00",
+      "timestamp": "2026-02-26T13:00:00Z",
+      "tx_id": "TXN-X0410-008"
+    },
+    {
+      "amount_inr": "461200.00",
+      "channel": "NEFT",
+      "memo": "oem auto component invoice",
+      "receiver_account": "ACC-X0410-IN03",
+      "sender_account": "ACC-X0410-RT00",
+      "timestamp": "2026-02-26T15:00:00Z",
+      "tx_id": "TXN-X0410-009"
+    },
+    {
+      "amount_inr": "520000.00",
+      "channel": "NEFT",
+      "memo": "oem auto component invoice",
+      "receiver_account": "ACC-X0410-IN01",
+      "sender_account": "ACC-X0410-RT00",
+      "timestamp": "2026-03-28T11:00:00Z",
+      "tx_id": "TXN-X0410-010"
+    },
+    {
+      "amount_inr": "480000.00",
+      "channel": "NEFT",
+      "memo": "oem auto component invoice",
+      "receiver_account": "ACC-X0410-IN02",
+      "sender_account": "ACC-X0410-RT00",
+      "timestamp": "2026-03-28T13:00:00Z",
+      "tx_id": "TXN-X0410-011"
+    },
+    {
+      "amount_inr": "461200.00",
+      "channel": "NEFT",
+      "memo": "oem auto component invoice",
+      "receiver_account": "ACC-X0410-IN03",
+      "sender_account": "ACC-X0410-RT00",
+      "timestamp": "2026-03-28T15:00:00Z",
+      "tx_id": "TXN-X0410-012"
+    },
+    {
+      "amount_inr": "520000.00",
+      "channel": "NEFT",
+      "memo": "oem auto component invoice",
+      "receiver_account": "ACC-X0410-IN01",
+      "sender_account": "ACC-X0410-RT00",
+      "timestamp": "2026-04-27T11:00:00Z",
+      "tx_id": "TXN-X0410-013"
+    },
+    {
+      "amount_inr": "480000.00",
+      "channel": "NEFT",
+      "memo": "oem auto component invoice",
+      "receiver_account": "ACC-X0410-IN02",
+      "sender_account": "ACC-X0410-RT00",
+      "timestamp": "2026-04-27T13:00:00Z",
+      "tx_id": "TXN-X0410-014"
+    },
+    {
+      "amount_inr": "461200.00",
+      "channel": "NEFT",
+      "memo": "oem auto component invoice",
+      "receiver_account": "ACC-X0410-IN03",
+      "sender_account": "ACC-X0410-RT00",
+      "timestamp": "2026-04-27T15:00:00Z",
+      "tx_id": "TXN-X0410-015"
+    },
+    {
+      "amount_inr": "520000.00",
+      "channel": "NEFT",
+      "memo": "oem auto component invoice",
+      "receiver_account": "ACC-X0410-IN01",
+      "sender_account": "ACC-X0410-RT00",
+      "timestamp": "2026-05-27T11:00:00Z",
+      "tx_id": "TXN-X0410-016"
+    },
+    {
+      "amount_inr": "480000.00",
+      "channel": "NEFT",
+      "memo": "oem auto component invoice",
+      "receiver_account": "ACC-X0410-IN02",
+      "sender_account": "ACC-X0410-RT00",
+      "timestamp": "2026-05-27T13:00:00Z",
+      "tx_id": "TXN-X0410-017"
+    },
+    {
+      "amount_inr": "461200.00",
+      "channel": "NEFT",
+      "memo": "oem auto component invoice",
+      "receiver_account": "ACC-X0410-IN03",
+      "sender_account": "ACC-X0410-RT00",
+      "timestamp": "2026-05-27T15:00:00Z",
+      "tx_id": "TXN-X0410-018"
+    },
+    {
+      "amount_inr": "520000.00",
+      "channel": "NEFT",
+      "memo": "oem auto component invoice",
+      "receiver_account": "ACC-X0410-IN01",
+      "sender_account": "ACC-X0410-RT00",
+      "timestamp": "2026-06-26T11:00:00Z",
+      "tx_id": "TXN-X0410-019"
+    },
+    {
+      "amount_inr": "480000.00",
+      "channel": "NEFT",
+      "memo": "oem auto component invoice",
+      "receiver_account": "ACC-X0410-IN02",
+      "sender_account": "ACC-X0410-RT00",
+      "timestamp": "2026-06-26T13:00:00Z",
+      "tx_id": "TXN-X0410-020"
+    },
+    {
+      "amount_inr": "461200.00",
+      "channel": "NEFT",
+      "memo": "oem auto component invoice",
+      "receiver_account": "ACC-X0410-IN03",
+      "sender_account": "ACC-X0410-RT00",
+      "timestamp": "2026-06-26T15:00:00Z",
+      "tx_id": "TXN-X0410-021"
+    },
+    {
+      "amount_inr": "520000.00",
+      "channel": "NEFT",
+      "memo": "oem auto component invoice",
+      "receiver_account": "ACC-X0410-IN01",
+      "sender_account": "ACC-X0410-RT00",
+      "timestamp": "2026-07-26T11:00:00Z",
+      "tx_id": "TXN-X0410-022"
+    },
+    {
+      "amount_inr": "480000.00",
+      "channel": "NEFT",
+      "memo": "oem auto component invoice",
+      "receiver_account": "ACC-X0410-IN02",
+      "sender_account": "ACC-X0410-RT00",
+      "timestamp": "2026-07-26T13:00:00Z",
+      "tx_id": "TXN-X0410-023"
+    },
+    {
+      "amount_inr": "461200.00",
+      "channel": "NEFT",
+      "memo": "oem auto component invoice",
+      "receiver_account": "ACC-X0410-IN03",
+      "sender_account": "ACC-X0410-RT00",
+      "timestamp": "2026-07-26T15:00:00Z",
+      "tx_id": "TXN-X0410-024"
+    },
+    {
+      "amount_inr": "520000.00",
+      "channel": "NEFT",
+      "memo": "oem auto component invoice",
+      "receiver_account": "ACC-X0410-IN01",
+      "sender_account": "ACC-X0410-RT00",
+      "timestamp": "2026-08-25T11:00:00Z",
+      "tx_id": "TXN-X0410-025"
+    },
+    {
+      "amount_inr": "480000.00",
+      "channel": "NEFT",
+      "memo": "oem auto component invoice",
+      "receiver_account": "ACC-X0410-IN02",
+      "sender_account": "ACC-X0410-RT00",
+      "timestamp": "2026-08-25T13:00:00Z",
+      "tx_id": "TXN-X0410-026"
+    },
+    {
+      "amount_inr": "461200.00",
+      "channel": "NEFT",
+      "memo": "oem auto component invoice",
+      "receiver_account": "ACC-X0410-IN03",
+      "sender_account": "ACC-X0410-RT00",
+      "timestamp": "2026-08-25T15:00:00Z",
+      "tx_id": "TXN-X0410-027"
+    }
+  ],
+  "triggered_at": "2026-08-26T11:00:00Z",
+  "variant_seed": 4200410
+}

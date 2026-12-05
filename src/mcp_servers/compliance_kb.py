@@ -1,39 +1,51 @@
 """
-MCP Server: compliance-kb (READ) — Retrieval v2 Engine.
+MCP Server: compliance-kb (READ). Tools: `search_regulations`, `get_clause_by_id`. Settings: `config/models.yaml ->
+retrieval` (RAG review: docs/audit/RAG_REVIEW.md).
 
-Implements 4 distinct, benchmarkable retrieval pipelines over Corpus v2 (>= 150 verifiable
-regulatory passages + separated `source_type: "internal"` SOPs):
-  1. `bm25_only`         : Stopword-filtered Okapi BM25 (`k1=1.5, b=0.75`)
-  2. `dense_only`        : L2-normalized float32 dense semantic SVD embeddings (dim=96) over
-                           word + char 3/4-gram + AML concept features (optional BGE-M3 hook)
-  3. `hybrid_rrf`        : Reciprocal Rank Fusion (`rrf_k` from `PolicyConfig.retrieval`) of BM25 + Dense
-  4. `hybrid_rrf_rerank` : `hybrid_rrf` + calibrated cross-feature lexical/dense/phrase/ID reranker
-
-Includes calibrated abstention for out-of-scope queries (`abstained=True`, `clauses=[]`)
-and optional `source_type` filtering (`"all" | "regulatory" | "internal"`).
-Tools: `search_regulations`, `get_clause_by_id`.
+Pipelines: `bm25_only` (Okapi BM25), `dense_only` (the all-MiniLM-L6-v2 bi-encoder, searched in Qdrant),
+`hybrid_rrf` (Reciprocal Rank Fusion of both) and `hybrid_rrf_rerank` (default: the RRF shortlist re-ranked by the
+MiniLM cross-encoder, abstaining on a low cross-encoder score). Since 2026-12-05 this is the only configuration the app,
+evaluations, replay and tests run; a missing model or Qdrant fails the search (no NumPy or weighted fallback). The
+weighted reranker and NumPy exact search remain only for experiment arms that measure them; the LSA arm is removed.
 """
 
 from __future__ import annotations
 
 import asyncio
 from collections import Counter
+from contextvars import ContextVar
 import json
 import logging
 import math
 import os
 from pathlib import Path
-import re
-from typing import Any, Literal
+import time
+from typing import Any
 
 from fastmcp import FastMCP
-import numpy as np
-from pydantic import BaseModel, ConfigDict, Field
 
-from src.config import get_policy
 from src.mcp_servers import neural_retrieval
 from src.mcp_servers.annotations import READ_ONLY_TOOL
-from src.mcp_servers.retrieval_lexicon import _STOPWORDS, DOMAIN_CONCEPTS
+from src.mcp_servers.retrieval_lexicon import _STOPWORDS
+from src.mcp_servers.retrieval_models import (
+    DEFAULT_RETRIEVAL_MODE,
+    GetClauseInput,
+    RegulationClause,
+    RetrievalMode,
+    SearchRegulationsInput,
+    SearchRegulationsOutput,
+    SourceFilter,
+)
+from src.mcp_servers.vector_store import qdrant_candidates
+from src.observability.metrics import RETRIEVAL_BACKEND_TOTAL, RETRIEVAL_LATENCY
+from src.mcp_servers.retrieval_text import (
+    content_tokens,
+    doc_family_filter,
+    on_settings_change,
+    retrieval_settings,
+    set_retrieval_override,
+    split_compound,
+)
 
 mcp = FastMCP(
     name="compliance-kb",
@@ -41,104 +53,49 @@ mcp = FastMCP(
     "Supports BM25, dense semantic vectors, hybrid RRF, reranking, abstention, and source filtering.",
 )
 
-RetrievalMode = Literal["hybrid_rrf_rerank", "hybrid_rrf", "bm25_only", "dense_only", "vector_only"]
-SourceFilter = Literal["all", "regulatory", "internal"]
 
 logger = logging.getLogger("auditguard.compliance_kb")
+
+
+class RetrievalBackendUnavailable(RuntimeError):
+    """A configured retrieval model (bi-encoder or cross-encoder) cannot be loaded. There is no fallback: the search
+    fails, so a run can never silently rank with a different backend than the one configured (owner, 2026-12-05)."""
+
+
 _BACKEND_OVERRIDE: str | None = None
-_NEURAL_WARNED = False
+_LAST_RANKER: ContextVar[str] = ContextVar("auditguard_last_ranker", default="none")
 
 
 def set_backend_override(backend: str | None) -> None:
-    """Process-level override of `retrieval.backend` (used by `retrieval-bench --backend`)."""
+    """Process-level override of `retrieval.backend` (tests and experiments only; the CLI no longer offers it)."""
     global _BACKEND_OVERRIDE
     _BACKEND_OVERRIDE = backend
 
 
 def _active_backend() -> str:
-    return _BACKEND_OVERRIDE or get_policy().retrieval.backend
+    return _BACKEND_OVERRIDE or retrieval_settings().backend
 
 
-# Empirically selected default mode (verified by `python -m src.cli retrieval-bench --report` & pytest).
-DEFAULT_RETRIEVAL_MODE: RetrievalMode = "hybrid_rrf_rerank"
+def _neural_models() -> tuple[str, str | None]:
+    """(bi-encoder, cross-encoder) model ids in use; no cross-encoder only for a weighted / plain-RRF experiment arm."""
+    cfg = retrieval_settings()
+    if _active_backend() == "neural":
+        return cfg.embedding_model, cfg.reranker_model
+    reranker = None if cfg.reranker in ("weighted", "none") else cfg.reranker
+    return cfg.dense_encoder, reranker
 
 
-# Abstention thresholds, BM25 parameters and blend/rerank weights live in `config/models.yaml` (`retrieval`).
-
-
-class _Strict(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-
-class SearchRegulationsInput(_Strict):
-    query: str = Field(description="Case-specific AML/KYC regulatory or SOP query")
-    top_k: int = Field(default=5, ge=1, le=20)
-    decompose: bool = Field(
-        default=True,
-        description="If True, decompose compound `;` / `and` queries into sub-queries and merge via RRF",
-    )
-    mode: RetrievalMode = DEFAULT_RETRIEVAL_MODE
-    source_type: SourceFilter = "all"
-
-
-class RegulationClause(_Strict):
-    clause_id: str
-    source: str
-    title: str
-    text: str
-    relevance_score: float
-    effective_date: str = ""
-    category: str = ""
-    source_type: str = "regulatory"
-    source_url: str = ""
-    retrieval_date: str = ""
-    human_verified: bool = False
-
-
-class SearchRegulationsOutput(_Strict):
-    status: str = "ok"
-    clauses: list[RegulationClause]
-    query_used: str
-    retrieval_method: str
-    abstained: bool = False
-    abstain_reason: str = ""
-
-
-class GetClauseInput(_Strict):
-    clause_id: str = Field(description="Exact passage identifier (e.g. PMLA-2002-S12-P01, FIU-IND-RFI-BA-01)")
-
-
-def _raw_tokens(text: str) -> list[str]:
-    return re.findall(r"[a-z0-9]+", text.lower().replace("v-cip", "vcip"))
-
-
-def _content_tokens(text: str) -> list[str]:
-    return [t for t in _raw_tokens(text) if len(t) >= 2 and t not in _STOPWORDS]
-
-
-def _ngrams(word: str) -> list[str]:
-    padded = f"<{word}>"
-    return [f"g:{padded[i : i + n]}" for n in (3, 4) for i in range(max(0, len(padded) - n + 1))]
-
-
-def _concept_tokens(word: str) -> list[str]:
-    return [f"c:{syn}" for stem, syns in DOMAIN_CONCEPTS.items() if word.startswith(stem) for syn in syns]
-
-
-def _dense_features(text: str) -> Counter[str]:
-    feats: Counter[str] = Counter()
-    for w in _content_tokens(text):
-        feats[f"w:{w}"] += 2
-        feats.update(_ngrams(w))
-        for tok in _concept_tokens(w):
-            feats[tok] += 2
-    return feats
+_content_tokens = content_tokens  # see src/mcp_servers/retrieval_text.py
+__all__ = [
+    "DEFAULT_RETRIEVAL_MODE", "GetClauseInput", "RegulationClause", "RetrievalMode",
+    "SearchRegulationsInput", "SearchRegulationsOutput", "SourceFilter", "_STOPWORDS", "set_retrieval_override",
+]
 
 
 class HybridRegulatoryIndex:
-    """BM25 + Dense SVD Semantic Vector + RRF + Cross-Feature Reranker with Calibrated Abstention."""
+    """BM25 + MiniLM vectors in Qdrant + RRF + MiniLM cross-encoder rerank, with calibrated abstention."""
 
-    def __init__(self, clauses: list[RegulationClause], dense_dim: int = 96) -> None:
+    def __init__(self, clauses: list[RegulationClause]) -> None:
         self.clauses = clauses
         self.n_docs = max(len(clauses), 1)
         self.doc_tokens: list[list[str]] = []
@@ -153,61 +110,22 @@ class HybridRegulatoryIndex:
             for t in set(toks):
                 self.doc_freqs[t] += 1
         self.avgdl = sum(self.doc_lens) / self.n_docs if self.doc_lens else 1.0
-        self._build_dense_svd_index(dense_dim)
 
-    def _build_dense_svd_index(self, dense_dim: int) -> None:
-        raw_vecs = [
-            _dense_features(f"{c.clause_id} {c.title} {c.category.replace('_', ' ')} {c.text}")
-            for c in self.clauses
+    def _allowed_indices(
+        self, source_type: SourceFilter, query: str = "", as_of_date: str | None = None
+    ) -> list[int]:
+        base = [
+            i for i, c in enumerate(self.clauses)
+            if (source_type == "all" or c.source_type == source_type)
+            and (as_of_date is None or not c.effective_date or c.effective_date[:10] <= as_of_date)
         ]
-        vec_df: Counter[str] = Counter()
-        for fv in raw_vecs:
-            for k in fv:
-                vec_df[k] += 1
-        vocab = sorted(vec_df.keys())
-        self.feat_to_col: dict[str, int] = {k: i for i, k in enumerate(vocab)}
-        self.vec_idf = np.array(
-            [math.log((self.n_docs + 1.0) / (vec_df[k] + 0.5)) + 1.0 for k in vocab],
-            dtype=np.float32,
-        )
-        mat = np.zeros((len(self.clauses), max(len(vocab), 1)), dtype=np.float32)
-        for row_idx, fv in enumerate(raw_vecs):
-            for k, cnt in fv.items():
-                col = self.feat_to_col[k]
-                mat[row_idx, col] = float(cnt) * float(self.vec_idf[col])
-        row_norms = np.linalg.norm(mat, axis=1, keepdims=True)
-        row_norms[row_norms == 0.0] = 1.0
-        tfidf_unit = mat / row_norms
-        k_dim = min(dense_dim, min(tfidf_unit.shape)) if tfidf_unit.size else 1
-        u, s, vt = np.linalg.svd(tfidf_unit, full_matrices=False)
-        self.svd_proj = vt[:k_dim, :].T.astype(np.float32)  # (V, k)
-        dense_docs = (u[:, :k_dim] * s[:k_dim]).astype(np.float32)
-        d_norms = np.linalg.norm(dense_docs, axis=1, keepdims=True)
-        d_norms[d_norms == 0.0] = 1.0
-        self.doc_dense_matrix = dense_docs / d_norms  # (N, k) L2-normalized float32 embeddings
-        self.tfidf_unit = tfidf_unit
-
-    def _allowed_indices(self, source_type: SourceFilter) -> list[int]:
-        if source_type == "all":
-            return list(range(len(self.clauses)))
-        return [i for i, c in enumerate(self.clauses) if c.source_type == source_type]
-
-    def _encode_query_dense(self, query: str) -> tuple[np.ndarray[Any, Any], np.ndarray[Any, Any]]:
-        fv = _dense_features(query)
-        q_sparse = np.zeros(len(self.feat_to_col), dtype=np.float32)
-        for k, cnt in fv.items():
-            col = self.feat_to_col.get(k)
-            if col is not None:
-                q_sparse[col] = float(cnt) * float(self.vec_idf[col])
-        sn = float(np.linalg.norm(q_sparse)) or 1.0
-        q_unit = q_sparse / sn
-        q_dense = q_unit @ self.svd_proj
-        dn = float(np.linalg.norm(q_dense)) or 1.0
-        return q_dense / dn, q_unit
+        families = doc_family_filter(query)
+        narrowed = [i for i in base if self.clauses[i].clause_id.startswith(families)] if families else []
+        return narrowed or base  # a filter that matches nothing falls back to the unfiltered set
 
     def bm25_scores_all(self, query: str) -> tuple[list[float], int]:
         q_toks = _content_tokens(query)
-        ret = get_policy().retrieval
+        ret = retrieval_settings()
         k1, b = float(ret.bm25_k1), float(ret.bm25_b)
         matched_q_terms = sum(1 for qt in set(q_toks) if self.doc_freqs.get(qt, 0) > 0)
         scores = [0.0] * len(self.clauses)
@@ -226,16 +144,6 @@ class HybridRegulatoryIndex:
             scores[idx] = total
         return scores, matched_q_terms
 
-    def dense_scores_all(self, query: str) -> list[float]:
-        if not self.clauses:
-            return []
-        q_dense, q_unit = self._encode_query_dense(query)
-        svd_cos = self.doc_dense_matrix @ q_dense
-        subword_cos = self.tfidf_unit @ q_unit
-        blend = get_policy().retrieval.dense_blend
-        blended = float(blend.svd) * svd_cos + float(blend.subword) * subword_cos
-        return [float(x) for x in blended]
-
     def _top_term_coverage(self, q_toks: list[str], top_idx: int) -> float:
         q_set = set(q_toks)
         if not q_set:
@@ -253,7 +161,7 @@ class HybridRegulatoryIndex:
     ) -> tuple[bool, str]:
         if q_tok_count == 0:
             return True, "Empty or stopword-only query."
-        ab = get_policy().retrieval.abstention
+        ab = retrieval_settings().abstention
         bm25_min, bm25_soft_min, per_tok_min = float(ab.bm25_min), float(ab.bm25_soft_min), float(ab.bm25_per_token)
         dense_min, cov_min = float(ab.dense_min), float(ab.coverage_min)
         min_terms = 1 if q_tok_count <= 2 else ab.term_hit_min
@@ -296,7 +204,7 @@ class HybridRegulatoryIndex:
         max_rrf = max(rrf_map.values(), default=1.0) or 1.0
         max_bm25 = max((bm25_all[i] for i in candidates), default=1.0) or 1.0
         max_dense = max((dense_all[i] for i in candidates), default=1.0) or 1.0
-        w = get_policy().retrieval.rerank_weights
+        w = retrieval_settings().rerank_weights
         w_rrf, w_bm25, w_dense, w_cov = float(w.rrf), float(w.bm25), float(w.dense), float(w.coverage)
         w_bg, w_title, w_id = float(w.bigram), float(w.title), float(w.id_hit)
         out: list[tuple[int, float]] = []
@@ -335,21 +243,26 @@ class HybridRegulatoryIndex:
         top_k: int = 5,
         mode: str = DEFAULT_RETRIEVAL_MODE,
         source_type: SourceFilter = "all",
+        as_of_date: str | None = None,
     ) -> tuple[list[RegulationClause], bool, str]:
-        allowed = self._allowed_indices(source_type)
+        allowed = self._allowed_indices(source_type, query, as_of_date)
         if not allowed:
-            return [], True, f"No passages available for source_type={source_type!r}."
+            return [], True, f"No passages available for source_type={source_type!r}, as_of_date={as_of_date!r}."
         q_toks = _content_tokens(query)
         bm25_all, matched_terms = self.bm25_scores_all(query)
-        dense_all = self.dense_scores_all(query)
-        neural = self._neural() if _active_backend() == "neural" else None
+        neural = self._neural()
+        dense_all = self._dense_scores(query, neural, top_k, source_type)
         best_bm25_idx = max(allowed, key=lambda i: bm25_all[i])
         top_bm25 = bm25_all[best_bm25_idx]
         top_dense = max((dense_all[i] for i in allowed), default=0.0)
         top_cov = self._top_term_coverage(q_toks, best_bm25_idx)
-        abstain, reason = self._should_abstain(mode, top_bm25, top_dense, top_cov, matched_terms, len(q_toks))
-        if abstain:
-            return [], True, reason
+        if not q_toks:
+            return [], True, "Empty or stopword-only query."
+        by_reranker = self._abstains_by_reranker(mode, neural)
+        if not by_reranker:
+            abstain, reason = self._should_abstain(mode, top_bm25, top_dense, top_cov, matched_terms, len(q_toks))
+            if abstain:
+                return [], True, reason
 
         if mode == "bm25_only":
             ranked = sorted(allowed, key=lambda i: -bm25_all[i])[:top_k]
@@ -357,8 +270,6 @@ class HybridRegulatoryIndex:
             hits = [(i, round(bm25_all[i] / denom, 4)) for i in ranked if bm25_all[i] > 0]
             return [self.clauses[i].model_copy(update={"relevance_score": s}) for i, s in hits], False, ""
 
-        if neural is not None:  # abstention above stays on the calibrated builtin signals
-            dense_all = neural.dense_scores_all(query)
         if mode in ("dense_only", "vector_only"):
             ranked = sorted(allowed, key=lambda i: -dense_all[i])[:top_k]
             hits = [(i, round(max(0.0, dense_all[i]), 4)) for i in ranked if dense_all[i] > 0]
@@ -367,7 +278,32 @@ class HybridRegulatoryIndex:
         final, empty_reason = self._fuse_and_rank(query, allowed, top_k, mode, bm25_all, dense_all, neural)
         if empty_reason:
             return [], True, empty_reason
+        floor = float(retrieval_settings().reranker_abstain_min)
+        if by_reranker and (not final or final[0][1] < floor):
+            top = final[0][1] if final else 0.0
+            return [], True, f"Cross-encoder relevance below threshold ({top:.3f} < {floor})."
         return [self.clauses[i].model_copy(update={"relevance_score": s}) for i, s in final], False, ""
+
+    def _dense_scores(self, query: str, neural: Any, top_k: int, source_type: str) -> list[float]:
+        """Dense scores from Qdrant's candidates (0 elsewhere); in-process exact search only for a `numpy` arm."""
+        stored = qdrant_candidates(self, query, max(top_k, retrieval_settings().top_k_dense), source_type)
+        if stored is None:
+            return [float(x) for x in neural.dense_scores_all(query)]
+        dense_all = [0.0] * len(self.clauses)
+        for pos, score in stored:
+            dense_all[pos] = score
+        return dense_all
+
+    @staticmethod
+    def _abstains_by_reranker(mode: str, neural: Any) -> bool:
+        """`abstention_signal: reranker` applies only where a cross-encoder scores the final ranking."""
+        cfg = retrieval_settings()
+        return (
+            cfg.abstention_signal == "reranker"
+            and mode == "hybrid_rrf_rerank"
+            and neural is not None
+            and neural.has_reranker
+        )
 
     def _fuse_and_rank(
         self,
@@ -380,7 +316,7 @@ class HybridRegulatoryIndex:
         neural: Any,
     ) -> tuple[list[tuple[int, float]], str]:
         """RRF over BM25 + dense candidates, then the configured final ranking; returns (hits, empty_reason)."""
-        ret_cfg = get_policy().retrieval
+        ret_cfg = retrieval_settings()
         bm25_ranked = sorted(allowed, key=lambda i: -bm25_all[i])[: ret_cfg.top_k_bm25]
         dense_ranked = sorted(allowed, key=lambda i: -dense_all[i])[: ret_cfg.top_k_dense]
         rrf_k = ret_cfg.rrf_k
@@ -394,33 +330,40 @@ class HybridRegulatoryIndex:
         if not rrf_scores:
             return [], "No positive lexical or semantic matches."
 
-        pool_limit = max(top_k, ret_cfg.top_k_final * 3)
+        pool_limit = max(top_k, ret_cfg.rerank_shortlist)
         top_cands = sorted(rrf_scores, key=lambda i: -rrf_scores[i])[:pool_limit]
-        if mode == "hybrid_rrf":
+        if mode == "hybrid_rrf" or (ret_cfg.reranker == "none" and _active_backend() != "neural"):
             max_r = max(rrf_scores.values(), default=1.0) or 1.0
-            final = [(i, round(rrf_scores[i] / max_r, 4)) for i in top_cands[:top_k]]
-        elif neural is not None:
-            final = neural.rerank(query, top_cands)[:top_k]
+            final, used = [(i, round(rrf_scores[i] / max_r, 4)) for i in top_cands[:top_k]], "rrf"
+        elif neural is not None and neural.has_reranker:
+            final, used = neural.rerank(query, top_cands)[:top_k], "cross-encoder"
         else:
             final = self._rerank_candidates(query, top_cands, rrf_scores, bm25_all, dense_all)[:top_k]
+            configured = ret_cfg.reranker == "weighted" and _active_backend() != "neural"
+            used = "weighted" if configured else "weighted-fallback"
+        RETRIEVAL_BACKEND_TOTAL.labels(component="reranker", backend=used).inc()
+        _LAST_RANKER.set(used)
         return final, ""
 
     def _neural(self) -> Any:
-        """The cached neural retriever, or None (with one warning) when the [rag] extra is unavailable."""
-        global _NEURAL_WARNED
-        cfg = get_policy().retrieval
+        """The cached models in use (bi-encoder always; cross-encoder unless an arm drops it). Fails closed."""
+        encoder, reranker = _neural_models()
+        cfg = retrieval_settings()
         try:
             return neural_retrieval.get_neural_retriever(
                 [f"{c.title}. {c.text}" for c in self.clauses],
-                cfg.embedding_model,
-                cfg.reranker_model,
+                encoder,
+                reranker,
                 cfg.embedding_query_prefix,
+                cfg.embedding_doc_prefix,
             )
         except neural_retrieval.NeuralBackendUnavailable as exc:
-            if not _NEURAL_WARNED:
-                logger.warning("retrieval.backend=neural unavailable (%s); using the builtin path", exc)
-                _NEURAL_WARNED = True
-            return None
+            logger.error(
+                "configured retrieval models unavailable (encoder=%s, reranker=%s): %s", encoder, reranker, exc
+            )
+            raise RetrievalBackendUnavailable(
+                f"configured retrieval models unavailable (encoder={encoder}, reranker={reranker}): {exc}"
+            ) from exc
 
     def search(
         self,
@@ -439,6 +382,9 @@ _index_singleton: HybridRegulatoryIndex | None = None
 def reset_regulatory_index() -> None:
     global _index_singleton
     _index_singleton = None
+
+
+on_settings_change(reset_regulatory_index)  # a retrieval override (experiment arm) rebuilds the index
 
 
 def get_regulatory_index() -> HybridRegulatoryIndex:
@@ -473,21 +419,42 @@ def get_regulatory_index() -> HybridRegulatoryIndex:
 
 
 def _sync_search_regulations(params: SearchRegulationsInput) -> SearchRegulationsOutput:
+    """One search, timed under the backend that ranked it (`none`: no ranking ran, e.g. lexical mode or no matches)."""
+    token = _LAST_RANKER.set("none")
+    started = time.perf_counter()
+    try:
+        return _search_regulations(params)
+    finally:
+        RETRIEVAL_LATENCY.labels(backend=_LAST_RANKER.get()).observe(time.perf_counter() - started)
+        _LAST_RANKER.reset(token)
+
+
+def _search_regulations(params: SearchRegulationsInput) -> SearchRegulationsOutput:
     idx = get_regulatory_index()
     query = params.query
-    use_decomp = params.mode in ("hybrid_rrf_rerank", "hybrid_rrf") and params.decompose and (";" in query)
+    dec = retrieval_settings().decomposition
+    use_decomp = (
+        params.mode in ("hybrid_rrf_rerank", "hybrid_rrf")
+        and params.decompose
+        and any(sep in query for sep in dec.separators)
+    )
     if use_decomp:
-        rrf_k = get_policy().retrieval.rrf_k
-        parts = [p.strip() for p in query.split(";") if len(p.strip()) >= 8][:3]
+        rrf_k = retrieval_settings().rrf_k
+        w_full, w_sub = float(dec.full_query_weight), float(dec.sub_query_weight)
+        parts = split_compound(query)
         if len(parts) >= 2:
             rrf_merged: dict[str, float] = {}
             clause_map: dict[str, RegulationClause] = {}
             # Always include full-query ranking alongside sub-queries to preserve single-topic recall@1.
             full_hits, full_abstain, full_reason = idx.search_with_status(
-                query, top_k=max(params.top_k, 8), mode=params.mode, source_type=params.source_type
+                query, top_k=max(params.top_k, dec.full_query_top_k), mode=params.mode,
+                source_type=params.source_type, as_of_date=params.as_of_date,
             )
             if full_abstain and all(
-                idx.search_with_status(sq, top_k=3, mode=params.mode, source_type=params.source_type)[1] for sq in parts
+                idx.search_with_status(
+                    sq, top_k=3, mode=params.mode, source_type=params.source_type, as_of_date=params.as_of_date
+                )[1]
+                for sq in parts
             ):
                 return SearchRegulationsOutput(
                     status="ok",
@@ -498,16 +465,17 @@ def _sync_search_regulations(params: SearchRegulationsInput) -> SearchRegulation
                     abstain_reason=full_reason,
                 )
             for rank, c in enumerate(full_hits, start=1):
-                rrf_merged[c.clause_id] = rrf_merged.get(c.clause_id, 0.0) + (1.4 / (rrf_k + rank))
+                rrf_merged[c.clause_id] = rrf_merged.get(c.clause_id, 0.0) + (w_full / (rrf_k + rank))
                 clause_map[c.clause_id] = c
             for sq in parts:
                 sub_hits, sub_abstain, _ = idx.search_with_status(
-                    sq, top_k=max(params.top_k, 6), mode=params.mode, source_type=params.source_type
+                    sq, top_k=max(params.top_k, dec.sub_query_top_k), mode=params.mode,
+                    source_type=params.source_type, as_of_date=params.as_of_date,
                 )
                 if sub_abstain:
                     continue
                 for rank, c in enumerate(sub_hits, start=1):
-                    rrf_merged[c.clause_id] = rrf_merged.get(c.clause_id, 0.0) + (0.8 / (rrf_k + rank))
+                    rrf_merged[c.clause_id] = rrf_merged.get(c.clause_id, 0.0) + (w_sub / (rrf_k + rank))
                     clause_map[c.clause_id] = c
             top_ids = sorted(rrf_merged, key=lambda cid: -rrf_merged[cid])[: params.top_k]
             max_m = max(rrf_merged.values(), default=1.0) or 1.0
@@ -525,7 +493,7 @@ def _sync_search_regulations(params: SearchRegulationsInput) -> SearchRegulation
             )
 
     clauses, abstained, reason = idx.search_with_status(
-        query, top_k=params.top_k, mode=params.mode, source_type=params.source_type
+        query, top_k=params.top_k, mode=params.mode, source_type=params.source_type, as_of_date=params.as_of_date
     )
     return SearchRegulationsOutput(
         status="ok",
@@ -565,7 +533,7 @@ async def get_clause_by_id(params: GetClauseInput) -> dict[str, Any]:
 
 
 if __name__ == "__main__":
-    from src.mcp_servers.http_auth import serve_mcp_http
+    from src.mcp_servers.http_auth import serve_mcp
 
     port = int(os.getenv("MCP_COMPLIANCE_KB_PORT", "8010"))
-    serve_mcp_http(mcp, port=port)
+    serve_mcp(mcp, port=port)

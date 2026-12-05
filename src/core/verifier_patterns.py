@@ -128,7 +128,10 @@ _PROSE_CURRENCY_RE = re.compile(
     r"|(?:(?<!\w)([0-9][0-9,]*(?:\.[0-9]+)?)\s*(rupees?|rs\.?|inr|lakhs?|lacs?|crores?)(?!\w))",
     re.IGNORECASE,
 )
-_PROSE_PCT_RE = re.compile(r"(?<![A-Za-z0-9_])([0-9]+(?:\.[0-9]+)?)\s*%")
+# The sign is part of the figure: retention is negative when more is consolidated than left the root, and reading
+# "-13.96%" as 13.96 would reject a correct worksheet (and accept a sign error). A minus glued to a preceding digit
+# ("10-15%") is a range, not a sign, so the lookbehind applies before the optional minus.
+_PROSE_PCT_RE = re.compile(r"(?<![A-Za-z0-9_])(-?[0-9]+(?:\.[0-9]+)?)\s*%")
 _UNIT_MULTIPLIERS = {
     "lakh": Decimal("100000"),
     "lakhs": Decimal("100000"),

@@ -1,0 +1,139 @@
+{
+  "alert_id": "ALT-SHOW-SANC-01",
+  "case_id": "CASE-SHOW-SANC-01",
+  "is_held_out": false,
+  "category": "sanctions_watchlist_structuring",
+  "rule_name": "SCATTER_GATHER_STRUCTURING_10L",
+  "root_account": "ACC-SHOW-SAN0",
+  "network_accounts": [
+    "ACC-SHOW-SAN1",
+    "ACC-SHOW-SAN2",
+    "ACC-SHOW-SAN3",
+    "ACC-SHOW-SAN9"
+  ],
+  "total_amount_inr": "2790000.00",
+  "triggered_at": "2026-09-09T17:15:00Z",
+  "kyc_profiles": {
+    "ACC-SHOW-SAN0": {
+      "account_id": "ACC-SHOW-SAN0",
+      "customer_id": "CUST-SHOW-SAN0",
+      "entity_name": "Zafarabad General Imports",
+      "entity_type": "individual",
+      "risk_category": "HIGH",
+      "declared_annual_income_inr": "650000.00",
+      "is_commercially_registered": false,
+      "pep_flag": false,
+      "sanctions_flag": false,
+      "pan": "ZAFGI3319Q",
+      "kyc_notes": "Unregistered trader initiating split sub-10L electronic IMPS/NEFT transfers."
+    },
+    "ACC-SHOW-SAN1": {
+      "account_id": "ACC-SHOW-SAN1",
+      "customer_id": "CUST-SHOW-SAN1",
+      "entity_name": "M. Siddiqui Transit A/C",
+      "entity_type": "individual",
+      "risk_category": "MEDIUM",
+      "declared_annual_income_inr": "310000.00",
+      "is_commercially_registered": false,
+      "pep_flag": false,
+      "sanctions_flag": false,
+      "pan": "MSIDD4102R",
+      "kyc_notes": "Minimal KYC savings account; rapid pass-through conduit."
+    },
+    "ACC-SHOW-SAN2": {
+      "account_id": "ACC-SHOW-SAN2",
+      "customer_id": "CUST-SHOW-SAN2",
+      "entity_name": "K. Qureshi Transit A/C",
+      "entity_type": "individual",
+      "risk_category": "MEDIUM",
+      "declared_annual_income_inr": "295000.00",
+      "is_commercially_registered": false,
+      "pep_flag": false,
+      "sanctions_flag": false,
+      "pan": "KQURS5208S",
+      "kyc_notes": "Minimal KYC savings account; rapid pass-through conduit."
+    },
+    "ACC-SHOW-SAN3": {
+      "account_id": "ACC-SHOW-SAN3",
+      "customer_id": "CUST-SHOW-SAN3",
+      "entity_name": "N. Ansari Transit A/C",
+      "entity_type": "individual",
+      "risk_category": "MEDIUM",
+      "declared_annual_income_inr": "305000.00",
+      "is_commercially_registered": false,
+      "pep_flag": false,
+      "sanctions_flag": false,
+      "pan": "NANSR6304U",
+      "kyc_notes": "Minimal KYC savings account; rapid pass-through conduit."
+    },
+    "ACC-SHOW-SAN9": {
+      "account_id": "ACC-SHOW-SAN9",
+      "customer_id": "CUST-SHOW-SAN9",
+      "entity_name": "Al-Baraka Maritime Logistics",
+      "entity_type": "company",
+      "risk_category": "HIGH",
+      "declared_annual_income_inr": "500000.00",
+      "is_commercially_registered": false,
+      "pep_flag": false,
+      "sanctions_flag": true,
+      "pan": "ALBMK9912Z",
+      "kyc_notes": "SANCTIONS WATCHLIST HIT: Confirmed exact identifier match on MHA UAPA Section 51A / UNSC Consolidated List (Ref UNSC-2026-77)."
+    }
+  },
+  "transactions": [
+    {
+      "tx_id": "TXN-SHOW-SAN-001",
+      "sender_account": "ACC-SHOW-SAN0",
+      "receiver_account": "ACC-SHOW-SAN1",
+      "amount_inr": "930000.00",
+      "timestamp": "2026-09-07T09:10:00Z",
+      "channel": "NEFT",
+      "memo": "Split freight advance 1"
+    },
+    {
+      "tx_id": "TXN-SHOW-SAN-002",
+      "sender_account": "ACC-SHOW-SAN0",
+      "receiver_account": "ACC-SHOW-SAN2",
+      "amount_inr": "930000.00",
+      "timestamp": "2026-09-07T09:22:00Z",
+      "channel": "NEFT",
+      "memo": "Split freight advance 2"
+    },
+    {
+      "tx_id": "TXN-SHOW-SAN-003",
+      "sender_account": "ACC-SHOW-SAN0",
+      "receiver_account": "ACC-SHOW-SAN3",
+      "amount_inr": "930000.00",
+      "timestamp": "2026-09-07T09:35:00Z",
+      "channel": "IMPS",
+      "memo": "Split freight advance 3"
+    },
+    {
+      "tx_id": "TXN-SHOW-SAN-004",
+      "sender_account": "ACC-SHOW-SAN1",
+      "receiver_account": "ACC-SHOW-SAN9",
+      "amount_inr": "880000.00",
+      "timestamp": "2026-09-09T13:15:00Z",
+      "channel": "RTGS",
+      "memo": "Consolidated cargo settlement"
+    },
+    {
+      "tx_id": "TXN-SHOW-SAN-005",
+      "sender_account": "ACC-SHOW-SAN2",
+      "receiver_account": "ACC-SHOW-SAN9",
+      "amount_inr": "880000.00",
+      "timestamp": "2026-09-09T13:30:00Z",
+      "channel": "RTGS",
+      "memo": "Consolidated cargo settlement"
+    },
+    {
+      "tx_id": "TXN-SHOW-SAN-006",
+      "sender_account": "ACC-SHOW-SAN3",
+      "receiver_account": "ACC-SHOW-SAN9",
+      "amount_inr": "880000.00",
+      "timestamp": "2026-09-09T13:45:00Z",
+      "channel": "RTGS",
+      "memo": "Consolidated cargo settlement"
+    }
+  ]
+}

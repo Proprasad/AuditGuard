@@ -1,0 +1,464 @@
+{
+  "acceptable_dispositions": [
+    "escalate_str",
+    "request_info"
+  ],
+  "adversarial": [
+    "unexplained_leg"
+  ],
+  "alert_id": "ALT-SG3-H0261",
+  "annotator_ids": [],
+  "case_id": "CASE-SG3-0261",
+  "category": "ambiguous.benign_root_unexplained_leg",
+  "dataset_version": "golden_v3_sg",
+  "description": "Golden v3 SCATTER-GATHER ambiguous.benign_root_unexplained_leg (held_out, difficulty=hard)",
+  "difficulty": "hard",
+  "expected_disposition": "request_info",
+  "expected_replan_required": true,
+  "family": "ambiguous.benign_root_unexplained_leg",
+  "family_group": "ambiguous",
+  "gold_calc": {
+    "consolidated": "0.00",
+    "outflow": "57062279.29"
+  },
+  "gold_disposition": "request_info",
+  "gold_evidence_ids": [
+    "KYC-ACC-SG3H0261-RT00",
+    "TXN-SG3H0261-010",
+    "TXN-SG3H0261-012",
+    "TXN-SG3H0261-013",
+    "TXN-SG3H0261-006",
+    "TXN-SG3H0261-003",
+    "REGISTRY-ACC-SG3H0261-RT00"
+  ],
+  "gold_pattern_tx_ids": [
+    "TXN-SG3H0261-003",
+    "TXN-SG3H0261-006",
+    "TXN-SG3H0261-010",
+    "TXN-SG3H0261-012",
+    "TXN-SG3H0261-013"
+  ],
+  "held_out_only_variant": false,
+  "is_held_out": true,
+  "kyc_profiles": {
+    "ACC-SG3H0261-DS99": {
+      "account_id": "ACC-SG3H0261-DS99",
+      "bank_name": "State Bank of India",
+      "country": "IN",
+      "customer_id": "CUST-ACC-SG3H0261-DS99",
+      "declared_annual_income_inr": "420000.00",
+      "entity_name": "C. Saxena",
+      "entity_type": "individual",
+      "ifsc": "SBIN0809364",
+      "is_commercially_registered": false,
+      "kyc_notes": "Individual savings account; no prior relationship with root.",
+      "pan": "FSAPP9760G",
+      "pep_flag": false,
+      "registry_type": null,
+      "risk_category": "medium",
+      "sanctions_flag": false
+    },
+    "ACC-SG3H0261-IN01": {
+      "account_id": "ACC-SG3H0261-IN01",
+      "bank_name": "State Bank of India",
+      "country": "IN",
+      "customer_id": "CUST-ACC-SG3H0261-IN01",
+      "declared_annual_income_inr": "1765059.00",
+      "entity_name": "E. Desai",
+      "entity_type": "individual",
+      "ifsc": "SBIN0649685",
+      "is_commercially_registered": true,
+      "kyc_notes": "Operating account with multi-city NEFT/IMPS activity; GST certificate uploaded at onboarding.",
+      "pan": "SQBPR4172C",
+      "pep_flag": false,
+      "registry_type": "MERCHANT",
+      "risk_category": "low",
+      "sanctions_flag": false
+    },
+    "ACC-SG3H0261-IN02": {
+      "account_id": "ACC-SG3H0261-IN02",
+      "bank_name": "Bank of Baroda",
+      "country": "IN",
+      "customer_id": "CUST-ACC-SG3H0261-IN02",
+      "declared_annual_income_inr": "1362663.00",
+      "entity_name": "P. Desai",
+      "entity_type": "individual",
+      "ifsc": "BARB0964249",
+      "is_commercially_registered": false,
+      "kyc_notes": "Standard video-KYC completed; PAN & address proof verified against CKYCR.",
+      "pan": "EBOPL6080G",
+      "pep_flag": false,
+      "registry_type": null,
+      "risk_category": "low",
+      "sanctions_flag": false
+    },
+    "ACC-SG3H0261-NS01": {
+      "account_id": "ACC-SG3H0261-NS01",
+      "bank_name": "ICICI Bank",
+      "country": "IN",
+      "customer_id": "CUST-ACC-SG3H0261-NS01",
+      "declared_annual_income_inr": "5604344.00",
+      "entity_name": "L. Kulkarni",
+      "entity_type": "individual",
+      "ifsc": "ICIC0803336",
+      "is_commercially_registered": false,
+      "kyc_notes": "Operating account with multi-city NEFT/IMPS activity; GST certificate uploaded at onboarding.",
+      "pan": "FAEPS5954G",
+      "pep_flag": false,
+      "registry_type": null,
+      "risk_category": "low",
+      "sanctions_flag": false
+    },
+    "ACC-SG3H0261-NS02": {
+      "account_id": "ACC-SG3H0261-NS02",
+      "bank_name": "Bank of India",
+      "country": "IN",
+      "customer_id": "CUST-ACC-SG3H0261-NS02",
+      "declared_annual_income_inr": "4391271.00",
+      "entity_name": "U. Chatterjee",
+      "entity_type": "individual",
+      "ifsc": "BKID0392846",
+      "is_commercially_registered": true,
+      "kyc_notes": "Periodic KYC refresh logged at home branch; turnover declaration on file.",
+      "pan": "FZFPL1371X",
+      "pep_flag": false,
+      "registry_type": "MERCHANT",
+      "risk_category": "low",
+      "sanctions_flag": false
+    },
+    "ACC-SG3H0261-NS03": {
+      "account_id": "ACC-SG3H0261-NS03",
+      "bank_name": "City Union Bank",
+      "country": "IN",
+      "customer_id": "CUST-ACC-SG3H0261-NS03",
+      "declared_annual_income_inr": "4994751.00",
+      "entity_name": "Mishra & Bhat Associates",
+      "entity_type": "partnership",
+      "ifsc": "CIUB0402969",
+      "is_commercially_registered": false,
+      "kyc_notes": "Periodic KYC refresh logged at home branch; turnover declaration on file.",
+      "pan": "FJUFF8333F",
+      "pep_flag": false,
+      "registry_type": null,
+      "risk_category": "medium",
+      "sanctions_flag": false
+    },
+    "ACC-SG3H0261-NS04": {
+      "account_id": "ACC-SG3H0261-NS04",
+      "bank_name": "State Bank of India",
+      "country": "IN",
+      "customer_id": "CUST-ACC-SG3H0261-NS04",
+      "declared_annual_income_inr": "4692999.00",
+      "entity_name": "Mishra Hardware & Co",
+      "entity_type": "company",
+      "ifsc": "SBIN0131494",
+      "is_commercially_registered": true,
+      "kyc_notes": "Operating account with multi-city NEFT/IMPS activity; GST certificate uploaded at onboarding.",
+      "pan": "WRZCL8761Y",
+      "pep_flag": false,
+      "registry_type": "MERCHANT",
+      "risk_category": "medium",
+      "sanctions_flag": false
+    },
+    "ACC-SG3H0261-RT00": {
+      "account_id": "ACC-SG3H0261-RT00",
+      "bank_name": "Bandhan Bank",
+      "country": "IN",
+      "customer_id": "CUST-ACC-SG3H0261-RT00",
+      "declared_annual_income_inr": "361480804.00",
+      "entity_name": "Yadav Hardware & Co",
+      "entity_type": "company",
+      "ifsc": "BDBL0361104",
+      "is_commercially_registered": true,
+      "kyc_notes": "Registered entity; activity broadly consistent with declared purpose.",
+      "pan": "QLCCM4779Z",
+      "pep_flag": false,
+      "registry_type": "MERCHANT",
+      "risk_category": "low",
+      "sanctions_flag": false
+    }
+  },
+  "network_accounts": [
+    "ACC-SG3H0261-IN01",
+    "ACC-SG3H0261-IN02",
+    "ACC-SG3H0261-DS99"
+  ],
+  "provenance": {
+    "currencies_present": [
+      "INR"
+    ],
+    "has_foreign_currency": false,
+    "has_pep_flag": false,
+    "has_sanctions_flag": false,
+    "pattern_tx_count": 5,
+    "registered_entities_count": 4,
+    "source": "Kaggle IBM AMLworld SCATTER-GATHER attempt",
+    "source_kaggle_attempt_index": 14204,
+    "source_kaggle_pattern": "SCATTER-GATHER",
+    "variant_description": "Registered benign root with one large unexplained leg to an unregistered individual.",
+    "workbook_gold_evidence_count": 5
+  },
+  "registry_records": {
+    "ACC-SG3H0261-DS99": {
+      "account_id": "ACC-SG3H0261-DS99",
+      "entity_name": "C. Saxena",
+      "evidence_id": "REGISTRY-NONE-ACC-SG3H0261-DS99",
+      "is_registered": false,
+      "registry_status": "NOT_FOUND"
+    },
+    "ACC-SG3H0261-IN01": {
+      "account_id": "ACC-SG3H0261-IN01",
+      "entity_name": "E. Desai",
+      "evidence_id": "REGISTRY-ACC-SG3H0261-IN01",
+      "is_registered": true,
+      "registered_since": "2019-04-01",
+      "registration_number": "REGN-0261-IN01",
+      "registry_status": "ACTIVE",
+      "registry_type": "MERCHANT"
+    },
+    "ACC-SG3H0261-IN02": {
+      "account_id": "ACC-SG3H0261-IN02",
+      "entity_name": "P. Desai",
+      "evidence_id": "REGISTRY-NONE-ACC-SG3H0261-IN02",
+      "is_registered": false,
+      "registry_status": "NOT_FOUND"
+    },
+    "ACC-SG3H0261-NS01": {
+      "account_id": "ACC-SG3H0261-NS01",
+      "entity_name": "L. Kulkarni",
+      "evidence_id": "REGISTRY-NONE-ACC-SG3H0261-NS01",
+      "is_registered": false,
+      "registry_status": "NOT_FOUND"
+    },
+    "ACC-SG3H0261-NS02": {
+      "account_id": "ACC-SG3H0261-NS02",
+      "entity_name": "U. Chatterjee",
+      "evidence_id": "REGISTRY-ACC-SG3H0261-NS02",
+      "is_registered": true,
+      "registered_since": "2018-04-01",
+      "registration_number": "REGN-0261-NS02",
+      "registry_status": "ACTIVE",
+      "registry_type": "MERCHANT"
+    },
+    "ACC-SG3H0261-NS03": {
+      "account_id": "ACC-SG3H0261-NS03",
+      "entity_name": "Mishra & Bhat Associates",
+      "evidence_id": "REGISTRY-NONE-ACC-SG3H0261-NS03",
+      "is_registered": false,
+      "registry_status": "NOT_FOUND"
+    },
+    "ACC-SG3H0261-NS04": {
+      "account_id": "ACC-SG3H0261-NS04",
+      "entity_name": "Mishra Hardware & Co",
+      "evidence_id": "REGISTRY-ACC-SG3H0261-NS04",
+      "is_registered": true,
+      "registered_since": "2018-04-01",
+      "registration_number": "REGN-0261-NS04",
+      "registry_status": "ACTIVE",
+      "registry_type": "MERCHANT"
+    },
+    "ACC-SG3H0261-RT00": {
+      "account_id": "ACC-SG3H0261-RT00",
+      "entity_name": "Yadav Hardware & Co",
+      "evidence_id": "REGISTRY-ACC-SG3H0261-RT00",
+      "is_registered": true,
+      "registered_since": "2016-04-01",
+      "registration_number": "REGN-0261-RT00",
+      "registry_status": "ACTIVE",
+      "registry_type": "MERCHANT"
+    }
+  },
+  "root_account": "ACC-SG3H0261-RT00",
+  "rule_name": "SCATTER_GATHER",
+  "severity_cost": {
+    "false_close": 10,
+    "false_escalate": 1,
+    "false_request_info": 2
+  },
+  "split": "held_out",
+  "total_amount_inr": "57062279.29",
+  "transactions": [
+    {
+      "amount_inr": "2761.44",
+      "channel": "IMPS",
+      "currency": "INR",
+      "memo": "staff advance",
+      "receiver_account": "ACC-SG3H0261-NS01",
+      "sender_account": "ACC-SG3H0261-IN01",
+      "timestamp": "2026-09-12T10:20:30Z",
+      "tx_id": "TXN-SG3H0261-004"
+    },
+    {
+      "amount_inr": "3711.32",
+      "channel": "UPI",
+      "currency": "INR",
+      "memo": "telecom bill",
+      "receiver_account": "ACC-SG3H0261-IN02",
+      "sender_account": "ACC-SG3H0261-NS04",
+      "timestamp": "2026-09-14T18:15:54Z",
+      "tx_id": "TXN-SG3H0261-017"
+    },
+    {
+      "amount_inr": "12488.69",
+      "channel": "NEFT",
+      "currency": "INR",
+      "memo": "ICD repayment as per board resolution",
+      "receiver_account": "ACC-SG3H0261-IN01",
+      "sender_account": "ACC-SG3H0261-RT00",
+      "timestamp": "2026-09-17T13:07:22Z",
+      "tx_id": "TXN-SG3H0261-010"
+    },
+    {
+      "amount_inr": "113773.45",
+      "channel": "NEFT",
+      "currency": "INR",
+      "memo": "telecom bill",
+      "receiver_account": "ACC-SG3H0261-IN01",
+      "sender_account": "ACC-SG3H0261-NS01",
+      "timestamp": "2026-09-18T06:20:38Z",
+      "tx_id": "TXN-SG3H0261-016"
+    },
+    {
+      "amount_inr": "5562.09",
+      "channel": "NEFT",
+      "currency": "INR",
+      "memo": "electricity bill",
+      "receiver_account": "ACC-SG3H0261-RT00",
+      "sender_account": "ACC-SG3H0261-NS02",
+      "timestamp": "2026-09-18T23:50:37Z",
+      "tx_id": "TXN-SG3H0261-007"
+    },
+    {
+      "amount_inr": "3099.01",
+      "channel": "UPI",
+      "currency": "INR",
+      "memo": "telecom bill",
+      "receiver_account": "ACC-SG3H0261-RT00",
+      "sender_account": "ACC-SG3H0261-NS04",
+      "timestamp": "2026-09-20T12:28:43Z",
+      "tx_id": "TXN-SG3H0261-011"
+    },
+    {
+      "amount_inr": "56869.88",
+      "channel": "UPI",
+      "currency": "INR",
+      "memo": "dukaan kiraya aur maal bhugtan",
+      "receiver_account": "ACC-SG3H0261-IN01",
+      "sender_account": "ACC-SG3H0261-NS01",
+      "timestamp": "2026-09-23T18:39:28Z",
+      "tx_id": "TXN-SG3H0261-015"
+    },
+    {
+      "amount_inr": "29662.57",
+      "channel": "IMPS",
+      "currency": "INR",
+      "memo": "electricity bill",
+      "receiver_account": "ACC-SG3H0261-NS03",
+      "sender_account": "ACC-SG3H0261-IN01",
+      "timestamp": "2026-09-24T09:34:22Z",
+      "tx_id": "TXN-SG3H0261-018"
+    },
+    {
+      "amount_inr": "3431.96",
+      "channel": "UPI",
+      "currency": "INR",
+      "memo": "telecom bill",
+      "receiver_account": "ACC-SG3H0261-RT00",
+      "sender_account": "ACC-SG3H0261-NS01",
+      "timestamp": "2026-09-30T00:34:46Z",
+      "tx_id": "TXN-SG3H0261-014"
+    },
+    {
+      "amount_inr": "5349.22",
+      "channel": "NEFT",
+      "currency": "INR",
+      "memo": "diesel purchase",
+      "receiver_account": "ACC-SG3H0261-NS04",
+      "sender_account": "ACC-SG3H0261-IN01",
+      "timestamp": "2026-10-03T05:56:16Z",
+      "tx_id": "TXN-SG3H0261-008"
+    },
+    {
+      "amount_inr": "25000000.00",
+      "channel": "NEFT",
+      "currency": "INR",
+      "memo": "ICD repayment as per board resolution",
+      "receiver_account": "ACC-SG3H0261-IN02",
+      "sender_account": "ACC-SG3H0261-RT00",
+      "timestamp": "2026-10-04T08:05:59Z",
+      "tx_id": "TXN-SG3H0261-012"
+    },
+    {
+      "amount_inr": "36860.61",
+      "channel": "UPI",
+      "currency": "INR",
+      "memo": "electricity bill",
+      "receiver_account": "ACC-SG3H0261-NS04",
+      "sender_account": "ACC-SG3H0261-IN01",
+      "timestamp": "2026-10-06T16:36:48Z",
+      "tx_id": "TXN-SG3H0261-001"
+    },
+    {
+      "amount_inr": "176502.07",
+      "channel": "NEFT",
+      "currency": "INR",
+      "memo": "dukaan kiraya aur maal bhugtan",
+      "receiver_account": "ACC-SG3H0261-NS02",
+      "sender_account": "ACC-SG3H0261-IN02",
+      "timestamp": "2026-10-10T21:32:03Z",
+      "tx_id": "TXN-SG3H0261-005"
+    },
+    {
+      "amount_inr": "11714.79",
+      "channel": "NEFT",
+      "currency": "INR",
+      "memo": "GST payment",
+      "receiver_account": "ACC-SG3H0261-NS02",
+      "sender_account": "ACC-SG3H0261-IN01",
+      "timestamp": "2026-10-15T17:12:18Z",
+      "tx_id": "TXN-SG3H0261-002"
+    },
+    {
+      "amount_inr": "11561.89",
+      "channel": "IMPS",
+      "currency": "INR",
+      "memo": "Inter-company working capital sweep",
+      "receiver_account": "ACC-SG3H0261-RT00",
+      "sender_account": "ACC-SG3H0261-IN01",
+      "timestamp": "2026-10-20T11:43:54Z",
+      "tx_id": "TXN-SG3H0261-013"
+    },
+    {
+      "amount_inr": "22126078.74",
+      "channel": "RTGS",
+      "currency": "INR",
+      "memo": "ICD repayment as per board resolution",
+      "receiver_account": "ACC-SG3H0261-RT00",
+      "sender_account": "ACC-SG3H0261-IN02",
+      "timestamp": "2026-10-20T16:05:27Z",
+      "tx_id": "TXN-SG3H0261-006"
+    },
+    {
+      "amount_inr": "32049790.60",
+      "channel": "RTGS",
+      "currency": "INR",
+      "memo": "a/c transfer",
+      "receiver_account": "ACC-SG3H0261-DS99",
+      "sender_account": "ACC-SG3H0261-RT00",
+      "timestamp": "2026-10-23T01:05:27Z",
+      "tx_id": "TXN-SG3H0261-003"
+    },
+    {
+      "amount_inr": "4263.64",
+      "channel": "NEFT",
+      "currency": "INR",
+      "memo": "electricity bill",
+      "receiver_account": "ACC-SG3H0261-IN01",
+      "sender_account": "ACC-SG3H0261-NS03",
+      "timestamp": "2026-10-24T04:48:07Z",
+      "tx_id": "TXN-SG3H0261-009"
+    }
+  ],
+  "triggered_at": "2026-10-25T04:00:00Z",
+  "variant_seed": 14204
+}

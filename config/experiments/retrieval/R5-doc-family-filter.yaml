@@ -1,0 +1,10 @@
+id: R5-doc-family-filter
+group: R5
+base: wave1
+description: Default pipeline; queries naming RBI / FIU-IND / PMLA / PMLR / FATF /
+  chit / SOP are restricted to that document family.
+mode: hybrid_rrf_rerank
+decompose: true
+top_k: 5
+retrieval:
+  query_filter: doc_family_rules

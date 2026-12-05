@@ -1,0 +1,431 @@
+{
+  "acceptable_dispositions": [
+    "close_benign"
+  ],
+  "adversarial": [
+    "benign_fx_trade"
+  ],
+  "alert_id": "ALT-SG3-C0303",
+  "annotator_ids": [],
+  "case_id": "CASE-SG3-0303",
+  "category": "benign_lookalike.forex_trade_settlement",
+  "dataset_version": "golden_v3_sg",
+  "description": "Golden v3 SCATTER-GATHER benign_lookalike.forex_trade_settlement (challenge, difficulty=hard)",
+  "difficulty": "hard",
+  "expected_disposition": "close_benign",
+  "expected_replan_required": false,
+  "family": "benign_lookalike.forex_trade_settlement",
+  "family_group": "benign_lookalike",
+  "gold_calc": {
+    "consolidated": "0.00",
+    "outflow": "2603335.36"
+  },
+  "gold_disposition": "close_benign",
+  "gold_evidence_ids": [
+    "KYC-ACC-SG3C0303-RT00",
+    "TXN-SG3C0303-008",
+    "TXN-SG3C0303-006",
+    "TXN-SG3C0303-004",
+    "TXN-SG3C0303-013",
+    "TXN-SG3C0303-011",
+    "TXN-SG3C0303-001",
+    "REGISTRY-ACC-SG3C0303-RT00"
+  ],
+  "gold_pattern_tx_ids": [
+    "TXN-SG3C0303-001",
+    "TXN-SG3C0303-004",
+    "TXN-SG3C0303-006",
+    "TXN-SG3C0303-008",
+    "TXN-SG3C0303-011",
+    "TXN-SG3C0303-013"
+  ],
+  "held_out_only_variant": false,
+  "is_held_out": true,
+  "kyc_profiles": {
+    "ACC-SG3C0303-DS01": {
+      "account_id": "ACC-SG3C0303-DS01",
+      "bank_name": "Continental Commerce Bank (DE) - correspondent",
+      "country": "DE",
+      "customer_id": "CUST-ACC-SG3C0303-DS01",
+      "entity_name": "Harbour Hamburg Imports",
+      "entity_type": "company",
+      "ifsc": null,
+      "is_commercially_registered": false,
+      "kyc_notes": "Overseas counterparty on importer/exporter beneficiary list; invoices on file.",
+      "pep_flag": false,
+      "registry_type": null,
+      "risk_category": "medium",
+      "sanctions_flag": false
+    },
+    "ACC-SG3C0303-IN01": {
+      "account_id": "ACC-SG3C0303-IN01",
+      "bank_name": "Punjab National Bank",
+      "country": "IN",
+      "customer_id": "CUST-ACC-SG3C0303-IN01",
+      "declared_annual_income_inr": "18122844.00",
+      "entity_name": "Gupta Pharma Distributors",
+      "entity_type": "company",
+      "ifsc": "PUNB0606844",
+      "is_commercially_registered": true,
+      "kyc_notes": "Registered importer-exporter (IEC) with EEFC account; purpose codes and invoices on file.",
+      "pan": "IMYCZ8773Z",
+      "pep_flag": false,
+      "registry_type": "IEC_EXPORTER",
+      "risk_category": "medium",
+      "sanctions_flag": false
+    },
+    "ACC-SG3C0303-IN02": {
+      "account_id": "ACC-SG3C0303-IN02",
+      "bank_name": "RBL Bank",
+      "country": "IN",
+      "customer_id": "CUST-ACC-SG3C0303-IN02",
+      "declared_annual_income_inr": "21392127.00",
+      "entity_name": "Banerjee Enterprises",
+      "entity_type": "company",
+      "ifsc": "RATN0423590",
+      "is_commercially_registered": true,
+      "kyc_notes": "Registered importer-exporter (IEC) with EEFC account; purpose codes and invoices on file.",
+      "pan": "XBTCV6200O",
+      "pep_flag": false,
+      "registry_type": "IEC_EXPORTER",
+      "risk_category": "medium",
+      "sanctions_flag": false
+    },
+    "ACC-SG3C0303-IN03": {
+      "account_id": "ACC-SG3C0303-IN03",
+      "bank_name": "Bank of India",
+      "country": "IN",
+      "customer_id": "CUST-ACC-SG3C0303-IN03",
+      "declared_annual_income_inr": "18769087.00",
+      "entity_name": "Pillai Agro Exports",
+      "entity_type": "company",
+      "ifsc": "BKID0772606",
+      "is_commercially_registered": true,
+      "kyc_notes": "Registered importer-exporter (IEC) with EEFC account; purpose codes and invoices on file.",
+      "pan": "RCSCH5118N",
+      "pep_flag": false,
+      "registry_type": "IEC_EXPORTER",
+      "risk_category": "low",
+      "sanctions_flag": false
+    },
+    "ACC-SG3C0303-NS01": {
+      "account_id": "ACC-SG3C0303-NS01",
+      "bank_name": "State Bank of India",
+      "country": "IN",
+      "customer_id": "CUST-ACC-SG3C0303-NS01",
+      "declared_annual_income_inr": "2987271.00",
+      "entity_name": "Gupta Agro Exports",
+      "entity_type": "company",
+      "ifsc": "SBIN0162840",
+      "is_commercially_registered": true,
+      "kyc_notes": "Current account opened with board resolution and utility bill verification.",
+      "pan": "OACCN4006N",
+      "pep_flag": false,
+      "registry_type": "MERCHANT",
+      "risk_category": "low",
+      "sanctions_flag": false
+    },
+    "ACC-SG3C0303-NS02": {
+      "account_id": "ACC-SG3C0303-NS02",
+      "bank_name": "State Bank of India",
+      "country": "IN",
+      "customer_id": "CUST-ACC-SG3C0303-NS02",
+      "declared_annual_income_inr": "6107816.00",
+      "entity_name": "Deshmukh Retail Mart",
+      "entity_type": "company",
+      "ifsc": "SBIN0996763",
+      "is_commercially_registered": true,
+      "kyc_notes": "Savings/business account; customer declared regional wholesale & service receipts.",
+      "pan": "CLPCJ1089O",
+      "pep_flag": false,
+      "registry_type": "MERCHANT",
+      "risk_category": "low",
+      "sanctions_flag": false
+    },
+    "ACC-SG3C0303-RT00": {
+      "account_id": "ACC-SG3C0303-RT00",
+      "bank_name": "Canara Bank",
+      "country": "IN",
+      "customer_id": "CUST-ACC-SG3C0303-RT00",
+      "declared_annual_income_inr": "31989554.00",
+      "entity_name": "Kapoor Hardware & Co",
+      "entity_type": "company",
+      "ifsc": "CNRB0132334",
+      "is_commercially_registered": true,
+      "kyc_notes": "Registered importer-exporter (IEC) with EEFC account; purpose codes and invoices on file.",
+      "pan": "QHTCB1569U",
+      "pep_flag": false,
+      "registry_type": "IEC_EXPORTER",
+      "risk_category": "low",
+      "sanctions_flag": false
+    }
+  },
+  "network_accounts": [
+    "ACC-SG3C0303-IN01",
+    "ACC-SG3C0303-IN02",
+    "ACC-SG3C0303-IN03",
+    "ACC-SG3C0303-DS01"
+  ],
+  "provenance": {
+    "currencies_present": [
+      "CNY",
+      "EUR",
+      "INR",
+      "JPY"
+    ],
+    "has_foreign_currency": true,
+    "has_pep_flag": false,
+    "has_sanctions_flag": false,
+    "pattern_tx_count": 6,
+    "registered_entities_count": 6,
+    "source": "Kaggle IBM AMLworld SCATTER-GATHER attempt",
+    "source_kaggle_attempt_index": 6750,
+    "source_kaggle_pattern": "SCATTER-GATHER",
+    "variant_description": "Registered importer/exporter (IEC) settling foreign invoices in their currencies; value consistent with declared turnover.",
+    "workbook_gold_evidence_count": 6
+  },
+  "registry_records": {
+    "ACC-SG3C0303-DS01": {
+      "account_id": "ACC-SG3C0303-DS01",
+      "entity_name": "Harbour Hamburg Imports",
+      "evidence_id": "REGISTRY-NONE-ACC-SG3C0303-DS01",
+      "is_registered": false,
+      "registry_status": "NOT_FOUND"
+    },
+    "ACC-SG3C0303-IN01": {
+      "account_id": "ACC-SG3C0303-IN01",
+      "entity_name": "Gupta Pharma Distributors",
+      "evidence_id": "REGISTRY-ACC-SG3C0303-IN01",
+      "is_registered": true,
+      "registered_since": "2013-04-01",
+      "registration_number": "REGN-0303-IN01",
+      "registry_status": "ACTIVE",
+      "registry_type": "IEC_EXPORTER"
+    },
+    "ACC-SG3C0303-IN02": {
+      "account_id": "ACC-SG3C0303-IN02",
+      "entity_name": "Banerjee Enterprises",
+      "evidence_id": "REGISTRY-ACC-SG3C0303-IN02",
+      "is_registered": true,
+      "registered_since": "2018-04-01",
+      "registration_number": "REGN-0303-IN02",
+      "registry_status": "ACTIVE",
+      "registry_type": "IEC_EXPORTER"
+    },
+    "ACC-SG3C0303-IN03": {
+      "account_id": "ACC-SG3C0303-IN03",
+      "entity_name": "Pillai Agro Exports",
+      "evidence_id": "REGISTRY-ACC-SG3C0303-IN03",
+      "is_registered": true,
+      "registered_since": "2012-04-01",
+      "registration_number": "REGN-0303-IN03",
+      "registry_status": "ACTIVE",
+      "registry_type": "IEC_EXPORTER"
+    },
+    "ACC-SG3C0303-NS01": {
+      "account_id": "ACC-SG3C0303-NS01",
+      "entity_name": "Gupta Agro Exports",
+      "evidence_id": "REGISTRY-ACC-SG3C0303-NS01",
+      "is_registered": true,
+      "registered_since": "2018-04-01",
+      "registration_number": "REGN-0303-NS01",
+      "registry_status": "ACTIVE",
+      "registry_type": "MERCHANT"
+    },
+    "ACC-SG3C0303-NS02": {
+      "account_id": "ACC-SG3C0303-NS02",
+      "entity_name": "Deshmukh Retail Mart",
+      "evidence_id": "REGISTRY-ACC-SG3C0303-NS02",
+      "is_registered": true,
+      "registered_since": "2018-04-01",
+      "registration_number": "REGN-0303-NS02",
+      "registry_status": "ACTIVE",
+      "registry_type": "MERCHANT"
+    },
+    "ACC-SG3C0303-RT00": {
+      "account_id": "ACC-SG3C0303-RT00",
+      "entity_name": "Kapoor Hardware & Co",
+      "evidence_id": "REGISTRY-ACC-SG3C0303-RT00",
+      "is_registered": true,
+      "registered_since": "2021-04-01",
+      "registration_number": "REGN-0303-RT00",
+      "registry_status": "ACTIVE",
+      "registry_type": "IEC_EXPORTER"
+    }
+  },
+  "root_account": "ACC-SG3C0303-RT00",
+  "rule_name": "SCATTER_GATHER",
+  "severity_cost": {
+    "false_close": 10,
+    "false_escalate": 1,
+    "false_request_info": 2
+  },
+  "split": "challenge",
+  "total_amount_inr": "2603335.36",
+  "transactions": [
+    {
+      "amount_inr": "756627.12",
+      "channel": "SWIFT",
+      "currency": "JPY",
+      "fx_rate_to_inr": "0.58",
+      "memo": "Import advance against PI 2855",
+      "original_amount": "1304529.51",
+      "receiver_account": "ACC-SG3C0303-IN01",
+      "sender_account": "ACC-SG3C0303-RT00",
+      "timestamp": "2026-01-18T02:48:45Z",
+      "tx_id": "TXN-SG3C0303-008"
+    },
+    {
+      "amount_inr": "21714.27",
+      "channel": "IMPS",
+      "currency": "INR",
+      "memo": "godown bhaada aur transport kharcha",
+      "receiver_account": "ACC-SG3C0303-NS01",
+      "sender_account": "ACC-SG3C0303-IN03",
+      "timestamp": "2026-01-18T19:19:27Z",
+      "tx_id": "TXN-SG3C0303-007"
+    },
+    {
+      "amount_inr": "134036.60",
+      "channel": "IMPS",
+      "currency": "INR",
+      "memo": "telecom bill",
+      "receiver_account": "ACC-SG3C0303-NS01",
+      "sender_account": "ACC-SG3C0303-RT00",
+      "timestamp": "2026-01-21T21:08:55Z",
+      "tx_id": "TXN-SG3C0303-009"
+    },
+    {
+      "amount_inr": "1104731.40",
+      "channel": "SWIFT",
+      "currency": "EUR",
+      "fx_rate_to_inr": "102",
+      "memo": "Import advance against PI 7630",
+      "original_amount": "10830.70",
+      "receiver_account": "ACC-SG3C0303-IN02",
+      "sender_account": "ACC-SG3C0303-RT00",
+      "timestamp": "2026-01-24T09:36:42Z",
+      "tx_id": "TXN-SG3C0303-006"
+    },
+    {
+      "amount_inr": "9060.16",
+      "channel": "NEFT",
+      "currency": "INR",
+      "memo": "insurance premium",
+      "receiver_account": "ACC-SG3C0303-IN01",
+      "sender_account": "ACC-SG3C0303-NS02",
+      "timestamp": "2026-01-26T05:09:51Z",
+      "tx_id": "TXN-SG3C0303-005"
+    },
+    {
+      "amount_inr": "741976.84",
+      "channel": "SWIFT",
+      "currency": "CNY",
+      "fx_rate_to_inr": "12.3",
+      "memo": "Overseas supplier invoice 5425",
+      "original_amount": "60323.32",
+      "receiver_account": "ACC-SG3C0303-IN03",
+      "sender_account": "ACC-SG3C0303-RT00",
+      "timestamp": "2026-01-28T14:38:56Z",
+      "tx_id": "TXN-SG3C0303-004"
+    },
+    {
+      "amount_inr": "5512.92",
+      "channel": "NEFT",
+      "currency": "INR",
+      "memo": "telecom bill",
+      "receiver_account": "ACC-SG3C0303-NS01",
+      "sender_account": "ACC-SG3C0303-IN03",
+      "timestamp": "2026-01-31T11:25:00Z",
+      "tx_id": "TXN-SG3C0303-012"
+    },
+    {
+      "amount_inr": "90854.73",
+      "channel": "IMPS",
+      "currency": "INR",
+      "memo": "insurance premium",
+      "receiver_account": "ACC-SG3C0303-IN01",
+      "sender_account": "ACC-SG3C0303-NS01",
+      "timestamp": "2026-02-02T16:10:46Z",
+      "tx_id": "TXN-SG3C0303-014"
+    },
+    {
+      "amount_inr": "17227.64",
+      "channel": "UPI",
+      "currency": "INR",
+      "memo": "telecom bill",
+      "receiver_account": "ACC-SG3C0303-IN03",
+      "sender_account": "ACC-SG3C0303-NS01",
+      "timestamp": "2026-02-03T16:04:15Z",
+      "tx_id": "TXN-SG3C0303-010"
+    },
+    {
+      "amount_inr": "7366.74",
+      "channel": "IMPS",
+      "currency": "INR",
+      "memo": "GST payment",
+      "receiver_account": "ACC-SG3C0303-IN01",
+      "sender_account": "ACC-SG3C0303-NS02",
+      "timestamp": "2026-02-03T18:48:32Z",
+      "tx_id": "TXN-SG3C0303-002"
+    },
+    {
+      "amount_inr": "1077372.96",
+      "channel": "SWIFT",
+      "currency": "EUR",
+      "fx_rate_to_inr": "102",
+      "memo": "Import advance against PI 112",
+      "original_amount": "10562.48",
+      "receiver_account": "ACC-SG3C0303-DS01",
+      "sender_account": "ACC-SG3C0303-IN01",
+      "timestamp": "2026-02-05T21:08:37Z",
+      "tx_id": "TXN-SG3C0303-013"
+    },
+    {
+      "amount_inr": "1104731.40",
+      "channel": "SWIFT",
+      "currency": "EUR",
+      "fx_rate_to_inr": "102",
+      "memo": "Overseas supplier invoice 1445",
+      "original_amount": "10830.70",
+      "receiver_account": "ACC-SG3C0303-DS01",
+      "sender_account": "ACC-SG3C0303-IN02",
+      "timestamp": "2026-02-11T08:32:39Z",
+      "tx_id": "TXN-SG3C0303-011"
+    },
+    {
+      "amount_inr": "4072.11",
+      "channel": "IMPS",
+      "currency": "INR",
+      "memo": "loan EMI",
+      "receiver_account": "ACC-SG3C0303-NS01",
+      "sender_account": "ACC-SG3C0303-IN02",
+      "timestamp": "2026-02-11T20:59:09Z",
+      "tx_id": "TXN-SG3C0303-003"
+    },
+    {
+      "amount_inr": "784004.64",
+      "channel": "SWIFT",
+      "currency": "EUR",
+      "fx_rate_to_inr": "102",
+      "memo": "Import payment inv 176 (purpose S0102)",
+      "original_amount": "7686.32",
+      "receiver_account": "ACC-SG3C0303-DS01",
+      "sender_account": "ACC-SG3C0303-IN03",
+      "timestamp": "2026-02-13T23:08:03Z",
+      "tx_id": "TXN-SG3C0303-001"
+    },
+    {
+      "amount_inr": "4444.75",
+      "channel": "UPI",
+      "currency": "INR",
+      "memo": "insurance premium",
+      "receiver_account": "ACC-SG3C0303-IN02",
+      "sender_account": "ACC-SG3C0303-NS01",
+      "timestamp": "2026-02-15T14:37:36Z",
+      "tx_id": "TXN-SG3C0303-015"
+    }
+  ],
+  "triggered_at": "2026-02-16T14:00:00Z",
+  "variant_seed": 6750
+}

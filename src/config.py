@@ -23,6 +23,7 @@ from src.core.policy import PolicyConfig, PolicyConfigError, load_policy
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 DEV_ENVS = ("development", "test")
+MODEL_ENV_KEYS = ("OPENAI_MODEL", "OPENAI_STRONG_MODEL", "OPENAI_SPECIALIST_MODEL", "JUDGE_MODEL")
 INSECURE_MARKERS = (
     "change-in-prod",
     "changeme",
@@ -56,20 +57,14 @@ class Settings(BaseSettings):
     llm_enabled: bool = False
     openrouter_api_key: Optional[SecretStr] = None
     openai_api_key: Optional[SecretStr] = None
-    openai_base_url: str = "https://openrouter.ai/api/v1"
+    openai_base_url: str = "https://openrouter.ai/api/v1"  # OpenRouter; a local OpenAI-compatible server via env
 
-    # Persistence
-    sqlite_db_path: str = "data/auditguard.db"
-    use_postgres: bool = False
-    postgres_host: str = "localhost"
-    postgres_port: int = 5432
-    postgres_db: str = "auditguard"
-    postgres_user: str = "auditguard"
-    postgres_password: Optional[SecretStr] = None
+    # Persistence (the SQLite path is read from the process environment: SQLITE_DB_PATH, src/db/database.py)
+    # compliance-kb's Qdrant: an http(s) URL (the Compose server, already ingested), ":memory:" (default: embedded local
+    # mode, filled from the corpus at start) or a directory path (embedded, persisted; one process at a time).
+    qdrant_url: str = ":memory:"
 
-    # API & auth
-    api_host: str = "127.0.0.1"
-    api_port: int = 8000
+    # API & auth (bind host and port are `serve` options: python -m src.cli serve --host --port)
     api_secret_key: Optional[SecretStr] = None
     hmac_secret: Optional[SecretStr] = None
     metrics_token: Optional[SecretStr] = None
@@ -79,8 +74,17 @@ class Settings(BaseSettings):
     api_rate_limit_per_min: int = 600
     auth_rate_limit_per_min: int = 10
 
+    # Tracing (audit area 10): spans are always created (every run has a trace id); export is opt-in.
+    # "otlp" sends them to an OTLP/HTTP endpoint, by default the self-hosted Langfuse of docker-compose.tracing.yml.
+    tracing_exporter: Literal["none", "otlp"] = "none"
+    tracing_otlp_endpoint: str = "http://127.0.0.1:3000/api/public/otel/v1/traces"
+    langfuse_public_key: Optional[SecretStr] = None
+    langfuse_secret_key: Optional[SecretStr] = None
+    # Workbench link to a case's trace; "" hides the link. Langfuse resolves /trace/<id> to the project's trace page.
+    tracing_ui_trace_url: str = "http://localhost:3000/trace/{trace_id}"
+
     # MCP (call timeouts load dynamically from PolicyConfig.timeouts.mcp_call_seconds)
-    mcp_transport: Literal["inprocess", "http"] = "inprocess"
+    mcp_transport: Literal["inprocess", "http", "stdio"] = "inprocess"
     mcp_host: str = "localhost"
     mcp_compliance_kb_port: int = 8010
     mcp_graph_engine_port: int = 8011
@@ -98,11 +102,6 @@ class Settings(BaseSettings):
     @property
     def is_dev(self) -> bool:
         return self.app_env in DEV_ENVS
-
-    @property
-    def sync_database_url(self) -> str:
-        pw = self.postgres_password.get_secret_value() if self.postgres_password else ""
-        return f"postgresql://{self.postgres_user}:{pw}@{self.postgres_host}:{self.postgres_port}/{self.postgres_db}"
 
     @property
     def resolved_llm_api_key(self) -> str:
@@ -155,8 +154,6 @@ def validate_startup(cfg: Optional[Settings] = None) -> list[str]:
             problems.append(f"{name} is missing or insecure (>=32 random chars required)")
     if not cfg.auth_required:
         problems.append("AUTH_REQUIRED=false is not permitted")
-    if cfg.use_postgres and (not cfg.postgres_password or _insecure(cfg.postgres_password.get_secret_value())):
-        problems.append("POSTGRES_PASSWORD is missing or insecure while USE_POSTGRES=true")
     if problems and not cfg.is_dev:
         raise StartupConfigError(f"Refusing to start with APP_ENV={cfg.app_env}: " + "; ".join(problems))
     return problems if cfg.is_dev else []
@@ -186,6 +183,18 @@ def reload_policy() -> PolicyConfig:
     return get_policy()
 
 
+def use_default_models() -> None:
+    """
+    Ignore model overrides from the environment and `.env` for the rest of this process. The committed cassettes were
+    recorded with the `config/models.yaml` models, so the replay gates must use those whatever `.env` selects.
+    """
+    active = [k for k in MODEL_ENV_KEYS if env_mapping().get(k)]
+    for key in active:
+        os.environ[key] = ""  # empty = not applied, and os.environ wins over .env
+    if active:
+        reload_policy()
+
+
 __all__ = [
     "PolicyConfig",
     "PolicyConfigError",
@@ -197,5 +206,6 @@ __all__ = [
     "get_settings",
     "reload_policy",
     "settings",
+    "use_default_models",
     "validate_startup",
 ]

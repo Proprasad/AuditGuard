@@ -121,8 +121,14 @@ Benchmark: 110 labelled queries (88 answerable, 22 unanswerable, to test abstent
 | hybrid RRF + reranker **(default)** | 0.909 | 0.915 | 0.938 | 0.888 | 0.952 |
 
 - **The "one change".** Adding dense retrieval with RRF to BM25 raised Recall@5 from 0.875 to 0.915. The reranker then raised Recall@1 from 0.898 to 0.909 and MRR from 0.934 to 0.938, with Recall@5 unchanged.
-- **Limitation.** The default dense backend is an offline SVD embedding, chosen so CI needs no model download. A BGE-M3 backend is optional.
-- **Pending (human step).** The held-out natural-language query set has not been run yet.
+- **RAG review (2026-12-04, `docs/audit/RAG_REVIEW.md`).** The table above was measured on all 110 queries, which the reranker weights, the abstention thresholds and the synonym table had been fit on. On a frozen stratified split (tune 66 / test 44; choices on tune, results on test, paired bootstrap CIs):
+  - the hand-weighted reranker was significantly worse than plain RRF on test (nDCG@5 −0.007);
+  - no BM25, fusion or bi-encoder setting cleared the decision rule;
+  - the MiniLM-L-6 cross-encoder raised test Recall@5 from 0.919 to 0.976 (CI excludes 0; nDCG/MRR not significant, Recall@1 0.914 → 0.857) and its score separates unanswerable queries with a wide margin.
+- **New default (Wave 2).** MiniLM-L-6 cross-encoder on a 30-candidate RRF shortlist with cross-encoder-score abstention, and the synonym table off (it overlapped the benchmark). On test: Recall@5 0.976, nDCG@5 0.911, abstention F1 1.000, p95 153 ms on CPU. Without the `[rag]` extra the keyless profile runs (Recall@5 0.938 on test, above the old 0.919); evaluations and CI pin it. Qdrant (docker-compose) returns the same top-20 as exact search on 110/110 queries.
+- **Limitation.** The dense arm is LSA, not a learned embedding: no bi-encoder (bge-small, bge-base, multilingual-e5-large) beat it inside hybrid RRF on this 167-passage corpus. The test split has 35 answerable queries, so only differences of about 5 points are detectable.
+- **Held-out natural-language check (run once, 2026-12-04).** On 28 unseen natural-language queries, the default pipeline reached only Recall@5 0.161. Only 15 of the 40 labelled passage IDs exist in the current corpus (the set predates corpus v2's IDs). Restricted to the 13 queries with valid labels: Recall@5 0.423, Recall@1 0.308. Benchmark numbers therefore overstate generalisation to new phrasing; the held-out set needs re-labelling against the current corpus (`docs/audit/RAG_REVIEW.md` §10).
+- **Also tried and rejected on test:** LLM query rewriting (HyDE, multi-query, step-back), all lower than the default (HyDE and multi-query significantly), and section-anchored digit tokens (hurt the rule engine on dev cases).
 
 ## 8. LLM judge calibration — PENDING (human labels)
 

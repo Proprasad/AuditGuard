@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import Mapping
+import json
 from datetime import datetime, timezone
 from decimal import Decimal
 from pathlib import Path
@@ -25,6 +26,21 @@ from src.llm.schemas import ChatResponse, TranscriptEntry
 
 LLMMode = Literal["live", "record", "replay"]
 
+
+
+def _live_arguments(raw: str, stored: dict[str, Any]) -> dict[str, Any]:
+    """
+    Tool-call arguments exactly as the live client parses them (`json.loads`, so numbers are floats). The cassette
+    line itself is read with Decimal numbers, and an agent that echoes an argument (a schema-validation message
+    quoting `0.72` vs `Decimal('0.72')`) would otherwise send a request the recording never made.
+    """
+    if not raw.strip():
+        return stored
+    try:
+        parsed = json.loads(raw)
+    except json.JSONDecodeError:
+        return {"_invalid_json": raw}
+    return parsed if isinstance(parsed, dict) else {"_invalid_json": raw}
 
 class CassetteMissError(KeyError):
     """Raised when `mode='replay'` encounters an unrecorded canonical request hash."""
@@ -115,7 +131,10 @@ class CassetteStore:
             chosen = entries[min(idx, len(entries) - 1)]
             self._cursors[cassette_key] = idx + 1
         resp = ChatResponse.model_validate(chosen)
-        return resp.model_copy(update={"from_cassette": True, "latency_s": 0.0})
+        calls = [
+            c.model_copy(update={"arguments": _live_arguments(c.raw_arguments, c.arguments)}) for c in resp.tool_calls
+        ]
+        return resp.model_copy(update={"from_cassette": True, "latency_s": 0.0, "tool_calls": calls})
 
     async def lookup(self, cassette_key: str) -> ChatResponse:
         return await asyncio.to_thread(self.lookup_sync, cassette_key)
@@ -150,15 +169,20 @@ class CassetteStore:
     def write_transcript_sync(
         self, cassette_key: str, request_envelope: Mapping[str, Any], response: ChatResponse
     ) -> None:
+        from src.observability.redaction import redact_payload
+        from src.observability.tracing import current_trace_id
+
         version, agent = prompt_header(request_envelope)
+        # Redacted copies (audit area 10): the cassette key was computed from the unredacted envelope by the caller,
+        # and the cassette itself (`record_cassette`) still stores the exact request, so replay is unaffected.
         entry = TranscriptEntry(
             timestamp=datetime.now(timezone.utc).isoformat(),
             run_id=self.run_id,
             mode=self.mode,
             cassette_key=cassette_key,
             model=response.model,
-            request=dict(request_envelope),
-            response=response.model_dump(mode="json"),
+            request=redact_payload(dict(request_envelope)),
+            response=redact_payload(response.model_dump(mode="json")),
             prompt_tokens=response.usage.prompt_tokens,
             completion_tokens=response.usage.completion_tokens,
             total_tokens=response.usage.total_tokens,
@@ -167,6 +191,7 @@ class CassetteStore:
             from_cassette=response.from_cassette,
             prompt_version=version,
             prompt_agent=agent,
+            trace_id=current_trace_id(),
         )
         self._append_jsonl_sync(self.transcript_path, entry.model_dump(mode="json"))
 

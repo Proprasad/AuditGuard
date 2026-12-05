@@ -2,10 +2,11 @@
 
 from __future__ import annotations
 
+import json
 from typing import Any, Optional
 
 from src.db import case_repo
-from src.db.database import load_checkpoint
+from src.db.database import get_ro_db, load_checkpoint
 
 
 def get_thread(thread_id: str) -> Optional[dict[str, Any]]:
@@ -49,3 +50,23 @@ def thread_view(thread_id: str, reviewer_id: Optional[str] = None) -> Optional[d
     thread["verification_discrepancies"] = content.get("verification_discrepancies", [])
     thread["approval"] = case_repo.current_approval(thread["worksheet_id"], reviewer_id=reviewer_id)
     return thread
+
+
+_GATE_STATUSES = ("interrupt_required", "verification_failed", "committed", "rejected")
+
+
+def graph_path(thread_id: str, status: str) -> list[dict[str, str]]:
+    """The nodes this case really ran, in order, from the durable event log (`kind`: node | replan | gate | commit)."""
+    with get_ro_db() as conn:
+        rows = conn.execute(
+            "SELECT payload_json FROM investigation_events WHERE thread_id = ? AND event = 'node_completed' "
+            "ORDER BY event_id ASC",
+            (thread_id,),
+        ).fetchall()
+    nodes = [str(json.loads(r[0]).get("node", "")) for r in rows]
+    path = [{"node": n, "kind": "replan" if n.endswith("replan") else "node"} for n in nodes]
+    if path and status in _GATE_STATUSES:
+        path.append({"node": "human_gate", "kind": "gate"})
+        if status == "committed":
+            path.append({"node": "commit_disposition", "kind": "commit"})
+    return path

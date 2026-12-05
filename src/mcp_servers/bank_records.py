@@ -22,6 +22,7 @@ from datetime import timedelta
 from decimal import Decimal
 import json
 import os
+import re
 from typing import Any, Optional
 
 from fastmcp import FastMCP
@@ -30,7 +31,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from src.mcp_servers.annotations import READ_ONLY_TOOL
 from src.core.canonical import dec_str, parse_utc_timestamp, to_money
 from src.db.database import DbConn, get_ro_db
-from src.mcp_servers.http_auth import serve_mcp_http
+from src.mcp_servers.http_auth import serve_mcp
 
 MAX_ROWS = 200
 
@@ -66,6 +67,7 @@ REDACTED_CASE_KEYS: frozenset[str] = frozenset(
         "adversarial",
         "annotator_ids",
         "dataset_version",
+        "provenance",
     }
 )
 
@@ -131,19 +133,29 @@ class CheckCommercialRegistryInput(_Strict):
 
 
 def _tx_dict(row: Any) -> dict[str, Any]:
-    return {
+    """One DB row in the same shape as an eval-overlay transaction: `amount_inr` is always the INR value, and a
+    foreign-currency leg also carries its booked `currency`, `original_amount` and `fx_rate_to_inr`."""
+    currency = str(row["currency"] or "INR")
+    tx: dict[str, Any] = {
         "tx_id": row["txn_id"],
         "sender_account": row["from_account_id"],
         "receiver_account": row["to_account_id"],
         "amount_inr": dec_str(to_money(row["amount_inr"])),
-        "currency": "INR",
+        "currency": currency,
         "timestamp": row["txn_timestamp"],
         "channel": row["channel"],
         "memo": row["memo_text"],
     }
+    if currency != "INR":
+        tx["original_amount"] = row["original_amount"]
+        tx["fx_rate_to_inr"] = row["fx_rate_to_inr"]
+    return tx
 
 
-_TX_COLUMNS = "txn_id, from_account_id, to_account_id, amount_inr, txn_timestamp, channel, memo_text"
+_TX_COLUMNS = (
+    "txn_id, from_account_id, to_account_id, amount_inr, txn_timestamp, channel, memo_text, "
+    "currency, original_amount, fx_rate_to_inr"
+)
 
 
 def _alert_transactions(conn: DbConn, seed: str, network: list[str]) -> list[dict[str, Any]]:
@@ -272,7 +284,7 @@ def _sync_kyc(account_id: str) -> dict[str, Any]:
     with get_ro_db() as conn:
         row = conn.execute(
             "SELECT a.account_id, a.account_type, b.bank_name, c.customer_id, c.full_name, c.kyc_tier, c.occupation, "
-            "c.declared_annual_income_inr, c.risk_rating, c.kyc_notes, "
+            "c.declared_annual_income_inr, c.risk_rating, c.kyc_notes, c.pep_flag, c.sanctions_flag, c.country, "
             "cr.entity_type AS registry_type, cr.status AS registry_status "
             "FROM accounts a JOIN customers c ON a.customer_id = c.customer_id "
             "LEFT JOIN banks b ON a.bank_id = b.bank_id "
@@ -295,8 +307,9 @@ def _sync_kyc(account_id: str) -> dict[str, Any]:
         "is_commercially_registered": row["registry_status"] == "ACTIVE",
         "registry_type": row["registry_type"],
         "kyc_notes": row["kyc_notes"] or "",
-        "pep_flag": False,
-        "sanctions_flag": False,
+        "pep_flag": bool(row["pep_flag"]),
+        "sanctions_flag": bool(row["sanctions_flag"]),
+        "country": row["country"],
     }
 
 
@@ -401,11 +414,35 @@ def _sync_registry(entity_name: str, account_id: Optional[str], not_found: dict[
     return not_found
 
 
+_ACCOUNT_ID_RE = re.compile(r"^ACC-[A-Za-z0-9][A-Za-z0-9\-]*$")
+
+
+def _registry_account(params: CheckCommercialRegistryInput) -> Optional[str]:
+    """
+    The account to look up. A caller that put an account ID in `entity_name` (and no `account_id`) gets that
+    account's registration rather than a NOT_FOUND for a "name" no entity has (seen with local Qwen).
+    """
+    if params.account_id:
+        return params.account_id
+    name = params.entity_name.strip()
+    return name if _ACCOUNT_ID_RE.match(name) else None
+
+
 @mcp.tool(annotations=READ_ONLY_TOOL)
 async def check_commercial_registry(params: CheckCommercialRegistryInput) -> dict[str, Any]:
     """GST / MCA / Section 80G / Chit registration lookup (a clean NOT_FOUND is a legitimate answer)."""
+    account_id = _registry_account(params)
+    result = await _lookup_registry(params, account_id)
+    # Every answer names the account it was resolved for, so callers can attach it to that account's KYC profile
+    # (the DB path and NOT_FOUND answers used to omit it, so live investigations never saw registration age).
+    if account_id and not result.get("account_id"):
+        result = {**result, "account_id": account_id}
+    return result
+
+
+async def _lookup_registry(params: CheckCommercialRegistryInput, account_id: Optional[str]) -> dict[str, Any]:
     overlay = _eval_case_ctx.get()
-    slug = "".join(ch if ch.isalnum() else "-" for ch in (params.account_id or params.entity_name)).strip("-") or "NA"
+    slug = "".join(ch if ch.isalnum() else "-" for ch in (account_id or params.entity_name)).strip("-") or "NA"
     not_found = {
         "status": "ok",
         "evidence_id": f"REGISTRY-NONE-{slug}",
@@ -417,8 +454,8 @@ async def check_commercial_registry(params: CheckCommercialRegistryInput) -> dic
         reg_records = overlay.get("registry_records")
         if isinstance(reg_records, dict):
             rec = (
-                reg_records.get(params.account_id)
-                if params.account_id in reg_records
+                reg_records.get(account_id)
+                if account_id in reg_records
                 else next((r for r in reg_records.values() if r.get("entity_name") == params.entity_name), None)
             )
             if rec is not None:
@@ -426,8 +463,8 @@ async def check_commercial_registry(params: CheckCommercialRegistryInput) -> dic
             return not_found
         profiles = overlay.get("kyc_profiles", {})
         kyc = (
-            profiles.get(params.account_id)
-            if params.account_id in profiles
+            profiles.get(account_id)
+            if account_id in profiles
             else next((r for r in profiles.values() if r.get("entity_name") == params.entity_name), None)
         )
         if kyc and kyc.get("is_commercially_registered"):
@@ -440,7 +477,7 @@ async def check_commercial_registry(params: CheckCommercialRegistryInput) -> dic
                 "registry_status": "ACTIVE",
             }
         return not_found
-    return await asyncio.to_thread(_sync_registry, params.entity_name, params.account_id, not_found)
+    return await asyncio.to_thread(_sync_registry, params.entity_name, account_id, not_found)
 
 
 def list_queued_alerts(limit: int = 30) -> list[dict[str, Any]]:
@@ -466,4 +503,4 @@ def list_queued_alerts(limit: int = 30) -> list[dict[str, Any]]:
 
 if __name__ == "__main__":
     port = int(os.getenv("MCP_BANK_RECORDS_PORT", "8012"))
-    serve_mcp_http(mcp, port=port)
+    serve_mcp(mcp, port=port)

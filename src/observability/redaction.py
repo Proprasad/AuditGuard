@@ -6,6 +6,7 @@ free-text analyst notes are masked or dropped. High-cardinality IDs are never us
 
 from __future__ import annotations
 
+from collections.abc import Callable
 import re
 from typing import Any
 
@@ -61,13 +62,54 @@ def redact_text(text: str) -> str:
     return masked
 
 
+def _redact_dict(value: dict[Any, Any], redact: Callable[[Any, str], Any]) -> dict[Any, Any]:
+    """Redact values and string keys (evidence registries are keyed by account ids); masked keys stay distinct."""
+    out: dict[Any, Any] = {}
+    for k, v in value.items():
+        masked = redact_text(k) if isinstance(k, str) else k
+        name, n = masked, 2
+        while name in out:
+            name, n = f"{masked}#{n}", n + 1
+        out[name] = redact(v, str(k))
+    return out
+
+
 def redact_for_logs(value: Any, key: str = "") -> Any:
     if key.lower() in _SENSITIVE_KEYS:
         return REDACTED
     if isinstance(value, dict):
-        return {k: redact_for_logs(v, str(k)) for k, v in value.items()}
+        return _redact_dict(value, redact_for_logs)
     if isinstance(value, (list, tuple)):
         return [redact_for_logs(v, key) for v in value]
     if isinstance(value, str):
         return redact_text(value)
+    return value
+
+
+# ── Trace and transcript payloads (audit area 10) ─────────────────────────────────────────────────────────────────
+# Trace spans and run transcripts keep the reasoning text (it is what they exist to show) but never personal data or
+# secrets: every string is redacted as for logs, and personal fields are masked both as dict keys and where a tool
+# result quotes them inside message text as JSON (`"full_name": "..."`).
+_PAYLOAD_KEYS = _SENSITIVE_KEYS - {"recommendation_rationale", "rationale"}
+_PERSONAL_FIELDS = ("full_name", "entity_name", "kyc_notes", "memo_text", "memo", "customer_name", "notes")
+_EMBEDDED_FIELD = re.compile(
+    r'(\\?"(?:' + "|".join(_PERSONAL_FIELDS) + r')\\?"\s*:\s*)\\?"(?:[^"\\]|\\.)*?\\?"'
+)
+
+
+def redact_embedded_fields(text: str) -> str:
+    """Mask personal JSON fields quoted inside free text (tool output embedded in an LLM message)."""
+    return _EMBEDDED_FIELD.sub(lambda m: f'{m.group(1)}"{REDACTED}"', text)
+
+
+def redact_payload(value: Any, key: str = "") -> Any:
+    """Redaction for trace attributes and transcripts: secrets and personal fields masked, reasoning text kept."""
+    if key.lower() in _PAYLOAD_KEYS:
+        return REDACTED
+    if isinstance(value, dict):
+        return _redact_dict(value, redact_payload)
+    if isinstance(value, (list, tuple)):
+        return [redact_payload(v, key) for v in value]
+    if isinstance(value, str):
+        return redact_text(redact_embedded_fields(value))
     return value

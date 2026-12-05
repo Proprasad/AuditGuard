@@ -1,0 +1,338 @@
+{
+  "acceptable_dispositions": [
+    "escalate_str"
+  ],
+  "adversarial": [],
+  "alert_id": "ALT-SG3-H0098",
+  "annotator_ids": [],
+  "case_id": "CASE-SG3-0098",
+  "category": "layering.classic",
+  "dataset_version": "golden_v3_sg",
+  "description": "Golden v3 SCATTER-GATHER layering.classic (held_out, difficulty=easy)",
+  "difficulty": "easy",
+  "expected_disposition": "escalate_str",
+  "expected_replan_required": false,
+  "family": "layering.classic",
+  "family_group": "layering",
+  "gold_calc": {
+    "consolidated": "1814957.12",
+    "outflow": "1516567.01"
+  },
+  "gold_disposition": "escalate_str",
+  "gold_evidence_ids": [
+    "KYC-ACC-SG3H0098-RT00",
+    "TXN-SG3H0098-002",
+    "TXN-SG3H0098-001",
+    "TXN-SG3H0098-011",
+    "TXN-SG3H0098-003"
+  ],
+  "gold_pattern_tx_ids": [
+    "TXN-SG3H0098-001",
+    "TXN-SG3H0098-002",
+    "TXN-SG3H0098-003",
+    "TXN-SG3H0098-011"
+  ],
+  "held_out_only_variant": false,
+  "is_held_out": true,
+  "kyc_profiles": {
+    "ACC-SG3H0098-DS01": {
+      "account_id": "ACC-SG3H0098-DS01",
+      "bank_name": "ICICI Bank",
+      "country": "IN",
+      "customer_id": "CUST-ACC-SG3H0098-DS01",
+      "declared_annual_income_inr": "265582.00",
+      "entity_name": "Agarwal Steel Traders",
+      "entity_type": "company",
+      "ifsc": "ICIC0200776",
+      "is_commercially_registered": false,
+      "kyc_notes": "Unexplained high velocity",
+      "pan": "SWRCO7993Q",
+      "pep_flag": false,
+      "registry_type": null,
+      "risk_category": "high",
+      "sanctions_flag": false
+    },
+    "ACC-SG3H0098-IN01": {
+      "account_id": "ACC-SG3H0098-IN01",
+      "bank_name": "Federal Bank",
+      "country": "IN",
+      "customer_id": "CUST-ACC-SG3H0098-IN01",
+      "declared_annual_income_inr": "790041.00",
+      "entity_name": "D. Pandey",
+      "entity_type": "individual",
+      "ifsc": "FDRL0533442",
+      "is_commercially_registered": false,
+      "kyc_notes": "Minimal KYC savings account; rapid pass-through conduit.",
+      "pan": "ABFPL3023S",
+      "pep_flag": false,
+      "registry_type": null,
+      "risk_category": "high",
+      "sanctions_flag": false
+    },
+    "ACC-SG3H0098-IN02": {
+      "account_id": "ACC-SG3H0098-IN02",
+      "bank_name": "ICICI Bank",
+      "country": "IN",
+      "customer_id": "CUST-ACC-SG3H0098-IN02",
+      "declared_annual_income_inr": "451619.00",
+      "entity_name": "Rao & Nair Associates",
+      "entity_type": "partnership",
+      "ifsc": "ICIC0936389",
+      "is_commercially_registered": false,
+      "kyc_notes": "High multi-counterparty velocity flagged by branch; seasonal cash-flow spike under review.",
+      "pan": "GKIFI3535U",
+      "pep_flag": false,
+      "registry_type": null,
+      "risk_category": "high",
+      "sanctions_flag": false
+    },
+    "ACC-SG3H0098-NS01": {
+      "account_id": "ACC-SG3H0098-NS01",
+      "bank_name": "State Bank of India",
+      "country": "IN",
+      "customer_id": "CUST-ACC-SG3H0098-NS01",
+      "declared_annual_income_inr": "1734959.00",
+      "entity_name": "Menon Logistics",
+      "entity_type": "company",
+      "ifsc": "SBIN0343732",
+      "is_commercially_registered": false,
+      "kyc_notes": "Current account opened with board resolution and utility bill verification.",
+      "pan": "NBGCC4141X",
+      "pep_flag": false,
+      "registry_type": null,
+      "risk_category": "medium",
+      "sanctions_flag": false
+    },
+    "ACC-SG3H0098-NS02": {
+      "account_id": "ACC-SG3H0098-NS02",
+      "bank_name": "ICICI Bank",
+      "country": "IN",
+      "customer_id": "CUST-ACC-SG3H0098-NS02",
+      "declared_annual_income_inr": "6243858.00",
+      "entity_name": "K. Ghosh",
+      "entity_type": "individual",
+      "ifsc": "ICIC0632575",
+      "is_commercially_registered": false,
+      "kyc_notes": "Standard video-KYC completed; PAN & address proof verified against CKYCR.",
+      "pan": "KUAPF8897O",
+      "pep_flag": false,
+      "registry_type": null,
+      "risk_category": "low",
+      "sanctions_flag": false
+    },
+    "ACC-SG3H0098-RT00": {
+      "account_id": "ACC-SG3H0098-RT00",
+      "bank_name": "State Bank of India",
+      "country": "IN",
+      "customer_id": "CUST-ACC-SG3H0098-RT00",
+      "declared_annual_income_inr": "288894.00",
+      "entity_name": "Deshmukh Steel Traders",
+      "entity_type": "company",
+      "ifsc": "SBIN0264572",
+      "is_commercially_registered": false,
+      "kyc_notes": "Frequent inter-bank outward transfers relative to prior quarter baseline.",
+      "pan": "QUSCC7882P",
+      "pep_flag": false,
+      "registry_type": null,
+      "risk_category": "high",
+      "sanctions_flag": false
+    }
+  },
+  "network_accounts": [
+    "ACC-SG3H0098-IN01",
+    "ACC-SG3H0098-IN02",
+    "ACC-SG3H0098-DS01"
+  ],
+  "provenance": {
+    "currencies_present": [
+      "INR"
+    ],
+    "has_foreign_currency": false,
+    "has_pep_flag": false,
+    "has_sanctions_flag": false,
+    "pattern_tx_count": 4,
+    "registered_entities_count": 0,
+    "source": "Kaggle IBM AMLworld SCATTER-GATHER attempt",
+    "source_kaggle_attempt_index": 14513,
+    "source_kaggle_pattern": "SCATTER-GATHER",
+    "variant_description": "Kaggle laundering topology on HIGH-risk unregistered accounts with generic memos.",
+    "workbook_gold_evidence_count": 4
+  },
+  "registry_records": {
+    "ACC-SG3H0098-DS01": {
+      "account_id": "ACC-SG3H0098-DS01",
+      "entity_name": "Agarwal Steel Traders",
+      "evidence_id": "REGISTRY-NONE-ACC-SG3H0098-DS01",
+      "is_registered": false,
+      "registry_status": "NOT_FOUND"
+    },
+    "ACC-SG3H0098-IN01": {
+      "account_id": "ACC-SG3H0098-IN01",
+      "entity_name": "D. Pandey",
+      "evidence_id": "REGISTRY-NONE-ACC-SG3H0098-IN01",
+      "is_registered": false,
+      "registry_status": "NOT_FOUND"
+    },
+    "ACC-SG3H0098-IN02": {
+      "account_id": "ACC-SG3H0098-IN02",
+      "entity_name": "Rao & Nair Associates",
+      "evidence_id": "REGISTRY-NONE-ACC-SG3H0098-IN02",
+      "is_registered": false,
+      "registry_status": "NOT_FOUND"
+    },
+    "ACC-SG3H0098-NS01": {
+      "account_id": "ACC-SG3H0098-NS01",
+      "entity_name": "Menon Logistics",
+      "evidence_id": "REGISTRY-NONE-ACC-SG3H0098-NS01",
+      "is_registered": false,
+      "registry_status": "NOT_FOUND"
+    },
+    "ACC-SG3H0098-NS02": {
+      "account_id": "ACC-SG3H0098-NS02",
+      "entity_name": "K. Ghosh",
+      "evidence_id": "REGISTRY-NONE-ACC-SG3H0098-NS02",
+      "is_registered": false,
+      "registry_status": "NOT_FOUND"
+    },
+    "ACC-SG3H0098-RT00": {
+      "account_id": "ACC-SG3H0098-RT00",
+      "entity_name": "Deshmukh Steel Traders",
+      "evidence_id": "REGISTRY-NONE-ACC-SG3H0098-RT00",
+      "is_registered": false,
+      "registry_status": "NOT_FOUND"
+    }
+  },
+  "root_account": "ACC-SG3H0098-RT00",
+  "rule_name": "SCATTER_GATHER",
+  "severity_cost": {
+    "false_close": 10,
+    "false_escalate": 1,
+    "false_request_info": 2
+  },
+  "split": "held_out",
+  "total_amount_inr": "1516567.01",
+  "transactions": [
+    {
+      "amount_inr": "8994.11",
+      "channel": "NEFT",
+      "currency": "INR",
+      "memo": "dukaan kiraya aur maal bhugtan",
+      "receiver_account": "ACC-SG3H0098-NS02",
+      "sender_account": "ACC-SG3H0098-IN02",
+      "timestamp": "2026-04-25T02:50:19Z",
+      "tx_id": "TXN-SG3H0098-010"
+    },
+    {
+      "amount_inr": "24083.15",
+      "channel": "UPI",
+      "currency": "INR",
+      "memo": "insurance premium",
+      "receiver_account": "ACC-SG3H0098-RT00",
+      "sender_account": "ACC-SG3H0098-NS02",
+      "timestamp": "2026-04-25T03:36:34Z",
+      "tx_id": "TXN-SG3H0098-012"
+    },
+    {
+      "amount_inr": "161226.66",
+      "channel": "NEFT",
+      "currency": "INR",
+      "memo": "insurance premium",
+      "receiver_account": "ACC-SG3H0098-RT00",
+      "sender_account": "ACC-SG3H0098-NS02",
+      "timestamp": "2026-04-26T22:10:13Z",
+      "tx_id": "TXN-SG3H0098-009"
+    },
+    {
+      "amount_inr": "2724.57",
+      "channel": "IMPS",
+      "currency": "INR",
+      "memo": "telecom bill",
+      "receiver_account": "ACC-SG3H0098-IN02",
+      "sender_account": "ACC-SG3H0098-NS01",
+      "timestamp": "2026-04-28T06:45:39Z",
+      "tx_id": "TXN-SG3H0098-004"
+    },
+    {
+      "amount_inr": "736745.72",
+      "channel": "RTGS",
+      "currency": "INR",
+      "memo": "fund trf",
+      "receiver_account": "ACC-SG3H0098-IN01",
+      "sender_account": "ACC-SG3H0098-RT00",
+      "timestamp": "2026-04-29T12:25:02Z",
+      "tx_id": "TXN-SG3H0098-002"
+    },
+    {
+      "amount_inr": "4698.25",
+      "channel": "IMPS",
+      "currency": "INR",
+      "memo": "diesel purchase",
+      "receiver_account": "ACC-SG3H0098-DS01",
+      "sender_account": "ACC-SG3H0098-NS01",
+      "timestamp": "2026-05-05T05:46:14Z",
+      "tx_id": "TXN-SG3H0098-006"
+    },
+    {
+      "amount_inr": "941098.65",
+      "channel": "NEFT",
+      "currency": "INR",
+      "memo": "IMPS ref 8841",
+      "receiver_account": "ACC-SG3H0098-DS01",
+      "sender_account": "ACC-SG3H0098-IN02",
+      "timestamp": "2026-05-12T13:50:48Z",
+      "tx_id": "TXN-SG3H0098-001"
+    },
+    {
+      "amount_inr": "5804.85",
+      "channel": "IMPS",
+      "currency": "INR",
+      "memo": "godown bhaada aur transport kharcha",
+      "receiver_account": "ACC-SG3H0098-DS01",
+      "sender_account": "ACC-SG3H0098-NS02",
+      "timestamp": "2026-05-12T17:53:57Z",
+      "tx_id": "TXN-SG3H0098-005"
+    },
+    {
+      "amount_inr": "873858.47",
+      "channel": "RTGS",
+      "currency": "INR",
+      "memo": "fund trf",
+      "receiver_account": "ACC-SG3H0098-DS01",
+      "sender_account": "ACC-SG3H0098-IN01",
+      "timestamp": "2026-05-18T00:09:40Z",
+      "tx_id": "TXN-SG3H0098-011"
+    },
+    {
+      "amount_inr": "779821.29",
+      "channel": "RTGS",
+      "currency": "INR",
+      "memo": "a/c transfer",
+      "receiver_account": "ACC-SG3H0098-IN02",
+      "sender_account": "ACC-SG3H0098-RT00",
+      "timestamp": "2026-05-20T05:48:13Z",
+      "tx_id": "TXN-SG3H0098-003"
+    },
+    {
+      "amount_inr": "2792.26",
+      "channel": "IMPS",
+      "currency": "INR",
+      "memo": "godown bhaada aur transport kharcha",
+      "receiver_account": "ACC-SG3H0098-NS02",
+      "sender_account": "ACC-SG3H0098-IN01",
+      "timestamp": "2026-05-21T13:56:04Z",
+      "tx_id": "TXN-SG3H0098-007"
+    },
+    {
+      "amount_inr": "109531.87",
+      "channel": "IMPS",
+      "currency": "INR",
+      "memo": "loan EMI",
+      "receiver_account": "ACC-SG3H0098-IN01",
+      "sender_account": "ACC-SG3H0098-NS01",
+      "timestamp": "2026-05-21T20:53:44Z",
+      "tx_id": "TXN-SG3H0098-008"
+    }
+  ],
+  "triggered_at": "2026-05-23T20:00:00Z",
+  "variant_seed": 14513
+}

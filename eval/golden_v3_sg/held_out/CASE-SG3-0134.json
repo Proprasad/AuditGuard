@@ -1,0 +1,376 @@
+{
+  "acceptable_dispositions": [
+    "close_benign"
+  ],
+  "adversarial": [],
+  "alert_id": "ALT-SG3-H0134",
+  "annotator_ids": [],
+  "case_id": "CASE-SG3-0134",
+  "category": "benign_lookalike.chit_auction",
+  "dataset_version": "golden_v3_sg",
+  "description": "Golden v3 SCATTER-GATHER benign_lookalike.chit_auction (held_out, difficulty=medium)",
+  "difficulty": "medium",
+  "expected_disposition": "close_benign",
+  "expected_replan_required": false,
+  "family": "benign_lookalike.chit_auction",
+  "family_group": "benign_lookalike",
+  "gold_calc": {
+    "consolidated": "0.00",
+    "outflow": "1219900.00"
+  },
+  "gold_disposition": "close_benign",
+  "gold_evidence_ids": [
+    "KYC-ACC-SG3H0134-RT00",
+    "TXN-SG3H0134-012",
+    "TXN-SG3H0134-003",
+    "TXN-SG3H0134-010",
+    "TXN-SG3H0134-015",
+    "REGISTRY-ACC-SG3H0134-RT00"
+  ],
+  "gold_pattern_tx_ids": [
+    "TXN-SG3H0134-003",
+    "TXN-SG3H0134-010",
+    "TXN-SG3H0134-012",
+    "TXN-SG3H0134-015"
+  ],
+  "held_out_only_variant": false,
+  "is_held_out": true,
+  "kyc_profiles": {
+    "ACC-SG3H0134-IN01": {
+      "account_id": "ACC-SG3H0134-IN01",
+      "bank_name": "Canara Bank",
+      "country": "IN",
+      "customer_id": "CUST-ACC-SG3H0134-IN01",
+      "declared_annual_income_inr": "3839650.00",
+      "entity_name": "Kulkarni & Menon Associates",
+      "entity_type": "partnership",
+      "ifsc": "CNRB0290628",
+      "is_commercially_registered": true,
+      "kyc_notes": "Operating account with multi-city NEFT/IMPS activity; GST certificate uploaded at onboarding.",
+      "pan": "CCOFX1639N",
+      "pep_flag": false,
+      "registry_type": "MERCHANT",
+      "risk_category": "medium",
+      "sanctions_flag": false
+    },
+    "ACC-SG3H0134-IN02": {
+      "account_id": "ACC-SG3H0134-IN02",
+      "bank_name": "ICICI Bank",
+      "country": "IN",
+      "customer_id": "CUST-ACC-SG3H0134-IN02",
+      "declared_annual_income_inr": "20337988.00",
+      "entity_name": "Shah Logistics",
+      "entity_type": "company",
+      "ifsc": "ICIC0710245",
+      "is_commercially_registered": true,
+      "kyc_notes": "Standard video-KYC completed; PAN & address proof verified against CKYCR.",
+      "pan": "YTWCF8512W",
+      "pep_flag": false,
+      "registry_type": "MERCHANT",
+      "risk_category": "low",
+      "sanctions_flag": false
+    },
+    "ACC-SG3H0134-NS01": {
+      "account_id": "ACC-SG3H0134-NS01",
+      "bank_name": "Axis Bank",
+      "country": "IN",
+      "customer_id": "CUST-ACC-SG3H0134-NS01",
+      "declared_annual_income_inr": "1957100.00",
+      "entity_name": "Thakur & Choudhary Associates",
+      "entity_type": "partnership",
+      "ifsc": "UTIB0982032",
+      "is_commercially_registered": true,
+      "kyc_notes": "Savings/business account; customer declared regional wholesale & service receipts.",
+      "pan": "HUIFS2120V",
+      "pep_flag": false,
+      "registry_type": "MERCHANT",
+      "risk_category": "low",
+      "sanctions_flag": false
+    },
+    "ACC-SG3H0134-NS02": {
+      "account_id": "ACC-SG3H0134-NS02",
+      "bank_name": "Punjab National Bank",
+      "country": "IN",
+      "customer_id": "CUST-ACC-SG3H0134-NS02",
+      "declared_annual_income_inr": "2680454.00",
+      "entity_name": "T. Pillai",
+      "entity_type": "individual",
+      "ifsc": "PUNB0182742",
+      "is_commercially_registered": false,
+      "kyc_notes": "Periodic KYC refresh logged at home branch; turnover declaration on file.",
+      "pan": "UUWPJ5380F",
+      "pep_flag": false,
+      "registry_type": null,
+      "risk_category": "low",
+      "sanctions_flag": false
+    },
+    "ACC-SG3H0134-RT00": {
+      "account_id": "ACC-SG3H0134-RT00",
+      "bank_name": "Canara Bank",
+      "country": "IN",
+      "customer_id": "CUST-ACC-SG3H0134-RT00",
+      "declared_annual_income_inr": "29084745.00",
+      "entity_name": "Naidu & Shah Associates",
+      "entity_type": "partnership",
+      "ifsc": "CNRB0770606",
+      "is_commercially_registered": true,
+      "kyc_notes": "Registered entity; activity consistent with declared purpose.",
+      "pan": "XTVFZ9722A",
+      "pep_flag": false,
+      "registry_type": "CHIT_FUND",
+      "risk_category": "medium",
+      "sanctions_flag": false
+    }
+  },
+  "network_accounts": [
+    "ACC-SG3H0134-IN01",
+    "ACC-SG3H0134-IN02"
+  ],
+  "provenance": {
+    "currencies_present": [
+      "INR"
+    ],
+    "has_foreign_currency": false,
+    "has_pep_flag": false,
+    "has_sanctions_flag": false,
+    "pattern_tx_count": 4,
+    "registered_entities_count": 4,
+    "source": "Kaggle IBM AMLworld SCATTER-GATHER attempt",
+    "source_kaggle_attempt_index": 8297,
+    "source_kaggle_pattern": "SCATTER-GATHER",
+    "variant_description": "Chit fund auction prize routed through member accounts to the winning subscriber.",
+    "workbook_gold_evidence_count": 5
+  },
+  "registry_records": {
+    "ACC-SG3H0134-IN01": {
+      "account_id": "ACC-SG3H0134-IN01",
+      "entity_name": "Kulkarni & Menon Associates",
+      "evidence_id": "REGISTRY-ACC-SG3H0134-IN01",
+      "is_registered": true,
+      "registered_since": "2020-04-01",
+      "registration_number": "REGN-0134-IN01",
+      "registry_status": "ACTIVE",
+      "registry_type": "MERCHANT"
+    },
+    "ACC-SG3H0134-IN02": {
+      "account_id": "ACC-SG3H0134-IN02",
+      "entity_name": "Shah Logistics",
+      "evidence_id": "REGISTRY-ACC-SG3H0134-IN02",
+      "is_registered": true,
+      "registered_since": "2010-04-01",
+      "registration_number": "REGN-0134-IN02",
+      "registry_status": "ACTIVE",
+      "registry_type": "MERCHANT"
+    },
+    "ACC-SG3H0134-NS01": {
+      "account_id": "ACC-SG3H0134-NS01",
+      "entity_name": "Thakur & Choudhary Associates",
+      "evidence_id": "REGISTRY-ACC-SG3H0134-NS01",
+      "is_registered": true,
+      "registered_since": "2018-04-01",
+      "registration_number": "REGN-0134-NS01",
+      "registry_status": "ACTIVE",
+      "registry_type": "MERCHANT"
+    },
+    "ACC-SG3H0134-NS02": {
+      "account_id": "ACC-SG3H0134-NS02",
+      "entity_name": "T. Pillai",
+      "evidence_id": "REGISTRY-NONE-ACC-SG3H0134-NS02",
+      "is_registered": false,
+      "registry_status": "NOT_FOUND"
+    },
+    "ACC-SG3H0134-RT00": {
+      "account_id": "ACC-SG3H0134-RT00",
+      "entity_name": "Naidu & Shah Associates",
+      "evidence_id": "REGISTRY-ACC-SG3H0134-RT00",
+      "is_registered": true,
+      "registered_since": "2019-04-01",
+      "registration_number": "REGN-0134-RT00",
+      "registry_status": "ACTIVE",
+      "registry_type": "CHIT_FUND"
+    }
+  },
+  "root_account": "ACC-SG3H0134-RT00",
+  "rule_name": "SCATTER_GATHER",
+  "severity_cost": {
+    "false_close": 10,
+    "false_escalate": 1,
+    "false_request_info": 2
+  },
+  "split": "held_out",
+  "total_amount_inr": "1219900.00",
+  "transactions": [
+    {
+      "amount_inr": "6763.99",
+      "channel": "IMPS",
+      "currency": "INR",
+      "memo": "insurance premium",
+      "receiver_account": "ACC-SG3H0134-RT00",
+      "sender_account": "ACC-SG3H0134-NS01",
+      "timestamp": "2026-05-30T11:17:55Z",
+      "tx_id": "TXN-SG3H0134-017"
+    },
+    {
+      "amount_inr": "159542.30",
+      "channel": "IMPS",
+      "currency": "INR",
+      "memo": "godown bhaada aur transport kharcha",
+      "receiver_account": "ACC-SG3H0134-NS01",
+      "sender_account": "ACC-SG3H0134-IN02",
+      "timestamp": "2026-06-02T01:20:08Z",
+      "tx_id": "TXN-SG3H0134-009"
+    },
+    {
+      "amount_inr": "25998.91",
+      "channel": "IMPS",
+      "currency": "INR",
+      "memo": "electricity bill",
+      "receiver_account": "ACC-SG3H0134-RT00",
+      "sender_account": "ACC-SG3H0134-NS02",
+      "timestamp": "2026-06-05T06:55:43Z",
+      "tx_id": "TXN-SG3H0134-016"
+    },
+    {
+      "amount_inr": "1061200.00",
+      "channel": "NEFT",
+      "currency": "INR",
+      "memo": "Cooperative member pool distribution installment",
+      "receiver_account": "ACC-SG3H0134-IN02",
+      "sender_account": "ACC-SG3H0134-RT00",
+      "timestamp": "2026-06-05T10:00:54Z",
+      "tx_id": "TXN-SG3H0134-012"
+    },
+    {
+      "amount_inr": "158700.00",
+      "channel": "IMPS",
+      "currency": "INR",
+      "memo": "Cooperative member pool distribution installment",
+      "receiver_account": "ACC-SG3H0134-IN01",
+      "sender_account": "ACC-SG3H0134-RT00",
+      "timestamp": "2026-06-05T10:12:41Z",
+      "tx_id": "TXN-SG3H0134-003"
+    },
+    {
+      "amount_inr": "23327.75",
+      "channel": "NEFT",
+      "currency": "INR",
+      "memo": "diesel purchase",
+      "receiver_account": "ACC-SG3H0134-IN02",
+      "sender_account": "ACC-SG3H0134-NS02",
+      "timestamp": "2026-06-07T07:33:13Z",
+      "tx_id": "TXN-SG3H0134-011"
+    },
+    {
+      "amount_inr": "7427.31",
+      "channel": "NEFT",
+      "currency": "INR",
+      "memo": "dukaan kiraya aur maal bhugtan",
+      "receiver_account": "ACC-SG3H0134-NS02",
+      "sender_account": "ACC-SG3H0134-IN01",
+      "timestamp": "2026-06-10T02:05:38Z",
+      "tx_id": "TXN-SG3H0134-002"
+    },
+    {
+      "amount_inr": "49577.23",
+      "channel": "IMPS",
+      "currency": "INR",
+      "memo": "electricity bill",
+      "receiver_account": "ACC-SG3H0134-IN02",
+      "sender_account": "ACC-SG3H0134-NS01",
+      "timestamp": "2026-06-10T12:18:40Z",
+      "tx_id": "TXN-SG3H0134-007"
+    },
+    {
+      "amount_inr": "45490.56",
+      "channel": "IMPS",
+      "currency": "INR",
+      "memo": "staff advance",
+      "receiver_account": "ACC-SG3H0134-NS01",
+      "sender_account": "ACC-SG3H0134-IN02",
+      "timestamp": "2026-06-12T11:55:40Z",
+      "tx_id": "TXN-SG3H0134-004"
+    },
+    {
+      "amount_inr": "3389.82",
+      "channel": "NEFT",
+      "currency": "INR",
+      "memo": "telecom bill",
+      "receiver_account": "ACC-SG3H0134-NS01",
+      "sender_account": "ACC-SG3H0134-IN02",
+      "timestamp": "2026-06-13T17:32:21Z",
+      "tx_id": "TXN-SG3H0134-014"
+    },
+    {
+      "amount_inr": "8368.94",
+      "channel": "IMPS",
+      "currency": "INR",
+      "memo": "dukaan kiraya aur maal bhugtan",
+      "receiver_account": "ACC-SG3H0134-IN02",
+      "sender_account": "ACC-SG3H0134-NS01",
+      "timestamp": "2026-06-13T22:07:01Z",
+      "tx_id": "TXN-SG3H0134-006"
+    },
+    {
+      "amount_inr": "57319.25",
+      "channel": "UPI",
+      "currency": "INR",
+      "memo": "telecom bill",
+      "receiver_account": "ACC-SG3H0134-NS02",
+      "sender_account": "ACC-SG3H0134-RT00",
+      "timestamp": "2026-06-16T10:32:29Z",
+      "tx_id": "TXN-SG3H0134-013"
+    },
+    {
+      "amount_inr": "32581.97",
+      "channel": "UPI",
+      "currency": "INR",
+      "memo": "insurance premium",
+      "receiver_account": "ACC-SG3H0134-NS01",
+      "sender_account": "ACC-SG3H0134-IN01",
+      "timestamp": "2026-06-20T21:49:32Z",
+      "tx_id": "TXN-SG3H0134-005"
+    },
+    {
+      "amount_inr": "20795.37",
+      "channel": "UPI",
+      "currency": "INR",
+      "memo": "staff advance",
+      "receiver_account": "ACC-SG3H0134-NS02",
+      "sender_account": "ACC-SG3H0134-IN01",
+      "timestamp": "2026-06-22T21:42:38Z",
+      "tx_id": "TXN-SG3H0134-008"
+    },
+    {
+      "amount_inr": "53733.46",
+      "channel": "IMPS",
+      "currency": "INR",
+      "memo": "shop rent",
+      "receiver_account": "ACC-SG3H0134-NS02",
+      "sender_account": "ACC-SG3H0134-IN02",
+      "timestamp": "2026-06-25T20:17:30Z",
+      "tx_id": "TXN-SG3H0134-001"
+    },
+    {
+      "amount_inr": "174700.00",
+      "channel": "IMPS",
+      "currency": "INR",
+      "memo": "Cooperative member pool distribution installment",
+      "receiver_account": "ACC-SG3H0134-RT00",
+      "sender_account": "ACC-SG3H0134-IN01",
+      "timestamp": "2026-07-05T10:00:27Z",
+      "tx_id": "TXN-SG3H0134-010"
+    },
+    {
+      "amount_inr": "1085300.00",
+      "channel": "NEFT",
+      "currency": "INR",
+      "memo": "Cooperative member pool distribution installment",
+      "receiver_account": "ACC-SG3H0134-RT00",
+      "sender_account": "ACC-SG3H0134-IN02",
+      "timestamp": "2026-07-05T10:20:03Z",
+      "tx_id": "TXN-SG3H0134-015"
+    }
+  ],
+  "triggered_at": "2026-07-08T10:00:00Z",
+  "variant_seed": 8297
+}
