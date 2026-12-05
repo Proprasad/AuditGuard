@@ -43,7 +43,7 @@ flowchart TB
     LG --> Hooks["Pre-Tool Hooks (Per-Agent RBAC · Policy Bounds · BudgetLedger)<br/>Post-Tool Hooks (Extended PII Masking · Injection Withholding)<br/>LLM boundary: every tool result in one XML-escaped untrusted_data envelope"]
 
     subgraph MCP["4 Typed FastMCP Servers via LangChain MCP Adapters (In-Memory | Streamable HTTP /mcp)"]
-        S1["compliance-kb (READ — Retrieval v2)<br/>167 Passages (147 Reg + 20 Internal SOP) · BM25 + LSA dense (Qdrant or NumPy) + RRF + MiniLM-L-6 cross-encoder + abstention (keyless fallback: weighted reranker)"]
+        S1["compliance-kb (READ — Retrieval v2)<br/>167 Passages (147 Reg + 20 Internal SOP) · BM25 + MiniLM-L6 dense (Qdrant; keyless CI: LSA) + RRF + MiniLM-L-6 cross-encoder + abstention (keyless fallback: weighted reranker)"]
         S2["graph-engine (COMPUTE)<br/>nx.MultiDiGraph + Aggregate-Root Decimal Conservation & Run Diff"]
         S3["bank-records (READ-ONLY)<br/>?mode=ro + query_only + 5s Deadline (<=200 rows) + Counterparty History"]
         S4["case-actions (WRITE - GATED)<br/>Idempotent Draft + Server Verifier + Single-Use HMAC Commit"]
@@ -74,7 +74,7 @@ flowchart TB
 
 **Retrieval decisions (2026-12-05, `docs/audit/RAG_REVIEW.md` §11):**
 - **Lexical arm:** our own BM25 scorer stays. A test proves it equals `rank-bm25` with Lucene IDF, so switching would only add a runtime dependency.
-- **Dense arm:** LSA stays. Learned bi-encoders matched it on the benchmark but turned 4 benign dev cases into `request_info`.
+- **Dense arm (2026-12-05):** `all-MiniLM-L6-v2` (384-d), ingested into Qdrant and searched with HNSW in the Compose stack. It matched LSA on the benchmark but turned 4 benign dev cases into `request_info`; the owner accepted that trade-off. LSA remains the keyless profile for CI, replay and evaluations. There is no fallback: if MiniLM, the cross-encoder or Qdrant is unavailable, the search fails instead of quietly using LSA or NumPy.
 
 ---
 

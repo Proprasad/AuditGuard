@@ -387,6 +387,7 @@ Each encoder replaced the LSA dense arm under the current default (MiniLM-L-6 cr
 - **The decisions get worse.** MiniLM and bge-small each turn the same 4 benign dev cases into `request_info`. bge-m3 does the same to 11 benign cases. There are no new false closes. C0 is unchanged, except for one bge-m3 case that timed out while the model was loading.
 - **Why:** a `close_benign` worksheet must cite a relevant clause, and agents take their citations from the top results of one merged `;` query. With a bi-encoder, one topic fills all five places and the commercial-verification clause drops out, so the verifier rejects the closure.
 - **Decision: keep LSA.** D4 was rejected for the same kind of flip. As a result, no Qdrant cosine collection was created. The guide's "learned embedding" item stays open.
+- **Revised 2026-12-05 (project owner):** MiniLM-L6 became the default dense arm, ingested into Qdrant, accepting the measured flip above. LSA stays the keyless profile for CI and evaluations. See the 2026-12-05b amendment in `docs/preregistration.md`. The same day the silent fallbacks were removed: a missing model or an unreachable Qdrant now fails the search.
 
 ### Two findings about the default profile
 

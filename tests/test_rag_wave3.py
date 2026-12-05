@@ -66,7 +66,7 @@ def test_bm25_matches_rank_bm25_with_lucene_idf() -> None:
 
 def test_rrf_ranks_start_at_one() -> None:
     # With rrf_k = 0, a 0-based rank would divide by zero; 1-based ranks give the top passage 1/1 + 1/1.
-    set_retrieval_override(arm_policy({"rrf_k": 0}))
+    set_retrieval_override(arm_policy({"rrf_k": 0, "dense_encoder": "builtin", "reranker": "weighted"}))
     hits = kb._sync_search_regulations(kb.SearchRegulationsInput(
         query="tipping off prohibition for reporting entities", mode="hybrid_rrf"))
     assert hits.clauses and hits.clauses[0].relevance_score == 1.0
@@ -137,34 +137,37 @@ def test_cross_encoder_scores_only_the_rrf_shortlist(fake_models: None) -> None:
     assert _metric("reranker", "cross-encoder") == before + 1
 
 
-def test_missing_rag_extra_falls_back_to_the_labelled_keyless_path(monkeypatch: Any) -> None:
+def test_missing_rag_extra_fails_closed_instead_of_falling_back(monkeypatch: Any) -> None:
+    """No fallback (2026-12-05): the default profile (MiniLM + cross-encoder) without the [rag] extra fails."""
+    from src.mcp_servers.compliance_kb import RetrievalBackendUnavailable
+
     def unavailable() -> Any:
         raise neural_retrieval.NeuralBackendUnavailable("sentence-transformers not installed")
 
     monkeypatch.setattr(neural_retrieval, "_st", unavailable)
     query = "structuring cash deposits below the reporting threshold"
-    set_retrieval_override(arm_policy({"reranker": "weighted", "abstention_signal": "builtin"}))
-    keyless = _search(query)
-    assert keyless, "an in-domain query that reaches the reranker"
-    set_retrieval_override(arm_policy({}))  # the default profile asks for the cross-encoder
-    before = _metric("reranker", "weighted-fallback")
-    assert _search(query) == keyless, "fallback ranks exactly like the keyless profile"
-    assert _metric("reranker", "weighted-fallback") == before + 1
+    set_retrieval_override(arm_policy({"dense_encoder": "builtin", "reranker": "weighted",
+                                       "abstention_signal": "builtin"}))
+    assert _search(query), "the keyless profile is a configuration, not a fallback, and still works"
+    set_retrieval_override(arm_policy({}))  # the default profile asks for the bi-encoder and the cross-encoder
+    with pytest.raises(RetrievalBackendUnavailable):
+        _search(query)
 
 
-def test_unreachable_qdrant_falls_back_to_numpy(monkeypatch: Any) -> None:
+def test_unreachable_qdrant_fails_closed_instead_of_using_numpy(monkeypatch: Any) -> None:
     from src.config import settings
+    from src.mcp_servers.vector_store import VectorStoreUnavailable
 
     monkeypatch.setattr(settings, "qdrant_url", "http://127.0.0.1:6599")  # nothing listens here
     query = "beneficial ownership identification for companies"
-    set_retrieval_override(arm_policy({"reranker": "weighted", "abstention_signal": "builtin"}))
-    numpy_hits = _search(query)
-    assert numpy_hits
-    set_retrieval_override(arm_policy({"reranker": "weighted", "abstention_signal": "builtin",
-                                       "vector_store": "qdrant"}))
-    before = _metric("vector_store", "numpy-fallback")
-    assert _search(query) == numpy_hits
-    assert _metric("vector_store", "numpy-fallback") == before + 1
+    keyless = {"dense_encoder": "builtin", "reranker": "weighted", "abstention_signal": "builtin"}
+    set_retrieval_override(arm_policy(keyless))
+    assert _search(query), "NumPy exact search when it is the configured vector store"
+    set_retrieval_override(arm_policy({**keyless, "vector_store": "qdrant"}))
+    before = _metric("vector_store", "unavailable")
+    with pytest.raises(VectorStoreUnavailable):
+        _search(query)
+    assert _metric("vector_store", "unavailable") == before + 1
 
 
 # --------------------------------------------------------------------------- adversarial boundaries

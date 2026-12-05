@@ -807,12 +807,15 @@ def test_default_retrieval_backend_is_builtin() -> None:
     assert r.embedding_model and r.reranker_model
 
 
-def test_neural_backend_falls_back_to_builtin_when_rag_extra_missing(monkeypatch: Any) -> None:
+def test_neural_backend_fails_closed_when_rag_extra_missing(monkeypatch: Any) -> None:
+    """No fallback (2026-12-05): a configured neural backend that cannot load fails the search."""
+    import pytest
+
     from src.mcp_servers import compliance_kb, neural_retrieval
 
     idx = compliance_kb.get_regulatory_index()
     query = "structuring cash deposits below the CTR threshold"
-    builtin = [c.clause_id for c in idx.search(query, top_k=5)]
+    assert idx.search(query, top_k=5), "the keyless profile still ranks with its configured LSA arm"
 
     def unavailable(*_a: Any, **_k: Any) -> Any:
         raise neural_retrieval.NeuralBackendUnavailable("sentence-transformers not installed")
@@ -820,7 +823,8 @@ def test_neural_backend_falls_back_to_builtin_when_rag_extra_missing(monkeypatch
     monkeypatch.setattr(neural_retrieval, "get_neural_retriever", unavailable)
     compliance_kb.set_backend_override("neural")
     try:
-        assert [c.clause_id for c in idx.search(query, top_k=5)] == builtin
+        with pytest.raises(compliance_kb.RetrievalBackendUnavailable):
+            idx.search(query, top_k=5)
     finally:
         compliance_kb.set_backend_override(None)
 

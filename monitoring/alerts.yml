@@ -121,13 +121,13 @@ groups:
 
       - alert: RetrievalFallback
         expr: |
-          sum by (component, backend) (increase(auditguard_retrieval_backend_total{backend=~".*fallback"}[10m])) > scalar(max(auditguard_alert_threshold{name="retrieval_fallbacks"}))
+          sum by (component, backend) (increase(auditguard_retrieval_backend_total{backend=~".*fallback|unavailable"}[10m])) > scalar(max(auditguard_alert_threshold{name="retrieval_fallbacks"}))
         for: 1m
         labels:
           severity: warning
         annotations:
           summary: "Regulatory search is served by {{ $labels.backend }}"
-          description: "The configured re-ranker or vector store was not available, so citations come from a weaker ranking."
+          description: "The configured vector store is unavailable (backend=unavailable): regulatory searches fail, there is no fallback ranking."
           runbook: "Check the qdrant container and that the image has the [rag] extra; re-run qdrant-ingest if the collection is missing."
 
       - alert: OfflineFallback

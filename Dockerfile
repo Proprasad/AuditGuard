@@ -25,8 +25,9 @@ RUN pip install --no-cache-dir --extra-index-url https://download.pytorch.org/wh
 RUN useradd -m -u 1000 auditguard && mkdir -p /app/var && chown -R auditguard:auditguard /app
 USER auditguard
 
-# Bake the default reranker into the image so containers never download models at runtime
+# Bake the default reranker and the MiniLM bi-encoder into the image so containers never download models at runtime
 RUN python -c "from sentence_transformers import CrossEncoder; CrossEncoder('cross-encoder/ms-marco-MiniLM-L-6-v2')"
+RUN python -c "from sentence_transformers import SentenceTransformer; SentenceTransformer('sentence-transformers/all-MiniLM-L6-v2')"
 
 EXPOSE 8000 8001 8010 8011 8012 8013
 

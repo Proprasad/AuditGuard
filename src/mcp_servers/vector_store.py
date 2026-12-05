@@ -151,7 +151,6 @@ class QdrantDenseSearch:
 
 
 _SEARCHERS: dict[tuple[int, str, str], QdrantDenseSearch] = {}
-_FALLBACK_WARNED = False
 on_settings_change(_SEARCHERS.clear)
 
 
@@ -178,8 +177,10 @@ def _searcher(index: Any, prefix: str, hnsw_ef: int) -> QdrantDenseSearch:
 
 
 def qdrant_candidates(index: Any, query: str, limit: int, source_type: str) -> Optional[list[tuple[int, float]]]:
-    """Dense candidates from Qdrant, or None to use NumPy exact search (not configured, or a labelled fallback)."""
-    global _FALLBACK_WARNED
+    """Dense candidates from Qdrant, or None when `vector_store` is not `qdrant` (NumPy exact search by config).
+
+    No fallback (owner, 2026-12-05): when Qdrant is configured but unreachable or not ingested, the search fails with
+    VectorStoreUnavailable instead of quietly using NumPy."""
     cfg = retrieval_settings()
     if cfg.vector_store != "qdrant":
         return None
@@ -187,10 +188,10 @@ def qdrant_candidates(index: Any, query: str, limit: int, source_type: str) -> O
         hits = _searcher(index, cfg.qdrant_collection_prefix, cfg.qdrant_hnsw_ef).search(query, limit, source_type)
     except _fallback_errors() as exc:
         _SEARCHERS.clear()
-        if not _FALLBACK_WARNED:
-            logger.warning("retrieval.vector_store=qdrant unavailable (%s); using NumPy exact search", exc)
-            _FALLBACK_WARNED = True
-        RETRIEVAL_BACKEND_TOTAL.labels(component="vector_store", backend="numpy-fallback").inc()
-        return None
+        logger.error("retrieval.vector_store=qdrant unavailable: %s", exc)
+        RETRIEVAL_BACKEND_TOTAL.labels(component="vector_store", backend="unavailable").inc()
+        if isinstance(exc, VectorStoreUnavailable):
+            raise
+        raise VectorStoreUnavailable(f"qdrant unavailable: {exc}") from exc
     RETRIEVAL_BACKEND_TOTAL.labels(component="vector_store", backend="qdrant").inc()
     return hits

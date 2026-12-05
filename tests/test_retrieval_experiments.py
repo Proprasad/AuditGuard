@@ -45,7 +45,7 @@ def test_wave2_defaults_keyless_profile_and_wave1_base() -> None:
         "cross-encoder/ms-marco-MiniLM-L-6-v2", 30, "reranker", "0.13")
     assert (r.use_domain_concepts, r.keep_short_number_tokens, r.vector_store) == (False, False, "numpy"), \
         "D2 shipped; D4 not shipped (it changed rule-engine retrieval on dev cases)"
-    assert r.dense_encoder == "builtin" and r.decomposition.separators == (";",)
+    assert r.dense_encoder == "sentence-transformers/all-MiniLM-L6-v2" and r.decomposition.separators == (";",)
     keyless = retrieval_settings()  # tests run RETRIEVAL_PROFILE=keyless (conftest), like evals and CI
     assert (keyless.reranker, keyless.abstention_signal, keyless.vector_store) == ("weighted", "builtin", "numpy")
     assert keyless.use_domain_concepts is False, "D2 applies to the keyless profile too"
@@ -71,7 +71,7 @@ def test_reranker_none_is_plain_rrf_order() -> None:
     q = "structuring cash deposits below the reporting threshold"
     rrf = _search(q, mode="hybrid_rrf")
     assert rrf, "an in-domain query that reaches ranking"
-    set_retrieval_override(arm_policy({"reranker": "none"}))
+    set_retrieval_override(arm_policy({"reranker": "none", "dense_encoder": "builtin"}))
     assert _search(q, mode="hybrid_rrf_rerank") == rrf
 
 
@@ -84,7 +84,8 @@ def test_short_number_tokens_are_kept_only_when_enabled() -> None:
 
 def test_doc_family_filter_restricts_to_the_named_family_and_falls_back() -> None:
     assert doc_family_filter("RBI KYC periodic updation") == ()  # off by default
-    set_retrieval_override(arm_policy({"query_filter": "doc_family_rules"}))
+    set_retrieval_override(arm_policy({"query_filter": "doc_family_rules", "dense_encoder": "builtin",
+                                       "reranker": "weighted"}))
     assert doc_family_filter("FIU-IND red flags for cash") == ("FIU-IND-",)
     assert set(doc_family_filter("PMLA and RBI obligations")) == {"RBI-", "PMLA-"}
     hits = _search("RBI periodic updation of customer due diligence")
@@ -126,6 +127,10 @@ def test_frozen_split_is_stratified_and_matches_the_benchmark() -> None:
 
 
 def test_r0_default_arm_reproduces_the_shipped_pipeline() -> None:
+    import pytest
+
+    # The shipped default (MiniLM + cross-encoder) has no fallback since 2026-12-05: it needs the [rag] extra.
+    pytest.importorskip("sentence_transformers")
     arm = load_arm(ARMS / "R0-hybrid_rrf_rerank.yaml")
     assert arm["retrieval"] == {} and arm["mode"] == kb.DEFAULT_RETRIEVAL_MODE
     run = run_arm(arm, [{"query_id": "q", "query": "tipping off prohibition for reporting entities",
@@ -154,7 +159,7 @@ def test_labelled_compound_set_measures_decomposition(tmp_path: Path) -> None:
            "query": "How many working days to file an STR; may the customer be told a report was filed?"}
     labelled.write_text(json.dumps(row) + "\n")
     keyless = tmp_path / "keyless.yaml"
-    keyless.write_text("retrieval: {reranker: weighted, abstention_signal: builtin}\n")
+    keyless.write_text("retrieval: {dense_encoder: builtin, reranker: weighted, abstention_signal: builtin}\n")
     out = run_experiments([keyless], baseline_path=keyless, bench=labelled)["arms"]["keyless"]
     assert out["summary"]["test"]["n_answerable"] == 1 and set(out["vs_baseline"]) == {"test"}
     assert list(out["summary"]["test"]["by_type"]) == ["compound"]

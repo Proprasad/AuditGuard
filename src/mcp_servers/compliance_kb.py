@@ -57,8 +57,16 @@ mcp = FastMCP(
 
 
 logger = logging.getLogger("auditguard.compliance_kb")
+
+
+class RetrievalBackendUnavailable(RuntimeError):
+    """A configured retrieval model (bi-encoder or cross-encoder) cannot be loaded. There is no fallback: the search
+    fails, so a run can never silently rank with a different backend than the one configured (owner, 2026-12-05)."""
+
+
+# LSA attributes, built on first use only. With a learned dense encoder configured they are never built.
+_LSA_ATTRS = frozenset({"feat_to_col", "vec_idf", "svd_proj", "doc_dense_matrix", "tfidf_unit"})
 _BACKEND_OVERRIDE: str | None = None
-_NEURAL_WARNED = False
 _LAST_RANKER: ContextVar[str] = ContextVar("auditguard_last_ranker", default="none")
 
 
@@ -107,7 +115,15 @@ class HybridRegulatoryIndex:
             for t in set(toks):
                 self.doc_freqs[t] += 1
         self.avgdl = sum(self.doc_lens) / self.n_docs if self.doc_lens else 1.0
-        self._build_dense_svd_index(dense_dim or retrieval_settings().dense_dim)
+        # LSA is the dense arm only when `dense_encoder: builtin` (the keyless CI profile). It is built lazily on first
+        # use, so the default profile (MiniLM in Qdrant) never builds it and cannot fall back to it.
+        self._dense_dim = dense_dim or retrieval_settings().dense_dim
+
+    def __getattr__(self, name: str) -> Any:
+        if name in _LSA_ATTRS:
+            self._build_dense_svd_index(self._dense_dim)
+            return object.__getattribute__(self, name)
+        raise AttributeError(name)
 
     def _build_dense_svd_index(self, dense_dim: int) -> None:
         raw_vecs = [
@@ -303,8 +319,10 @@ class HybridRegulatoryIndex:
             return [], True, f"No passages available for source_type={source_type!r}, as_of_date={as_of_date!r}."
         q_toks = _content_tokens(query)
         bm25_all, matched_terms = self.bm25_scores_all(query)
-        dense_all = self.dense_scores_all(query)
         neural = self._neural()
+        # The configured dense arm only: a learned encoder when one is configured, LSA only in the keyless profile.
+        uses_encoder = neural is not None and neural.has_encoder
+        dense_all = neural.dense_scores_all(query) if uses_encoder else self.dense_scores_all(query)
         best_bm25_idx = max(allowed, key=lambda i: bm25_all[i])
         top_bm25 = bm25_all[best_bm25_idx]
         top_dense = max((dense_all[i] for i in allowed), default=0.0)
@@ -323,8 +341,6 @@ class HybridRegulatoryIndex:
             hits = [(i, round(bm25_all[i] / denom, 4)) for i in ranked if bm25_all[i] > 0]
             return [self.clauses[i].model_copy(update={"relevance_score": s}) for i, s in hits], False, ""
 
-        if neural is not None and neural.has_encoder:  # abstention above stays on the calibrated builtin signals
-            dense_all = neural.dense_scores_all(query)
         stored = qdrant_candidates(self, query, max(top_k, retrieval_settings().top_k_dense), source_type)
         if stored is not None:  # dense candidates from the vector store (same IDs as NumPy exact search: RAG R8)
             dense_all = [0.0] * len(self.clauses)
@@ -396,8 +412,7 @@ class HybridRegulatoryIndex:
         return final, ""
 
     def _neural(self) -> Any:
-        """The cached neural models in use, or None (builtin path; one warning when the [rag] extra is missing)."""
-        global _NEURAL_WARNED
+        """The cached neural models in use, or None when none is configured (keyless profile). Fails closed."""
         encoder, reranker = _neural_models()
         if encoder is None and reranker is None:
             return None
@@ -411,10 +426,10 @@ class HybridRegulatoryIndex:
                 cfg.embedding_doc_prefix,
             )
         except neural_retrieval.NeuralBackendUnavailable as exc:
-            if not _NEURAL_WARNED:
-                logger.warning("retrieval.backend=neural unavailable (%s); using the builtin path", exc)
-                _NEURAL_WARNED = True
-            return None
+            logger.error("configured retrieval models unavailable (encoder=%s, reranker=%s): %s", encoder, reranker, exc)
+            raise RetrievalBackendUnavailable(
+                f"configured retrieval models unavailable (encoder={encoder}, reranker={reranker}): {exc}"
+            ) from exc
 
     def search(
         self,
