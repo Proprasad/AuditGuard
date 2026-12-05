@@ -1,6 +1,6 @@
 # AuditGuard v3 CI, Replay, Evaluation & Run Targets (`make verify`, `make replay`, `make start`, `make stop`, ...).
 
-.PHONY: verify eval-gate replay report retrieval-bench ingest-corpus data data-v3 graphs experiment-log eval-e1 eval-e2 eval-e3 eval-e4 start stop start-local stop-local start-tracing stop-tracing alert-tests catalogue
+.PHONY: verify eval-gate replay report reports retrieval-bench ingest-corpus data data-v3 graphs experiment-log eval-e1 eval-e2 eval-e3 eval-e4 start stop start-local stop-local start-tracing stop-tracing alert-tests catalogue
 
 PYTHON ?= python
 
@@ -27,6 +27,10 @@ report:
 # Retrieval benchmark on the one shipped pipeline (MiniLM in Qdrant + cross-encoder) and its single-arm baselines.
 retrieval-bench:
 	$(PYTHON) -m src.cli retrieval-bench --report
+
+# AML Investigation Disposition Reports for every investigation in the local DB (runs/ is git-ignored).
+reports:
+	$(PYTHON) -m src.cli reports export --all --format html --out runs/reports
 
 # Load the corpus into a Qdrant server (idempotent). Compose runs this as the qdrant-ingest service; the embedded
 # default (QDRANT_URL=:memory:) is filled by compliance-kb itself.

@@ -54,7 +54,7 @@ AuditGuard never autonomously files STRs or freezes accounts; every committed ca
   - `config/reflexion_playbook.json`: Frozen Reflexion lessons.
 
 ### Application Modules (`src/`)
-- `src/cli.py`: Typer CLI entrypoint (`auditguard` / `python -m src.cli` — commands: `generate-data`, `investigate`, `retrieval-bench`, `serve`).
+- `src/cli.py`: Typer CLI entrypoint (`auditguard` / `python -m src.cli` — commands: `generate-data`, `investigate`, `retrieval-bench`, `serve`, and the `lessons`, `corpus`, `labels` and `reports` groups; `reports export` writes AML Investigation Disposition Reports).
 - `src/config.py`: `Settings` (`BaseSettings`), `get_policy()` (`PolicyConfig` loader), fail-fast `validate_startup()`.
 - `src/models.py`: Strict Pydantic v2 domain models (`StrictModel`, `Alert`, `FundFlowPath`, `DispositionWorksheet`, `InvestigationState`, API request/response schemas).
 - `src/agent/`:
@@ -68,7 +68,8 @@ AuditGuard never autonomously files STRs or freezes accounts; every committed ca
 - `src/core/`: Pure deterministic safety & math core — `canonical.py` (Decimal types & SHA-256 hashing), `policy.py` (`PolicyConfig`, `BudgetLedger`), `graph_math.py` (`nx.MultiDiGraph` & aggregate-root flow conservation), `corroboration.py`, `adapters.py`, `scoring.py`, `verifier.py`, `verifier_patterns.py`.
 - `src/guardrails/`: `hooks.py` (RBAC tool allow-lists, pre/post MCP hooks, LLM-boundary `<untrusted_data>` envelope), `guardrails.py` (prompt-injection, tipping-off & PII defenses). The verifier lives in `src/core/verifier.py`.
 - `src/mcp_servers/`: 4 FastMCP servers (`bank_records.py`, `graph_engine.py`, `compliance_kb.py`, `case_actions.py`), `client.py` (inprocess/HTTP dispatcher), `http_auth.py`.
-- `src/api/`: Thin HTTP layer — `main.py` (FastAPI app, lifespan, middleware, static mount), `auth.py` (JWT & revocation), `users.py`, `ratelimit.py`, `metrics.py`, `deps.py`, `routes/{ui,data,investigations}.py`, `services/{runner,approval,threads,erasure}.py`.
+- `src/api/`: Thin HTTP layer — `main.py` (FastAPI app, lifespan, middleware, static mount), `auth.py` (JWT & revocation), `users.py`, `ratelimit.py`, `metrics.py`, `deps.py`, `routes/{ui,data,investigations,reports}.py`, `services/{runner,approval,threads,erasure}.py`.
+- `src/reporting/`: AML Investigation Disposition Report: read-only builder (`builder.py`, `repo.py`, `audit_trail.py`) -> `DispositionReport` (`models.py`) -> renderers (`render_html.py`, `register.py`), plus the human-entered reassignment / STR filing rules (`records.py`, persisted by `src/db/report_repo.py`). No LLM or network calls; the hashed worksheet payload is untouched (`docs/audit/DISPOSITION_REPORT_PLAN.md`).
 - `src/db/`: `database.py` (SQLite schema and migrations, read-only / table-scoped connections, checkpoints, events, audit logs), `case_repo.py`, `read_repo.py`, `seeder.py`.
 - `src/memory/store.py`, `backend.py`, `migration.py` & `src/reflexion/loop.py`: long-term memory policies over the LangGraph store (namespaces `subject_history`, `entity_profiles`, `lessons`), the one-time copy from the legacy SQL tables, and the Reflexion loop.
 - `src/observability/`: `loki_shipper.py` and `redaction.py`.

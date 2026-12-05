@@ -62,6 +62,13 @@ Status as of 2026-12-04.
   - Done when: the screenshot is saved under `docs/submission/` and its path is cited in the report.
 - [ ] **Capture one Prometheus alert firing**, once the audit Wave 1 alerts are deployed. Stop an MCP container under `make start` and screenshot the alert in Grafana. (A machine-captured one is in `docs/audit/evidence/alert_mcp_server_down.png`; a person still confirms it.)
 
+## Disposition report (Prompt 20; `docs/audit/DISPOSITION_REPORT_PLAN.md`)
+
+- [ ] **Confirm the regulatory-category list** (`config/models.yaml -> reporting.regulatory_categories`: STR, CTR, NTR, CBWTR, CCR, NOT_REPORTABLE) against current FIU-IND reporting formats. Until then it is marked unverified.
+- [ ] **Confirm the STR filing-timeline clause** `PMLR-2005-R8-P02` (PML Rules, Rule 8(2)) against the official text. The report cites it next to the elapsed days and states no deadline itself.
+- [ ] **Decide on the `request_info` wording**: is "Resolved - pending information (RFI)" acceptable on the report?
+- [ ] **Decide whether a reassigned owner may approve.** The commit check bars only the requester and the last editor; the report warns when the approver is also the (reassigned) investigator.
+
 ## Everyone
 
 - [ ] Fill in the AI-tools statement and sign `docs/CONTRIBUTIONS.md`.

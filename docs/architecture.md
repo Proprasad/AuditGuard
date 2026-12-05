@@ -72,6 +72,23 @@ flowchart TB
 | **Presentation & API** | [main.py](../src/api/main.py), [auth.py](../src/api/auth.py), [users.py](../src/api/users.py), [ratelimit.py](../src/api/ratelimit.py), `src/api/routes/*`, `src/api/services/*` | Modular FastAPI routers, PBKDF2 login, HS256 JWT RBAC (`analyst`, `senior_reviewer`, `admin`) with `jti` logout revocation, read-only SSE replay, restricted edits, atomic single-winner approval (`409 INTERRUPT_NOT_ACTIVE` fail-closed), and transactional Right-to-Erasure. | `AUTH_REQUIRED=true` by default; `reviewer_id` derived strictly from `jwt.sub`; `/metrics` bearer-token protected. |
 | **Evaluation, Judge & Reporting** | [run_eval.py](../eval/run_eval.py), [red_team_runner.py](../eval/red_team_runner.py), [retrieval_eval.py](../eval/retrieval_eval.py), [judge.py](../eval/judge.py), [calibration.py](../eval/calibration.py), [stats.py](../eval/stats.py), [verify_gates.py](../eval/verify_gates.py), [report.py](../eval/report.py) | YAML-honoured concurrent E1–E4 harness, Wilson & 10k cluster-bootstrap 95% CIs, exact McNemar, anti-shortcut baselines, cross-family Gemini judge (`G1`–`G7`), CI zero-drift & smoke-replay gates, and programmatic `docs/evaluation_report.md` generation from `summary.json` only. | Held-out gold labels stripped before passing cases to agents; missing YAML metrics raise `NotImplementedError` / `VerificationGateError`. |
 
+| **Disposition Reporting** | [builder.py](../src/reporting/builder.py), [repo.py](../src/reporting/repo.py), [audit_trail.py](../src/reporting/audit_trail.py), [records.py](../src/reporting/records.py), [render_html.py](../src/reporting/render_html.py), [register.py](../src/reporting/register.py), [reports.py](../src/api/routes/reports.py), [report_repo.py](../src/db/report_repo.py) | Read-side builder (DB, read-only) -> `DispositionReport` (ten fields, computed DRAFT / DECIDED / FINAL status, report hash) -> renderers (JSON, printable HTML, register JSON / CSV, `auditguard reports export`). Human-entered reassignment and STR filing records (append-only, audited). | No LLM or network call; renderers never query the DB; the hashed worksheet payload is untouched; every stored value HTML-escaped, CSV cells formula-guarded; viewing needs `analyst`, writes need `senior_reviewer` with identity from the JWT. |
+
+**Disposition report: field-to-source map** (details and mapping tables: `docs/audit/DISPOSITION_REPORT_PLAN.md`)
+
+| # | Field | Source |
+|---|---|---|
+| 1 | Alert ID | `thread_checkpoints.alert_id` (+ thread, worksheet, case ID, mode) |
+| 2 | Alert Type | `alerts.rule_triggered` -> `reporting.alert_categories` (config); PEP / sanctions / KYC-tier flags of network customers as secondary flags |
+| 3 | Risk Score | alert risk level (fixed HIGH at intake, labelled so) and the worksheet `confidence_score` (not calibrated, labelled so) |
+| 4 | Disposition Decision | AI recommendation (terminal event), final recommendation (current worksheet), human decision (`cases` / rejected worksheet) -> outcome table |
+| 5 | Decision Rationale | worksheet rationale with provenance (AI-drafted, analyst-edited from the edit audit row), analyst and reviewer notes, verified citations, evidence IDs |
+| 6 | Investigator Assigned | latest `investigation_assignments` row, else the `investigation_requested` audit actor; approver from the case or rejection; four-eyes warnings |
+| 7 | Resolution Date | `cases.committed_at` (UTC and IST) or the rejection timestamp |
+| 8 | SAR / STR filed | latest `str_filings` row (human-entered); conditional on `escalate_str` |
+| 9 | Regulatory Category | the filing row's category, from `reporting.regulatory_categories` (config, unverified) |
+| 10 | Audit Notes | timeline from `audit_logs`, `investigation_events`, `approval_tokens`, worksheet, case, assignments, filings, erasure; overrides; integrity line |
+
 **Retrieval decisions (2026-12-05, `docs/audit/RAG_REVIEW.md` §11):**
 - **Lexical arm:** our own BM25 scorer stays. A test proves it equals `rank-bm25` with Lucene IDF, so switching would only add a runtime dependency.
 - **Dense arm (2026-12-05):** `all-MiniLM-L6-v2` (384-d), ingested into Qdrant and searched with HNSW in the Compose stack. It matched LSA on the benchmark but turned 4 benign dev cases into `request_info`; the owner accepted that trade-off. Since the follow-up the same day it is the only pipeline: CI, replay, evaluations and tests run it too, with embedded Qdrant (`QDRANT_URL=:memory:`) outside Compose. There is no fallback: if MiniLM, the cross-encoder or Qdrant is unavailable, the search fails instead of quietly using LSA or NumPy.

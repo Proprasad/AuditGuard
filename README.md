@@ -87,8 +87,9 @@ python -m src.cli lessons freeze --reviewer "<you>"
 # MCP tool catalogue (docs/tool_catalogue.md is generated; a test fails if it is stale)
 make catalogue
 
-# Retrieval with the optional neural backend (needs: pip install -e ".[rag]")
-python -m src.cli retrieval-bench --report --backend neural
+# AML Investigation Disposition Reports (read-only; confidential: keep the output out of git, runs/ is ignored)
+python -m src.cli reports export --all --format html --out runs/reports   # or --thread <id>, --format json|csv
+make reports
 
 # Single-alert CLI investigation (supports --llm live|record|replay|offline and --cassette)
 python -m src.cli investigate ALT-2026-0412 --mode c1_single --llm replay --cassette eval/cassettes/e1_smoke_10.jsonl
