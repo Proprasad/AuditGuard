@@ -136,6 +136,15 @@ CREATE TABLE IF NOT EXISTS reflexion_playbook (
     reviewer_rationale TEXT DEFAULT '', created_at TEXT NOT NULL
 );
 CREATE TABLE IF NOT EXISTS system_flags (flag_key TEXT PRIMARY KEY, flag_value TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS investigation_assignments (
+    assignment_id INTEGER PRIMARY KEY AUTOINCREMENT, thread_id TEXT NOT NULL, assignee TEXT NOT NULL,
+    previous_assignee TEXT, assigned_by TEXT NOT NULL, reason TEXT NOT NULL DEFAULT '', assigned_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS str_filings (
+    filing_id INTEGER PRIMARY KEY AUTOINCREMENT, case_id TEXT NOT NULL, filed TEXT NOT NULL CHECK (filed IN ('Y', 'N')),
+    filing_reference TEXT, filed_on TEXT, regulatory_category TEXT, category_reason TEXT, not_filed_reason TEXT,
+    recorded_by TEXT NOT NULL, recorded_at TEXT NOT NULL, supersedes_filing_id INTEGER
+);
 CREATE INDEX IF NOT EXISTS idx_txn_from ON transactions(from_account_id, txn_timestamp);
 CREATE INDEX IF NOT EXISTS idx_txn_to ON transactions(to_account_id, txn_timestamp);
 CREATE INDEX IF NOT EXISTS idx_audit_thread ON audit_logs(thread_id);
@@ -144,6 +153,9 @@ CREATE UNIQUE INDEX IF NOT EXISTS ux_worksheet_thread_revision
     ON worksheets(thread_id, revision) WHERE thread_id IS NOT NULL;
 CREATE INDEX IF NOT EXISTS idx_approval_worksheet ON approval_tokens(worksheet_id);
 CREATE INDEX IF NOT EXISTS idx_events_thread ON investigation_events(thread_id, event_id);
+CREATE INDEX IF NOT EXISTS idx_assignments_thread ON investigation_assignments(thread_id, assignment_id);
+CREATE INDEX IF NOT EXISTS idx_str_filings_case ON str_filings(case_id, filing_id);
+CREATE INDEX IF NOT EXISTS idx_audit_case ON audit_logs(case_id);
 """
 
 

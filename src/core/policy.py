@@ -19,6 +19,7 @@ import yaml
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator, model_validator
 
 from src.core.canonical import to_decimal, to_money, to_ratio, to_usd
+from src.core.reporting_policy import ReportingPolicy
 
 
 class PolicyConfigError(ValueError):
@@ -335,6 +336,7 @@ class PolicyConfig(_Strict):
     query_typology: QueryTypology
     lesson_retrieval: LessonRetrieval
     c0_fixed: C0FixedConfig = Field(default_factory=C0FixedConfig)
+    reporting: ReportingPolicy = Field(default_factory=ReportingPolicy)
 
     @model_validator(mode="after")
     def _models_allowed(self) -> PolicyConfig:

@@ -188,7 +188,7 @@ def update_worksheet_content(worksheet_id: str, new_content: dict[str, Any], edi
     new_sha = canonical_sha256(new_content)
     with get_scoped_db(CASE_WRITE_TABLES) as conn:
         row = conn.execute(
-            "SELECT status, payload_hash, thread_id, revision FROM worksheets WHERE worksheet_id = ?",
+            "SELECT status, payload_hash, thread_id, revision, content_json FROM worksheets WHERE worksheet_id = ?",
             (worksheet_id,),
         ).fetchone()
         if row is None:
@@ -214,10 +214,25 @@ def update_worksheet_content(worksheet_id: str, new_content: dict[str, Any], edi
             row["thread_id"] or "edit",
             "worksheet_edited_hash_invalidated",
             editor_id,
-            {"worksheet_id": worksheet_id, "previous_hash": row["payload_hash"], "new_hash": new_sha},
+            {"worksheet_id": worksheet_id, "previous_hash": row["payload_hash"], "new_hash": new_sha,
+             **edit_provenance(json.loads(row["content_json"]), new_content)},
             new_sha,
         )
     return {"worksheet_id": worksheet_id, "previous_hash": row["payload_hash"], "payload_hash": new_sha}
+
+
+_EDITABLE = ("recommended_disposition", "recommendation_rationale", "analyst_notes")
+
+
+def edit_provenance(old: dict[str, Any], new: dict[str, Any]) -> dict[str, Any]:
+    """What an analyst edit changed, kept in the audit row (outside the hashed worksheet) for the disposition report."""
+    return {
+        "fields_changed": [f for f in _EDITABLE if old.get(f) != new.get(f)],
+        "previous_disposition": old.get("recommended_disposition"),
+        "new_disposition": new.get("recommended_disposition"),
+        "previous_rationale": old.get("recommendation_rationale"),
+        "previous_analyst_notes": old.get("analyst_notes"),
+    }
 
 
 def issue_approval_token(

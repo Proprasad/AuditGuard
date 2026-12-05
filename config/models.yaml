@@ -359,3 +359,29 @@ query_typology:
   multi_tier_min_hops: 4
   fee_skim_min_retention_pct: "5.0"
   staggered_min_span_days: 10
+
+# AML Investigation Disposition Report (src/reporting/; docs/audit/DISPOSITION_REPORT_PLAN.md). Owned by compliance.
+reporting:
+  # alerts.rule_triggered -> closed alert category + typology label. Unmapped rules report as OTHER (logged).
+  alert_categories:
+    SCATTER_GATHER: {category: TRANSACTION_MONITORING, typology: "scatter-gather"}
+    SCATTER_GATHER_900K: {category: TRANSACTION_MONITORING, typology: "scatter-gather (INR 9 lakh threshold)"}
+    SCATTER_GATHER_1250K: {category: TRANSACTION_MONITORING, typology: "scatter-gather (INR 12.5 lakh threshold)"}
+    SCATTER_GATHER_STRUCTURING_10L:
+      category: TRANSACTION_MONITORING
+      typology: "scatter-gather structuring (below INR 10 lakh)"
+  # FIU-IND reporting buckets a human records with the STR filing decision. NOT verified against current FIU-IND
+  # reporting formats: a human must confirm the list (docs/audit/HUMAN_TASKS.md).
+  regulatory_categories:
+    STR: "Suspicious transaction report"
+    CTR: "Cash transaction report"
+    NTR: "Non-profit organisation transaction report"
+    CBWTR: "Cross-border wire transfer report"
+    CCR: "Counterfeit currency report"
+    NOT_REPORTABLE: "No FIU-IND report required"
+  str_regulatory_category: "STR"
+  # Corpus passage on the STR filing timeline (PML Rules, Rule 8(2)); cited next to the days elapsed, never restated.
+  str_timeline_passage: "PMLR-2005-R8-P02"
+  filing_reference_max_length: 64
+  display_utc_offset_minutes: 330  # Asia/Kolkata
+  display_timezone_label: "IST"
