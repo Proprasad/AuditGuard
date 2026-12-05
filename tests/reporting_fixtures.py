@@ -16,10 +16,11 @@ from src.db.database import append_audit_log, append_event, get_db, save_checkpo
 from src.models import DispositionDecision, DispositionWorksheet, Hypothesis, HypothesisLabel
 
 
-def first_alert() -> dict[str, Any]:
+def first_alert(offset: int = 0) -> dict[str, Any]:
     with get_db() as conn:
         row = conn.execute(
-            "SELECT alert_id, seed_account_id, rule_triggered, initial_amount_inr FROM alerts ORDER BY alert_id LIMIT 1"
+            "SELECT alert_id, seed_account_id, rule_triggered, initial_amount_inr FROM alerts ORDER BY alert_id "
+            "LIMIT 1 OFFSET ?", (offset,)
         ).fetchone()
     return dict(row)
 
@@ -53,8 +54,9 @@ def make_thread(
     rationale: str = "Funds scatter from the root and consolidate along multi-hop paths (synthetic fixture).",
     with_worksheet: bool = True,
     rule: Optional[str] = None,
+    alert_offset: int = 0,
 ) -> dict[str, Any]:
-    alert = first_alert()
+    alert = first_alert(alert_offset)
     if rule is not None:
         with get_db() as conn:
             conn.execute("UPDATE alerts SET rule_triggered = ? WHERE alert_id = ?", (rule, alert["alert_id"]))

@@ -155,8 +155,8 @@ async def validation_handler(_request: Request, exc: RequestValidationError) -> 
 
 
 from src.api.deps import STATIC_DIR  # noqa: E402
-from src.api.routes import data, investigations, ui  # noqa: E402
+from src.api.routes import data, investigations, reports, ui  # noqa: E402
 
 app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
-for _router in (ui.router, data.router, investigations.router):
+for _router in (ui.router, data.router, investigations.router, reports.router):
     app.include_router(_router)

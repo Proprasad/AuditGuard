@@ -28,6 +28,11 @@ from tests import reporting_fixtures as fx
 NOW = datetime(2026, 12, 10, 12, 0, tzinfo=timezone.utc)
 
 
+
+def _today() -> date:
+    return datetime.now(timezone.utc).date()
+
+
 def _report(f: dict[str, Any], now: datetime = NOW) -> DispositionReport:
     return build_disposition_report(f["thread_id"], now)
 
@@ -73,7 +78,8 @@ def test_analyst_edit_that_changes_the_disposition_is_an_override_with_provenanc
     assert kinds == ["analyst_changed_disposition"]
     blocks = {b.provenance: b for b in r.rationale.blocks}
     assert blocks["AI-drafted"].text == "Original AI rationale (synthetic)."
-    assert blocks["Analyst-edited"].text == "Analyst rationale (synthetic)." and blocks["Analyst-edited"].author == "admin"
+    edited = blocks["Analyst-edited"]
+    assert edited.text == "Analyst rationale (synthetic)." and edited.author == "admin"
     edit_ev = next(e for e in r.audit_notes.timeline if e.event.startswith("Analyst edit"))
     assert "escalate_str -> request_info" in edit_ev.detail and "recommended_disposition" in edit_ev.detail
 
@@ -125,7 +131,7 @@ def test_committed_escalation_without_filing_is_decided_and_str_pending() -> Non
 def test_filing_y_with_reference_makes_the_report_final() -> None:
     f = fx.make_thread()
     fx.commit(f)
-    _filing(f, filed="Y", filing_reference=" FIU-SYNTH-0001 ", filed_on=date.today(), regulatory_category="STR")
+    _filing(f, filed="Y", filing_reference=" FIU-SYNTH-0001 ", filed_on=_today(), regulatory_category="STR")
     r = _report(f)
     assert r.status.value == "FINAL" and r.str_filing.status == "filed"
     assert r.str_filing.filing_reference == "FIU-SYNTH-0001"  # trimmed
@@ -243,7 +249,7 @@ def test_assignment_and_filing_writes_are_audited_and_corrections_append() -> No
     records.reassign(f["thread_id"], records.AssignmentRequest(assignee="reviewer", reason="leave cover"), "admin")
     fx.commit(f, reviewer="admin")
     _filing(f, filed="N", not_filed_reason="Synthetic first entry.")
-    _filing(f, filed="Y", filing_reference="FIU-SYNTH-2", filed_on=date.today(), regulatory_category="STR")
+    _filing(f, filed="Y", filing_reference="FIU-SYNTH-2", filed_on=_today(), regulatory_category="STR")
     with get_db() as conn:
         events = [r[0] for r in conn.execute("SELECT event_type FROM audit_logs WHERE thread_id = ? ORDER BY log_id",
                                              (f["thread_id"],)).fetchall()]
@@ -275,7 +281,7 @@ def test_filing_rules_are_enforced(disposition: str, kw: dict[str, Any], code: s
     f = fx.make_thread(disposition=disposition)
     fx.commit(f)
     if kw.get("filed_on") == "today":
-        kw["filed_on"] = date.today()
+        kw["filed_on"] = _today()
     with pytest.raises(records.RecordError) as err:
         _filing(f, **kw)
     assert err.value.code == code and err.value.status_code == 422

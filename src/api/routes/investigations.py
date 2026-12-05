@@ -4,8 +4,6 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import AsyncGenerator
-from decimal import Decimal
-import html
 import json
 import logging
 import time
@@ -27,10 +25,10 @@ from src.api.deps import (
 from src.api.metrics import FIRST_SSE_EVENT
 from src.api.services import approval as approval_service
 from src.api.services import runner
+from src.api.routes.reports import report_html_response
 from src.api.services.erasure import ErasureBlocked, ErasureIncomplete, erase_customer
 from src.api.services.threads import get_thread, graph_path, thread_view
 from src.config import get_policy, settings
-from src.core.canonical import NumericError, to_confidence
 from src.db.database import list_checkpoints, read_events
 from src.models import (
     Alert,
@@ -235,75 +233,10 @@ async def get_investigation_state(thread_id: str, principal: Principal = ANALYST
     return {**thread, "graph_path": path, "trace_id": trace_id, "trace_url": trace_url}
 
 
-def _render_report_html(thread_id: str, rec: dict[str, Any]) -> str:
-    st = rec.get("state", {})
-    ws = st.get("worksheet") or {}
-    fs = st.get("flow_summary") or {}
-
-    try:
-        conf_pct = int((to_confidence(ws.get("confidence_score", 0)) * Decimal(100)).quantize(Decimal("1")))
-    except NumericError:
-        conf_pct = 0
-
-    def esc(s: Any) -> str:
-        return html.escape(str(s or ""))
-
-    paths_rows = "".join(
-        f"<tr><td>{esc(p.get('path_id'))}</td><td>{esc(' -> '.join(p.get('nodes', [])))}</td>"
-        f"<td>{esc(p.get('hop_count'))}</td><td>INR {esc(p.get('total_outflow_inr'))}</td>"
-        f"<td>INR {esc(p.get('total_consolidated_inr'))}</td><td>{esc(p.get('retention_pct'))}%</td></tr>"
-        for p in ws.get("candidate_paths", [])
-    )
-    cites_html = ", ".join(f"<code>{esc(c)}</code>" for c in ws.get("regulatory_citations", []))
-    return (
-        "<!DOCTYPE html><html lang='en'><head><meta charset='utf-8'/>"
-        f"<title>AuditGuard Compliance Report - {esc(rec.get('alert_id'))}</title><style>"
-        "body{font-family:Segoe UI,Arial,sans-serif;color:#111827;max-width:920px;"
-        "margin:32px auto;padding:0 24px;line-height:1.5;}"
-        "h1{margin-bottom:4px;color:#0f172a;}"
-        ".meta{color:#4b5563;font-size:.9rem;border-bottom:2px solid #e5e7eb;"
-        "padding-bottom:12px;margin-bottom:20px;}"
-        "table{width:100%;border-collapse:collapse;margin:14px 0;font-size:.9rem;}"
-        "th,td{border:1px solid #d1d5db;padding:8px 10px;text-align:left;}th{background:#f3f4f6;}"
-        ".hash{font-family:Consolas,monospace;font-size:.82rem;background:#f9fafb;"
-        "padding:8px;border-radius:4px;border:1px solid #e5e7eb;word-break:break-all;}"
-        "@media print{.no-print{display:none;}}</style></head><body>"
-        "<div class='no-print' style='text-align:right;'>"
-        "<button onclick='window.print()' style='padding:8px 16px;cursor:pointer;'>Print / Save as PDF</button></div>"
-        "<h1>AuditGuard - AML Investigation Disposition Worksheet</h1>"
-        f"<div class='meta'><strong>Alert ID:</strong> {esc(rec.get('alert_id'))} &nbsp;|&nbsp; "
-        f"<strong>Thread ID:</strong> {esc(thread_id)} &nbsp;|&nbsp; "
-        f"<strong>Mode:</strong> {esc(rec.get('mode'))} &nbsp;|&nbsp; "
-        f"<strong>Status:</strong> {esc(rec.get('status'))}</div>"
-        "<h3>1. Executive Recommendation &amp; Human Review Status</h3>"
-        f"<p><strong>Recommended Disposition:</strong> {esc(ws.get('recommended_disposition', '')).upper()} "
-        f"(Assessment Score: {conf_pct}%)<br/>"
-        "<strong>Human Reviewer Decision:</strong> "
-        f"{esc(rec.get('human_decision') or 'Pending Mandatory Human Approval')} "
-        f"(Reviewer: {esc(rec.get('reviewer_id') or '-')})<br/>"
-        f"<strong>Rationale:</strong> {esc(ws.get('recommendation_rationale'))}</p>"
-        "<h3>2. Deterministic Fund-Flow Summary (Python Decimal)</h3>"
-        f"<p>Total Outflow: <strong>INR {esc(fs.get('total_outflow_inr', '0.00'))}</strong> &nbsp;|&nbsp; "
-        f"Consolidated: <strong>INR {esc(fs.get('total_consolidated_inr', '0.00'))} "
-        f"({esc(fs.get('consolidated_pct', 0))}%)</strong> &nbsp;|&nbsp; "
-        f"Retained: <strong>INR {esc(fs.get('total_retained_inr', '0.00'))} "
-        f"({esc(fs.get('retained_pct', 0))}%)</strong></p>"
-        "<table><thead><tr><th>Path ID</th><th>Account Chain</th><th>Hops</th>"
-        "<th>Outflow</th><th>Consolidated</th><th>Retained %</th></tr></thead>"
-        f"<tbody>{paths_rows or '<tr><td colspan=6>No multi-hop paths</td></tr>'}</tbody></table>"
-        f"<h3>3. Verified Regulatory Citations</h3><p>{cites_html}</p>"
-        "<h3>4. Cryptographic Integrity (SHA-256 Canonical Payload Hash)</h3>"
-        f"<div class='hash'>{esc(rec.get('payload_hash'))}</div></body></html>"
-    )
-
-
 @router.get("/api/v1/investigations/{thread_id}/export", response_class=HTMLResponse, dependencies=api_deps)
 async def export_investigation_report(thread_id: str, _principal: Principal = ANALYST) -> HTMLResponse:
-    """Printable HTML/PDF-ready Compliance Investigation Audit Report."""
-    rec = await asyncio.to_thread(thread_view, thread_id)
-    if rec is None:
-        raise HTTPException(status_code=404, detail="Thread not found")
-    return HTMLResponse(_render_report_html(thread_id, rec))
+    """Old export link: now the printable AML Investigation Disposition Report (same as `.../report.html`)."""
+    return await report_html_response(thread_id)
 
 
 @router.delete("/api/v1/memory/{customer_id}", dependencies=api_deps)
