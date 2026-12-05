@@ -157,6 +157,10 @@ budgets:
   max_replans: 3
   max_critique_retries: 2
   max_cost_usd_per_case: "0.15"
+  # Spending cap for one evaluation run (eval/run_budget.py; override with --max-run-cost-usd). It keeps any single
+  # run well inside the OpenRouter workspace's daily budget: no new case starts once spent + in-flight worst cases
+  # would pass it, and the run can be continued with --run-id <id> --resume.
+  max_cost_usd_per_run: "3.00"
 
 timeouts:
   mcp_call_seconds: 20

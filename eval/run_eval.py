@@ -47,8 +47,10 @@ from eval.shortcuts import evaluate_shortcuts
 from eval.stats import compute_paired_mode_table
 from src.agent.disposition_guard import GUARD_PREFIX
 from src.agent.llm_client import is_live_llm_active
+from src.config import get_policy
 from src.core.canonical import loads_json
 from src.core.verifier import verify_worksheet
+from eval.run_budget import RunBudgetExceeded, RunCostGuard
 from src.llm.client import LLMClient, LLMClientError, LLMClientProtocol
 from src.mcp_servers.retrieval_text import pipeline_label
 from src.mcp_servers import bank_records
@@ -482,6 +484,7 @@ async def _execute_matrix_spec(
     run_id: str,
     cases_out_dir: Path,
     resume: bool = False,
+    guard: Optional[RunCostGuard] = None,
 ) -> tuple[dict[str, Any], list[dict[str, Any]]]:
     mode_name = str(spec_kwargs["mode"])
     is_det = mode_name in DETERMINISTIC_MODES
@@ -499,22 +502,30 @@ async def _execute_matrix_spec(
             g: dict[str, Any],
             s_val: Optional[int] = rep_seed,
             r_i: int = rep_idx,
-        ) -> dict[str, Any]:
+        ) -> Optional[dict[str, Any]]:
             nonlocal reused
             out_f = case_file(cases_out_dir, label, r_i, str(rc["case_id"]))
             if resume and (done := load_completed_case(out_f, str(rc["case_id"]), mode_name, s_val)) is not None:
                 reused += 1
                 return done
             async with sem:
-                res = await run_case(
-                    rc,
-                    llm_client=None if is_det else shared_llm,
-                    llm_mode="offline" if is_det else llm_mode_str,
-                    seed=s_val,
-                    run_id=run_id,
-                    persist_to_eval_db=persist_eval,
-                    **spec_kwargs,
-                )
+                capped = None if is_det else guard
+                if capped is not None and not capped.try_start():
+                    return None  # spending cap reached: not started (the run stops after in-flight cases finish)
+                res: dict[str, Any] = {}
+                try:
+                    res = await run_case(
+                        rc,
+                        llm_client=None if is_det else shared_llm,
+                        llm_mode="offline" if is_det else llm_mode_str,
+                        seed=s_val,
+                        run_id=run_id,
+                        persist_to_eval_db=persist_eval,
+                        **spec_kwargs,
+                    )
+                finally:
+                    if capped is not None:
+                        capped.finish(res.get("cost_usd"))
             sc = score_case(
                 res, g["gold_disposition"], g["expected_replan_required"], g["acceptable_dispositions"]
             )
@@ -522,10 +533,10 @@ async def _execute_matrix_spec(
             await asyncio.to_thread(write_json_atomic, out_f, merged)
             return merged
 
-        mode_results = list(
-            await asyncio.gather(*(_one(rc, g) for rc, g in zip(redacted_cases, gold_records, strict=True)))
-        )
-        repeat_runs.append(mode_results)
+        outcomes = await asyncio.gather(*(_one(rc, g) for rc, g in zip(redacted_cases, gold_records, strict=True)))
+        if guard is not None:
+            guard.raise_if_skipped()
+        repeat_runs.append([r for r in outcomes if r is not None])
 
     if resume:
         typer.echo(f"  [{label}] resumed {reused}/{n_reps * len(redacted_cases)} cases from {cases_out_dir}")
@@ -600,6 +611,14 @@ def _start_run_bookkeeping(run_dir: Path, manifest: dict[str, Any], resume: bool
     write_run_status(run_dir, "running", resume=resume)
 
 
+def _run_cost_guard(exp_config: dict[str, Any], cap_override: Optional[float]) -> RunCostGuard:
+    budgets = get_policy().budgets
+    exp_budgets = exp_config.get("budgets") or {}
+    per_case = Decimal(str(exp_budgets.get("max_cost_usd_per_case", budgets.max_cost_usd_per_case)))
+    cap = Decimal(str(cap_override)) if cap_override is not None else budgets.max_cost_usd_per_run
+    return RunCostGuard(cap, per_case)
+
+
 _URL_RE = re.compile(r"https?://\S+")
 
 
@@ -607,7 +626,8 @@ def _record_abort(run_dir: Path, run_id: str, exc: LLMClientError, completed: li
     """Persist why the run stopped (URLs stripped, truncated) and how to continue it; case files stay on disk."""
     reason = _URL_RE.sub("<url>", str(exc))[:400]
     write_run_status(run_dir, "aborted", reason=reason, completed_specs=completed)
-    typer.echo(f"Run aborted by the LLM provider: {reason}", err=True)
+    who = "its spending cap (--max-run-cost-usd)" if isinstance(exc, RunBudgetExceeded) else "the LLM provider"
+    typer.echo(f"Run aborted by {who}: {reason}", err=True)
     typer.echo(f"Scored cases are kept. Continue with: --run-id {run_id} --resume (same settings).", err=True)
 
 
@@ -626,6 +646,9 @@ def run(
     min_accuracy: float = typer.Option(0.0, help="Fail with non-zero exit if mean accuracy < threshold"),
     resume: bool = typer.Option(
         False, "--resume", help="Reuse scored case files already in runs/<run_id>/ (requires --run-id)"
+    ),
+    max_run_cost_usd: Optional[float] = typer.Option(
+        None, "--max-run-cost-usd", help="Spending cap for this run (default: budgets.max_cost_usd_per_run)"
     ),
 ) -> dict[str, Any]:
     """Run unified evaluation experiments E1-E4 on an isolated temporary DB, honouring the YAML config."""
@@ -688,6 +711,8 @@ def run(
     exp_config = expand_lesson_ablation(exp_config, approved_lesson_ids())
     hidden_by_label = ablation_label_map(exp_config)
     specs = _build_specs(exp_config)
+    guard = _run_cost_guard(exp_config, _unwrap_opt(max_run_cost_usd, float, None))
+    typer.echo(f"Spending cap for this run: ${guard.cap} (each case at most ${guard.per_case})")
     all_results: dict[str, dict[str, Any]] = {}
     try:
         for label, s_kwargs in specs:
@@ -707,6 +732,7 @@ def run(
                         run_id=rid_v,
                         cases_out_dir=cases_dir,
                         resume=resume_v,
+                        guard=guard,
                     )
                 )
             for m_name in requested_metrics:

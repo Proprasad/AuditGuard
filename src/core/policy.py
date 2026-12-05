@@ -71,8 +71,10 @@ class Budgets(_Strict):
     max_replans: int = Field(ge=0, le=MAX_REPLANS_CEILING)
     max_critique_retries: int = Field(ge=0)
     max_cost_usd_per_case: Decimal
+    # Spending cap for one evaluation run (eval/run_budget.py); `--max-run-cost-usd` overrides it per run.
+    max_cost_usd_per_run: Decimal = Decimal("3.000000")
 
-    @field_validator("max_cost_usd_per_case", mode="before")
+    @field_validator("max_cost_usd_per_case", "max_cost_usd_per_run", mode="before")
     @classmethod
     def _c(cls, v: Any) -> Decimal:
         return to_usd(_lenient_decimal(v))
