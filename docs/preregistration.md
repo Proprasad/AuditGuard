@@ -157,3 +157,15 @@ All four modes (`c0_fixed`, `rule_engine`, `c1_single`, `c2_multi`) execute unde
 - **Not measured, so reverted:** narrative, reasoning_rules and reflector stay at 1.0.0. None of them was called in either run.
 - **Caveat:** one run per arm on the dev cases that were also used to tune the prompts and rules. The C2 gain is large and significant on dev but is not a held-out result.
 - **Re-recorded afterwards:** the E1 smoke cassettes (v3, v2) and the RAGAS cassette; smoke baselines, replay bundle and report regenerated. The judge and reflexion cassettes are unchanged because their prompts are.
+
+## Amendment 2026-12-05e (frozen configuration for the held-out E1 run)
+
+- **Decision (project owner, 2026-12-05):** freeze the configuration tuned on golden_v3_sg dev and run E1 on held-out once (192 held-out and 32 challenge cases, all four modes, **1 repeat** instead of 3 for cost, seed 42, `--max-run-cost-usd 15`, resumable). No further tuning after held-out results are seen; any later change is a new frozen configuration.
+- **Frozen configuration** (git tag `heldout-freeze-2026-12-05`; every run manifest records this fingerprint and `--resume` refuses a different one):
+  - models: all agents `openai/gpt-5-mini`, judge `google/gemini-3.1-flash-lite` (OpenRouter);
+  - prompts: c1_investigator 2.5.0, c2_supervisor 1.2.1, c2_specialist 1.3.0, c2_reporter 1.1.0, narrative / reasoning_rules / reflector 1.0.0, judge prompts judge-prompt-v1.0.0;
+  - `config/models.yaml` sha256 `e85c6927b9266f46dd48d151a528ae771b6c71a0abbe668e31d65bfaffa846d2`;
+  - regulatory corpus sha256 `4eeca95b30f7489a22026e2a0e365f68489e75e4c6e94b5b52fb1834bd765f84` (147 regulatory + 20 SOP passages, none human-verified; the SOP drafts are not adopted);
+  - retrieval: BM25 + all-MiniLM-L6-v2 in Qdrant + RRF + MiniLM-L-6 cross-encoder (amendment 2026-12-05c);
+  - Reflexion playbook frozen since 2026-12-04 with no approved lesson.
+- **Known caveats, stated before the run:** (1) the C2 prompts were chosen on the same dev cases (amendment 2026-12-05d); (2) on the legacy v2 smoke set the new C2 closed 2 of 5 escalation cases, and the owner chose not to re-measure on more v2 cases; (3) the deterministic held-out rule engine is 93.8% with MiniLM (amendment 2026-12-05c); (4) one repeat gives no run-to-run variance estimate for the LLM modes.
