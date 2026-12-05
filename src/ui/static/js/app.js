@@ -6,6 +6,7 @@
 import { AuditGuardAPI, formatINR } from "./api.js?v=1.2.4";
 import { TransactionGraphView } from "./graph-view.js?v=1.2.4";
 import { renderDonutChart, renderTimelineChart } from "./charts.js?v=1.2.4";
+import { renderReportsView } from "./reports-view.js?v=1.2.4";
 
 const api = new AuditGuardAPI();
 
@@ -1077,6 +1078,15 @@ async function switchSidebarView(navName) {
   subView.innerHTML = `<div class="panel-card">Loading ${esc(navName)}...</div>`;
 
   try {
+    if (navName === "reports") {
+      await renderReportsView(subView, api, {
+        esc,
+        openModal,
+        closeModal,
+        onAuthError: (err) => (err.status === 401 ? ensureLogin() : openModal("Report failed", `<p>${esc(err.message)}</p>`)),
+      });
+      return;
+    }
     if (navName === "alerts") {
       const data = await api.getAlerts(60);
       syncAlertCatalog(data.alerts || []);
