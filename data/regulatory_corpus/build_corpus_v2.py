@@ -15,7 +15,7 @@ import json
 from pathlib import Path
 from typing import Any
 
-from data.regulatory_corpus.corpus_review import apply_reviews
+from data.regulatory_corpus.corpus_review import apply_reviews, replacements
 from data.regulatory_corpus.corpus_enrichment import ensure_chunk_word_range
 from data.regulatory_corpus.corpus_fiu_sop import build_fiu_and_sop_passages
 from data.regulatory_corpus.corpus_pmla import RETRIEVAL_DATE, build_pmla_and_pmlr_passages
@@ -61,6 +61,9 @@ def collect_all_passages() -> list[dict[str, Any]]:
             errors.append(f"{pid}: invalid source_type={rec.get('source_type')!r}")
         if not rec.get("source_url") or not rec.get("retrieval_date") or not rec.get("clause_number"):
             errors.append(f"{pid}: missing required provenance metadata")
+    for old, new in replacements().items():
+        if new not in seen_ids:
+            errors.append(f"{old} is rejected in favour of {new}, which is not in the corpus")
     if len(passages) < MIN_PASSAGES:
         errors.append(f"Corpus size {len(passages)} < required minimum {MIN_PASSAGES}")
     if errors:

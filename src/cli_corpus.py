@@ -17,10 +17,20 @@ import typer
 corpus_app = typer.Typer(name="corpus", help="Human review of the regulatory corpus (verify / correct / reject)")
 CORPUS = Path("data/regulatory_corpus/indian_aml_corpus.jsonl")
 _TEXT_FILE = typer.Option(None, "--text-file", help="Corrected passage text (for corrected)")
+_CLAUSE = typer.Option(None, "--clause-number", help="Corrected clause reference, e.g. 'Chapter IV, Para 12 (...)'")
+_EFFECTIVE = typer.Option(None, "--effective-date", help="Corrected effective date of the text, YYYY-MM-DD")
+_REPLACED_BY = typer.Option(None, "--replaced-by", help="For rejected: the passage that now carries its content")
 
 
 def _passages() -> list[dict[str, Any]]:
     return [json.loads(ln) for ln in CORPUS.read_text(encoding="utf-8").splitlines() if ln.strip()]
+
+
+def _known_ids() -> set[str]:
+    """Passages in the corpus plus any already in the review log (a rejected passage can still be re-decided)."""
+    from data.regulatory_corpus.corpus_review import latest_decisions
+
+    return {p["passage_id"] for p in _passages()} | set(latest_decisions())
 
 
 def _show(p: dict[str, Any]) -> None:
@@ -49,11 +59,19 @@ def next_cmd(count: int = typer.Option(1, "--count", help="How many pending pass
 @corpus_app.command("show")
 def show_cmd(passage_id: str) -> None:
     """Show one passage with its provenance."""
+    from data.regulatory_corpus.corpus_review import latest_decisions
+
     found = [p for p in _passages() if p["passage_id"] == passage_id]
-    if not found:
-        typer.echo(f"unknown passage_id {passage_id!r}", err=True)
-        raise typer.Exit(code=1)
-    _show(found[0])
+    if found:
+        _show(found[0])
+        return
+    decided = latest_decisions().get(passage_id)
+    if decided and decided["decision"] == "rejected":
+        typer.echo(f"{passage_id}  [rejected by {decided['reviewer']} at {decided['reviewed_at']}]\n"
+                   f"  reason     : {decided['reason']}\n  replaced by: {decided.get('replaced_by') or '-'}")
+        return
+    typer.echo(f"unknown passage_id {passage_id!r}", err=True)
+    raise typer.Exit(code=1)
 
 
 @corpus_app.command("decide")
@@ -64,6 +82,9 @@ def decide_cmd(
     source_checked: str = typer.Option(..., "--source-checked", help="Official URL or citation you compared"),
     reason: str = typer.Option("", "--reason", help="Required for rejected; optional otherwise"),
     text_file: Optional[Path] = _TEXT_FILE,
+    clause_number: Optional[str] = _CLAUSE,
+    effective_date: Optional[str] = _EFFECTIVE,
+    replaced_by: Optional[str] = _REPLACED_BY,
 ) -> None:
     """Record a human decision for one passage (appended to the provenance log)."""
     from data.regulatory_corpus.corpus_review import CorpusReviewError, record_decision
@@ -72,7 +93,8 @@ def decide_cmd(
     try:
         entry = record_decision(
             passage_id, decision, reviewer=reviewer, source_checked=source_checked, reason=reason,
-            corrected_text=corrected, known_ids={p["passage_id"] for p in _passages()},
+            corrected_text=corrected, clause_number=clause_number, effective_date=effective_date,
+            replaced_by=replaced_by, known_ids=_known_ids(),
         )
     except CorpusReviewError as exc:
         typer.echo(f"decision refused: {exc}", err=True)

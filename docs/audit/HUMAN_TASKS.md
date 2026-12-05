@@ -31,6 +31,9 @@ Status as of 2026-12-04.
 - [ ] **Verify the regulatory corpus** (147 passages, all `human_verified: false`). This can be shared with other members; each decision records its reviewer.
   - Next passages: `python -m src.cli corpus next --count 5`.
   - Decide: `python -m src.cli corpus decide <passage_id> --decision verified|corrected|rejected --reviewer "<name>" --source-checked "<official URL or citation>" [--text-file corrected.txt] [--reason ...]`.
+    - Wrong paragraph: `--decision corrected --clause-number "Chapter IV, Para 12 (...)"` (the passage ID stays the same; it is a label). Changed text date: `--effective-date 2025-08-14`. Both can go with or without `--text-file`.
+    - Guidance credited to a regulator: put it in an internal SOP passage (`data/regulatory_corpus/corpus_fiu_sop.py`) if it is not already there, then `--decision rejected --reason ... --replaced-by SOP-SG-009`. The rebuild refuses a replacement that is not in the corpus.
+    - A rejected passage can still be shown (`corpus show`) and re-decided later.
   - Apply: `python -m src.cli corpus rebuild --ingest`.
   - Progress: `python -m src.cli corpus progress`.
   - Note: corrected text changes what agents retrieve, so the smoke cassettes need re-recording afterwards.

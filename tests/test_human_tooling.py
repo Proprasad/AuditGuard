@@ -132,3 +132,53 @@ def test_committed_playbook_offers_no_lesson_without_a_named_reviewer(tmp_path: 
     copy.write_text(json.dumps({**data, "frozen": False}), encoding="utf-8")
     with pytest.raises(review.ReviewError, match="pending"):
         review.freeze(copy, reviewer="Prasad Pawar")
+
+
+def test_corrections_fix_clause_number_and_date_and_rejections_name_a_replacement(tmp_path: Path) -> None:
+    log = tmp_path / "log.jsonl"
+    common = {"reviewer": "R", "source_checked": "https://rbi.org.in/md Para 12", "path": log}
+    rows = [{"passage_id": f"P{i}", "text": f"text {i}", "clause_number": f"Para {i}", "effective_date": "2024-01-04",
+             "source_type": "regulatory"} for i in range(3)] + [{"passage_id": "SOP-1", "source_type": "internal",
+                                                                 "text": "sop", "clause_number": "SOP-1"}]
+    ids = {r["passage_id"] for r in rows}
+    refused = [
+        {"decision": "corrected", "effective_date": "14 Aug 2025"},          # not ISO
+        {"decision": "verified", "clause_number": "Para 12"},                 # a change is a correction
+        {"decision": "verified", "replaced_by": "SOP-1"},                     # replacement only for rejections
+        {"decision": "rejected", "reason": "gloss", "replaced_by": "P0"},     # cannot replace itself
+        {"decision": "rejected", "reason": "gloss", "replaced_by": "SOP-9"},  # replacement must exist
+    ]
+    for bad in refused:
+        decision = bad.pop("decision")
+        with pytest.raises(corpus_review.CorpusReviewError):
+            corpus_review.record_decision("P0", decision, **common, **bad, known_ids=ids)
+    assert not log.exists()
+
+    corpus_review.record_decision("P0", "corrected", **common, clause_number="Chapter IV,  Para 12",
+                                  effective_date="2025-08-14", known_ids=ids)
+    corpus_review.record_decision("P1", "rejected", **common, reason="AuditGuard guidance, not RBI text",
+                                  replaced_by="SOP-1", known_ids=ids)
+    out = {r["passage_id"]: r for r in corpus_review.apply_reviews(rows, path=log)}
+    assert out["P0"]["clause_number"] == "Chapter IV, Para 12" and out["P0"]["effective_date"] == "2025-08-14"
+    assert out["P0"]["text"] == "text 0", "a metadata-only correction keeps the text"
+    assert "P1" not in out and corpus_review.replacements(log) == {"P1": "SOP-1"}
+    prog = corpus_review.progress(list(out.values()), path=log)  # P1 is gone from the rebuilt corpus
+    assert (prog["regulatory_passages"], prog["reviewed"], prog["rejected"]) == (3, 2, 1)
+    assert prog["replaced_by_another_passage"] == 1
+
+
+def test_corpus_cli_can_redecide_a_rejected_passage(tmp_path: Path, monkeypatch: Any) -> None:
+    monkeypatch.setattr(corpus_review, "REVIEW_LOG", tmp_path / "log.jsonl")
+    pid = next(p["passage_id"] for p in _corpus() if p["source_type"] == "regulatory")
+    sop = next(p["passage_id"] for p in _corpus() if p["source_type"] == "internal")
+    base = ["--reviewer", "R", "--source-checked", "https://www.rbi.org.in/"]
+    res = runner.invoke(app, ["corpus", "decide", pid, "--decision", "rejected", "--reason", "gloss",
+                              "--replaced-by", sop, *base])
+    assert res.exit_code == 0, res.output
+    monkeypatch.setattr("src.cli_corpus._passages", lambda: [p for p in _corpus() if p["passage_id"] != pid])
+    shown = runner.invoke(app, ["corpus", "show", pid])
+    assert shown.exit_code == 0 and "rejected" in shown.output and sop in shown.output
+    res = runner.invoke(app, ["corpus", "decide", pid, "--decision", "corrected", "--clause-number",
+                              "Chapter IV, Para 12", *base])
+    assert res.exit_code == 0, res.output
+    assert corpus_review.latest_decisions()[pid]["clause_number"] == "Chapter IV, Para 12"
