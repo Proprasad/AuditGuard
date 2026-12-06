@@ -191,10 +191,12 @@ def _render_family_and_challenge(summary: Mapping[str, Any]) -> list[str]:
 
     chal = summary.get("challenge_slice")
     if isinstance(chal, Mapping) and chal:
+        first = next(iter(chal.values()))["metrics"]
+        n_chal = int(first.get("total") or 0) // max(int(first.get("repeats_executed") or 1), 1)
         lines.extend(
             [
                 "",
-                "## 6. Adversarial Challenge Slice (`30` Cases)",
+                f"## 6. Adversarial Challenge Slice (`{n_chal}` Cases)",
                 "",
                 "| Configuration | Accuracy (95% CI) | Weighted Error Cost (95% CI) | False-Close Rate |",
                 "|---|---|---|---|",

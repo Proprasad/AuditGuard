@@ -122,6 +122,28 @@ def _render_provenance_table(sources: list[tuple[str, Path]]) -> str:
     return "\n".join(lines)
 
 
+def _render_live_held_out_header(summary: Mapping[str, Any]) -> str:
+    fp = summary.get("fingerprint") or {}
+    prov = summary.get("provenance") or {}
+    prompts = ", ".join(f"`{k}` {v}" for k, v in sorted((fp.get("prompt_versions") or {}).items()))
+    return "\n".join(
+        [
+            "## E1 Live LLM Held-Out, golden_v3_sg (recorded run, not regenerated)",
+            "",
+            f"- **Run:** `{summary.get('run_id', 'unknown')}`, `{summary.get('repeats', '?')}` repeat(s), "
+            f"`llm_mode={summary.get('llm_mode', '?')}`; first and only held-out run of the frozen configuration "
+            "(`docs/preregistration.md`, amendment 2026-12-05e). Nothing was tuned in response to it.",
+            f"- **Commit:** `{prov.get('git_commit', 'unrecorded')}` "
+            f"(uncommitted tracked changes: `{prov.get('git_tracked_changes', 'unrecorded')}`)",
+            f"- **`config/models.yaml` SHA-256:** `{fp.get('models_yaml_sha256', 'unrecorded')}`; "
+            f"**corpus SHA-256:** `{fp.get('corpus_sha256', 'unrecorded')}`",
+            f"- **Prompt versions:** {prompts or 'unrecorded'}",
+            "- Live OpenRouter calls are not replayable without keys: `make replay` keeps this summary as recorded.",
+            "",
+        ]
+    )
+
+
 def _render_contamination_note() -> str:
     return "\n".join(
         [
@@ -129,7 +151,8 @@ def _render_contamination_note() -> str:
             "",
             "Primary dataset (2026-12-01): `golden_v3_sg`, 320 scatter-gather cases built from Kaggle IBM AMLworld "
             "SCATTER-GATHER attempts (96 dev / 192 held-out / 32 challenge; `data/generator_v3/import_xlsx.py`). "
-            "Nothing was tuned on it, so its held-out and challenge sections are clean. Caveat: in this dataset the "
+            "Nothing was tuned on its held-out or challenge splits, so those sections (deterministic and the one "
+            "live LLM run) are clean. Caveat: in this dataset the "
             "root account's KYC alone separates the binary labels (every `escalate_str` root is unregistered, every "
             "`close_benign` root is registered, and every HIGH-risk root is `escalate_str`), so its accuracies "
             "overstate how hard the task is.",
@@ -171,7 +194,8 @@ def _render_limitations_section() -> str:
             "live result is archived (C1 prompt 2.2.0). "
             "Since 2026-12-05 all agent roles default to `openai/gpt-5-mini` and the judge to "
             "`google/gemini-3.1-flash-lite` (cross-family), both via OpenRouter; earlier results used local Qwen "
-            "and Gemma. Full held-out x 3-repeat live LLM E1/E3/E4 sweeps have not been run.",
+            "and Gemma. The live LLM held-out E1 was run once (1 repeat, 192 + 32 challenge); 3-repeat live sweeps and "
+            "live E3/E4 have not been run, so the live results carry no run-to-run variance estimate.",
             "5. **One Retrieval Pipeline Everywhere:** since 2026-12-05 the app, evaluations, replay and CI all "
             "use BM25 + `all-MiniLM-L6-v2` vectors in Qdrant (embedded outside Compose) + the MiniLM-L-6 "
             "cross-encoder. The LSA dense arm was removed; results recorded before that date used it.",
@@ -181,7 +205,8 @@ def _render_limitations_section() -> str:
             "`close_benign`). LLM accuracy therefore partly measures rule following, not independent investigation; "
             "real cases have no such rule book.",
             "7. **No Human-Approved Reflexion Lessons:** the script-approved lessons were withdrawn, so playbook-on "
-            "arms run with an empty playbook until a person reviews them (`docs/audit/HUMAN_TASKS.md`).",
+            "arms run with an empty playbook until a person reviews them "
+            "(`docs/CONTRIBUTIONS.md`, pending human sign-offs).",
             "",
         ]
     )
@@ -201,6 +226,7 @@ def generate_evaluation_report(
     fresh_det_path = bundle_dir / "e1_fresh_holdout_det_summary.json"
     fresh_llm_path = bundle_dir / "e1_fresh_holdout_llm_archived_summary.json"
     smoke_v2_path = bundle_dir / "e1_smoke_v2_summary.json"
+    live_path = bundle_dir / "e1_held_out_live_summary.json"
 
     sources: list[tuple[str, Path]] = []
     sections: list[str] = [
@@ -214,6 +240,7 @@ def generate_evaluation_report(
     for label, path in (
         ("E1 Offline Replay Smoke, golden_v3_sg (10 dev, all 4 modes)", e1_smoke_path),
         ("E1 Deterministic Held-Out, golden_v3_sg (192 + 32 challenge)", e1_det_path),
+        ("E1 Live LLM Held-Out, golden_v3_sg (192 + 32 challenge; recorded run)", live_path),
         ("Legacy golden_v2: E1 Clean Fresh Hold-Out, offline (120, all 4 modes)", fresh_det_path),
         ("Legacy golden_v2: E1 Fresh Hold-Out, live Qwen (30; archived, C1 prompt 2.2.0)", fresh_llm_path),
         ("Legacy golden_v2: E1 Offline Replay Smoke (10 v2_dev, all 4 modes)", smoke_v2_path),
@@ -233,6 +260,10 @@ def generate_evaluation_report(
     for exp_path in (e1_smoke_path, e1_det_path):
         if exp_path.exists():
             sections.append(_demote_headings(render_experiment_report(_load_json(exp_path))))
+    if live_path.exists():
+        live = _load_json(live_path)
+        sections.append(_render_live_held_out_header(live))
+        sections.append(_demote_headings(render_experiment_report(live), "###"))
     legacy = [p for p in (fresh_det_path, fresh_llm_path, smoke_v2_path) if p.exists()]
     if legacy:
         sections.append("## Legacy Dataset: golden_v2\n")

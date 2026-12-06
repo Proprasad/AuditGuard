@@ -1,5 +1,5 @@
 """
-RAG review Wave 1: experiment knobs, the per-arm override and the measurement harness (docs/audit/RAG_REVIEW.md).
+RAG review Wave 1: experiment knobs, the per-arm override and the measurement harness (docs/retrieval.md).
 
 The knobs must not change the shipped pipeline: the defaults in config/models.yaml reproduce it exactly.
 """

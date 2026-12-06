@@ -1,4 +1,4 @@
-"""Audit Wave 2 regression tests (finding IDs refer to docs/audit/AUDIT_REPORT.md)."""
+"""Audit Wave 2 regression tests (AG-* finding IDs from the first code audit, kept for traceability)."""
 
 from __future__ import annotations
 

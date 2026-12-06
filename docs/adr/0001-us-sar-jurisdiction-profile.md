@@ -8,7 +8,7 @@
 AuditGuard investigates Indian scatter-gather alerts: PMLA 2002 / PML Rules 2005, the RBI KYC Master Direction and FIU-IND STR filing. A US profile was requested (filing a FinCEN SAR under the Bank Secrecy Act). Wave 2 found three structural blockers that make a "switch" a cross-cutting change, not configuration:
 
 1. **Money is INR-typed in every public schema.** For example `Alert.total_amount_inr`, `FundFlowPath.total_outflow_inr`, MCP tool outputs (`amount_inr`), the DB columns (`amount_inr`, `declared_annual_income_inr`) and the workbench's `formatINR`. `Money` in `src/core/canonical.py` carries no currency. A US case would have to pretend USD is INR.
-2. **The regulatory corpus is India-only.** `data/regulatory_corpus/indian_aml_corpus.jsonl` (165 passages) carries `human_verified: false` until checked against the Gazette, RBI and FIU-IND originals. There are no US passages, and US regulatory text must not be written from memory and presented as citable.
+2. **The regulatory corpus is India-only.** `data/regulatory_corpus/indian_aml_corpus.jsonl` (167 passages) carries `human_verified: false` until checked against the Gazette, RBI and FIU-IND originals. There are no US passages, and US regulatory text must not be written from memory and presented as citable.
 3. **India-specific rules are built into logic, prompts and tests.** These include the CTR threshold (`structuring.threshold_inr` = INR 10 lakh), the C1/C2 prompts ("Indian PMLA / RBI / FIU-IND"), citation-ID formats (`PMLA-2002-*`, `RBI-KYC-*`, `FIU-IND-RFI-*`) in the verifier, and the red-team and golden sets.
 
 ## Proposed design (for agreement before any code)

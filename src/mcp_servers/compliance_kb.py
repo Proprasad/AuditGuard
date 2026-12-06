@@ -1,6 +1,6 @@
 """
 MCP Server: compliance-kb (READ). Tools: `search_regulations`, `get_clause_by_id`. Settings: `config/models.yaml ->
-retrieval` (RAG review: docs/audit/RAG_REVIEW.md).
+retrieval` (design and decisions: docs/retrieval.md).
 
 Pipelines: `bm25_only` (Okapi BM25), `dense_only` (the all-MiniLM-L6-v2 bi-encoder, searched in Qdrant),
 `hybrid_rrf` (Reciprocal Rank Fusion of both) and `hybrid_rrf_rerank` (default: the RRF shortlist re-ranked by the

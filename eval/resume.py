@@ -4,7 +4,8 @@ A run directory `runs/<run_id>/` keeps one scored JSON file per (spec label, rep
 whose file already exists — same case, mode and seed, parseable JSON — is reused instead of re-run, so a run that
 stopped part-way (for example, the provider refused further spend) only pays for the cases that are missing.
 
-`run_manifest.json` pins what the run measures (experiment, split, repeats, LLM mode, seed, case limit, budgets);
+`run_manifest.json` pins what the run measures (experiment, split, repeats, LLM mode, seed, case limit, budgets, and
+the configuration fingerprint: prompt versions, config and corpus hashes; plus the git commit for provenance);
 resuming with different settings is refused, so cached cases never mix into a different experiment. Case files are
 written atomically, so an interrupted run never leaves a half-written file behind for a later resume to trust.
 """
@@ -17,9 +18,12 @@ import os
 from pathlib import Path
 from typing import Any, Optional
 
+from eval.fingerprint import config_fingerprint, provenance
+
 MANIFEST_NAME = "run_manifest.json"
 STATUS_NAME = "run_status.json"
-MANIFEST_KEYS = ("experiment_id", "split", "repeats", "llm_mode", "seed", "limit", "budgets", "modes")
+# `fingerprint` (prompt versions, config and corpus hashes: eval/fingerprint.py) is part of the resume check.
+MANIFEST_KEYS = ("experiment_id", "split", "repeats", "llm_mode", "seed", "limit", "budgets", "modes", "fingerprint")
 
 
 class ResumeMismatchError(RuntimeError):
@@ -58,9 +62,10 @@ def build_manifest(exp_config: dict[str, Any], **settings: Any) -> dict[str, Any
         "experiment_id": str(exp_config.get("experiment_id", settings.get("experiment_id", ""))),
         "modes": list(exp_config.get("modes", [])),
         "budgets": exp_config.get("budgets"),
+        "fingerprint": config_fingerprint(),
         **{k: settings[k] for k in ("split", "repeats", "llm_mode", "seed", "limit") if k in settings},
     }
-    return {k: manifest.get(k) for k in MANIFEST_KEYS}
+    return {**{k: manifest.get(k) for k in MANIFEST_KEYS}, "provenance": provenance()}
 
 
 def prepare_run_manifest(run_dir: Path, manifest: dict[str, Any], resume: bool) -> None:

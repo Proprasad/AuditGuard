@@ -12,6 +12,8 @@ Reproduces the entire AuditGuard v3 evaluation bundle without any live API keys:
      offline for every mode. Its 30-case live-Qwen cassette (`eval/cassettes/e1_fresh_holdout_30.jsonl`) was
      recorded with C1 prompt 2.2.0 and no longer replays after the 2026-12-01 golden_v3_sg tuning; its summary is
      kept unchanged as an archived result (`e1_fresh_holdout_llm_archived_summary.json`) and is not regenerated.
+     The live LLM golden_v3_sg held-out E1 (`e1_held_out_live_summary.json`, run 2026-12-05 on the frozen
+     configuration) needs live OpenRouter calls, so it is likewise kept as recorded and not regenerated.
   7. Regenerates `docs/evaluation_report.md` strictly from the produced JSON summaries via `eval/report.py`.
 """
 

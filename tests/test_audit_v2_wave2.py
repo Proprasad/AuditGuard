@@ -1,4 +1,4 @@
-"""Audit V2 Wave 2 regression tests (finding IDs refer to docs/audit/AUDIT_REPORT_V2.md).
+"""Audit V2 Wave 2 regression tests (AG2-* finding IDs from the second code audit, kept for traceability).
 
 AG2-05 / AG2-06 (PostgreSQL read-only sessions and pool reset) were retired with the PostgreSQL backend: persistence
 is SQLite only.

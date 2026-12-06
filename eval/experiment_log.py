@@ -104,7 +104,7 @@ def render_retrieval(rows: list[dict[str, Any]]) -> str:
         "## Retrieval arms (RAG review, test split)",
         "",
         "From `runs/rag_review/wave*/*.json` (`python -m eval.retrieval_eval --pipeline-config ...`); arms are "
-        "chosen on the tune split and reported on test. See `docs/audit/RAG_REVIEW.md` for the decisions.",
+        "chosen on the tune split and reported on test. See `docs/retrieval.md` for the decisions.",
         "",
         "| Group | Arm | Baseline | R@5 | nDCG@5 | MRR | Abst F1 | p95 ms | ΔnDCG@5 vs baseline (95% CI) |",
         "|---|---|---|---:|---:|---:|---:|---:|---|",

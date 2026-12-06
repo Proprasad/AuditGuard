@@ -112,3 +112,22 @@ def test_provider_refusal_keeps_cases_and_resume_finishes(run_id: str, monkeypat
     assert sorted(calls) == ["c1_single", "c1_single", "c2_multi", "c2_multi"]
     assert set(summary["results"]) == {"c0_fixed", "rule_engine", "c1_single", "c2_multi"}
     assert json.loads((run_dir / "run_status.json").read_text(encoding="utf-8"))["status"] == "complete"
+
+
+def test_manifest_records_the_configuration_fingerprint_and_resume_checks_it(tmp_path: Path) -> None:
+    """Held-out results must be traceable to a frozen configuration (prompt versions, config and corpus hashes)."""
+    from eval.fingerprint import config_fingerprint
+    from eval.resume import MANIFEST_KEYS, ResumeMismatchError, build_manifest, prepare_run_manifest
+
+    m = build_manifest({"experiment_id": "E1", "modes": ["c1_single"]}, split="held_out", repeats=1, llm_mode="live",
+                       seed=42, limit=0)
+    fp = m["fingerprint"]
+    assert fp == config_fingerprint() and "fingerprint" in MANIFEST_KEYS
+    assert fp["prompt_versions"]["c1_investigator"] and len(fp["models_yaml_sha256"]) == 64
+    assert len(fp["corpus_sha256"]) == 64 and len(m["provenance"]["git_commit"]) >= 7
+    prepare_run_manifest(tmp_path, m, resume=False)
+    changed = {**m, "fingerprint": {**fp, "models_yaml_sha256": "0" * 64}}
+    with pytest.raises(ResumeMismatchError, match="fingerprint"):
+        prepare_run_manifest(tmp_path, changed, resume=True)
+    prepare_run_manifest(tmp_path, {**m, "provenance": {"git_commit": "other", "git_tracked_changes": True}},
+                         resume=True)  # a new commit alone (e.g. documentation) does not block a resume

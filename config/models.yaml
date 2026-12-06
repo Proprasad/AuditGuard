@@ -157,6 +157,10 @@ budgets:
   max_replans: 3
   max_critique_retries: 2
   max_cost_usd_per_case: "0.15"
+  # Spending cap for one evaluation run (eval/run_budget.py; override with --max-run-cost-usd). It keeps any single
+  # run well inside the OpenRouter workspace's daily budget: no new case starts once spent + in-flight worst cases
+  # would pass it, and the run can be continued with --run-id <id> --resume.
+  max_cost_usd_per_run: "3.00"
 
 timeouts:
   mcp_call_seconds: 20
@@ -287,7 +291,7 @@ retrieval:
     short_query_bm25_min: "4.5"
     short_query_dense_min: "0.30"
     low_term_dense_min: "0.48"
-  # Experiment knobs (docs/audit/RAG_REVIEW.md, Wave 1). These values reproduce the pipeline measured before the
+  # Experiment knobs (docs/retrieval.md). These values reproduce the pipeline measured before the
   # knobs existed; arm configs under config/experiments/retrieval/ override them via
   # `python -m eval.retrieval_eval --pipeline-config`.
   # Wave 2 defaults approved 2026-12-04 (RAG_REVIEW.md §9-10): MiniLM-L-6 cross-encoder on a 30-candidate RRF
@@ -360,7 +364,7 @@ query_typology:
   fee_skim_min_retention_pct: "5.0"
   staggered_min_span_days: 10
 
-# AML Investigation Disposition Report (src/reporting/; docs/audit/DISPOSITION_REPORT_PLAN.md). Owned by compliance.
+# AML Investigation Disposition Report (src/reporting/; docs/disposition_report.md). Owned by compliance.
 reporting:
   # alerts.rule_triggered -> closed alert category + typology label. Unmapped rules report as OTHER (logged).
   alert_categories:
@@ -371,7 +375,7 @@ reporting:
       category: TRANSACTION_MONITORING
       typology: "scatter-gather structuring (below INR 10 lakh)"
   # FIU-IND reporting buckets a human records with the STR filing decision. NOT verified against current FIU-IND
-  # reporting formats: a human must confirm the list (docs/audit/HUMAN_TASKS.md).
+  # reporting formats: a human must confirm the list (docs/disposition_report.md, "Not yet verified").
   regulatory_categories:
     STR: "Suspicious transaction report"
     CTR: "Cash transaction report"
