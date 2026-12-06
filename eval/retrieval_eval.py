@@ -25,7 +25,7 @@ from src.mcp_servers.compliance_kb import (
 )
 
 BENCH_V2_PATH = Path("eval/retrieval_bench_v2.jsonl")
-SPLIT_PATH = Path("eval/retrieval_bench_v2_split.json")  # frozen tune/test split (docs/audit/RAG_REVIEW.md)
+SPLIT_PATH = Path("eval/retrieval_bench_v2_split.json")  # frozen tune/test split (docs/retrieval.md)
 ALL_PIPELINES: tuple[RetrievalMode, ...] = (
     "bm25_only",
     "dense_only",

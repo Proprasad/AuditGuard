@@ -9,7 +9,7 @@ RAGAS LLM-judged metrics on the E1 smoke worksheets (audit area 8): faithfulness
 * Negative control: each answer is also scored against another case's contexts. If that score is not clearly lower, the
   judge is not measuring faithfulness.
 * Not calibrated: the result carries the human-calibration status and must not be quoted as a quality claim until the
-  annotators' labels exist (docs/audit/HUMAN_TASKS.md).
+  annotators' labels exist (docs/CONTRIBUTIONS.md, "Pending human sign-offs").
 
     python -m eval.ragas_llm --mode record --output runs/rag_review/wave2_audit/ragas_llm.json
     python -m eval.ragas_llm --mode replay

@@ -2,7 +2,7 @@
 `build_disposition_report(thread_id)`: the AML Investigation Disposition Report, as a deterministic render of stored
 data. It only reads (src/reporting/repo.py), makes no LLM or network call, and changes nothing.
 
-Field rules: docs/audit/DISPOSITION_REPORT_PLAN.md. The status (DRAFT / DECIDED / FINAL) is computed here, never
+Field rules: docs/disposition_report.md. The status (DRAFT / DECIDED / FINAL) is computed here, never
 stored. The report hash is a SHA-256 over the canonical JSON of the report without `generated_at` and the hash.
 """
 

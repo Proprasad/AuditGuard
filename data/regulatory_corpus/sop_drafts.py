@@ -8,7 +8,7 @@ the passage it replaces, so the verifier's citation-relevance check (category ba
 vocabulary, so the same searches still find it.
 
 To adopt: review the text, add `*DRAFT_SOPS` to `build_fiu_and_sop_passages()` in `corpus_fiu_sop.py`, rebuild, then
-record each rejection with `--replaced-by` (see `REPLACES` and `docs/audit/SOP_DRAFTS.md`).
+record each rejection with `--replaced-by` (see `REPLACES`).
 """
 
 from __future__ import annotations

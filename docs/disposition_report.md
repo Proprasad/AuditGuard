@@ -1,17 +1,18 @@
-# AML Investigation Disposition Report: plan and field-to-source map (2026-12-05)
+# AML Investigation Disposition Report: design and field-to-source map
 
-Written in Phase 0, before any code, from the sources listed in Prompt 20, and updated as each part was built. It covers:
+The disposition report gives compliance one record per investigation: what was alerted, what the AI recommended, what a person decided and why, and the full audit trail. It is a read-side feature: no LLM or network call, and the hashed worksheet payload is never changed. This page covers:
+- the facts in the code the design rests on;
 - the field-to-source map;
-- the mapping tables;
-- the open human tasks.
+- the mapping tables and the computed report status;
+- what was built, and what is not yet verified.
 
-## Phase 0 findings (verified in the code, not assumed)
+## Design facts (verified in the code)
 
 | Finding | Where | Consequence for the report |
 |---|---|---|
 | The investigator is already recorded: `register_thread` writes an `investigation_requested` audit row whose `actor` is the JWT `sub`, for both `POST /investigations` and `/investigations/run` | `src/api/services/runner.py`, `src/db/case_repo.py::requester_of` | The default owner comes from that row; nothing new is stored at start. Threads without the row show "Unassigned (pre-dates assignment tracking)". |
 | There is no reassignment concept | none | New table `investigation_assignments`, endpoint restricted to `senior_reviewer` / `admin`, with audit. |
-| Four-eyes is enforced only at commit: the requester and the last editor may not approve (`maker_checker_conflict`, error `SELF_APPROVAL_FORBIDDEN`) | `src/db/case_repo.py` | The report shows a warning when the approver equals the investigator, the requester or the editor. It does not add a new block. A reassigned owner is not covered by the commit check; this is listed as a human decision. |
+| Four-eyes is enforced only at commit: the requester and the last editor may not approve (`maker_checker_conflict`, error `SELF_APPROVAL_FORBIDDEN`) | `src/db/case_repo.py` | The report shows a warning when the approver equals the investigator, the requester or the editor. It does not add a new block. A reassigned owner is not covered by the commit check (see "Not yet verified"). |
 | The alert risk level is not data: `alert_from_db` sets `RiskLevel.HIGH` for every alert, and the `alerts` table has no risk column | `src/api/deps.py` | Shown as "HIGH (set for every alert at intake; the source alert carries no risk level)". |
 | The assessment score is not calibrated: judge and human calibration are `awaiting_human_annotations` | `eval/replay_bundle/calibration_status.json`, `docs/evaluation_report.md` | Labelled "the model's assessment score for the recommended disposition (not calibrated)". |
 | An analyst edit overwrites the worksheet row and the checkpoint. The audit row keeps only the old and new hashes. | `src/db/case_repo.py::update_worksheet_content`, `src/api/services/approval.py::apply_edit` | AI recommendation (disposition, score) is recovered from the terminal `interrupt_required` / `verification_failed` event. The original rationale text is lost for past edits ("not recorded"). Future edits record the previous disposition and rationale in the audit row's `details_json`, which lies outside the hashed worksheet. |
@@ -19,7 +20,7 @@ Written in Phase 0, before any code, from the sources listed in Prompt 20, and u
 | There is no STR filing record, regulatory category or alert category | none | New `str_filings` table; config lists in `config/models.yaml -> reporting`. |
 | All alert rules are scatter-gather: `SCATTER_GATHER`, `SCATTER_GATHER_STRUCTURING_10L`, `SCATTER_GATHER_900K`, `SCATTER_GATHER_1250K` | `alerts.rule_triggered` | All map to `TRANSACTION_MONITORING` via config. Customer PEP, sanctions and KYC-tier flags in the network are secondary screening flags. |
 | Erasure overwrites `worksheets.content_json`, `cases.worksheet_json`, `thread_checkpoints.state_json`, `investigation_events.payload_json` and the thread's `audit_logs.details_json` with `{"redacted": true, "reason": "right_to_erasure", ...}` | `src/api/services/erasure.py` | The builder detects the marker and shows "[REDACTED: right to erasure]" instead of data. |
-| The STR filing-timeline clause is in the corpus: `PMLR-2005-R8-P02`, Rule 8(2), seven working days | `data/regulatory_corpus/indian_aml_corpus.jsonl` | Cited by passage ID next to the elapsed days. It has not been verified by a human (corpus review open), so the report says so and states no deadline of its own. |
+| The STR filing-timeline clause is in the corpus: `PMLR-2005-R8-P02`, Rule 8(2), seven working days | `data/regulatory_corpus/indian_aml_corpus.jsonl` | Cited by passage ID next to the elapsed days. Corpus passages are not yet verified against the official text, so the report says so and states no deadline of its own. |
 | Tipping-off and prohibited-claims checks exist | `src/core/verifier_patterns.py::check_tipping_off`, `check_prohibited_claims` | Run over every free-text block rendered; hits are flagged, never dropped. |
 | MCP is not needed: the report is a read-side API feature | none | No tool schema, `docs/tool_catalogue.md` or tool-definition lock change. |
 
@@ -62,7 +63,7 @@ Written in Phase 0, before any code, from the sources listed in Prompt 20, and u
 
 ### Regulatory categories (`config/models.yaml -> reporting.regulatory_categories`; NOT verified)
 
-`STR` suspicious transaction report, `CTR` cash transaction report, `NTR` non-profit organisation transaction report, `CBWTR` cross-border wire transfer report, `CCR` counterfeit currency report, `NOT_REPORTABLE` no FIU-IND report. The list must be confirmed against current FIU-IND reporting formats by a human (`docs/audit/HUMAN_TASKS.md`).
+`STR` suspicious transaction report, `CTR` cash transaction report, `NTR` non-profit organisation transaction report, `CBWTR` cross-border wire transfer report, `CCR` counterfeit currency report, `NOT_REPORTABLE` no FIU-IND report. The list is not yet confirmed against current FIU-IND reporting formats, and the report marks it unverified.
 
 ## Report status (computed, never stored)
 
@@ -70,12 +71,12 @@ Written in Phase 0, before any code, from the sources listed in Prompt 20, and u
 - `DECIDED`: a human decision exists, but the report is not final. Either the worksheet was returned (rejected; no case), or the case is an escalation without a recorded STR filing decision.
 - `FINAL`: a committed case whose conditional fields are satisfied. For `close_benign` / `request_info` that is immediately; for `escalate_str` it needs a recorded filing (Y with reference and date, or N with a reason).
 
-## Open human tasks (also in `docs/audit/HUMAN_TASKS.md`)
+## Not yet verified (needs a compliance officer)
 
-1. Confirm the regulatory-category list against current FIU-IND reporting formats.
-2. Confirm the STR filing-timeline clause `PMLR-2005-R8-P02` against the official PML Rules text.
-3. Decide whether "Resolved: pending information (RFI)" is acceptable wording for `request_info`.
-4. Decide whether a reassigned owner should also be barred from approving at commit; today only the requester and the last editor are.
+1. The regulatory-category list, against current FIU-IND reporting formats.
+2. The STR filing-timeline clause `PMLR-2005-R8-P02`, against the official PML Rules text.
+3. The wording "Resolved: pending information (RFI)" for `request_info`.
+4. Whether a reassigned owner should also be barred from approving at commit; today only the requester and the last editor are.
 
 ## As built
 

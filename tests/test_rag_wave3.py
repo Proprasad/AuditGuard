@@ -1,5 +1,5 @@
 """
-RAG review Wave 3: properties of the compliance-kb pipeline the review relies on (docs/audit/RAG_REVIEW.md).
+RAG review Wave 3: properties of the compliance-kb pipeline the review relies on (docs/retrieval.md).
 
 BM25 correctness, RRF rank origin, encoder symmetry and query-only prefixes, cross-encoder confined to the RRF
 shortlist, failing closed instead of falling back, and the adversarial boundaries (retrieved text stays untrusted;

@@ -14,7 +14,7 @@ make verify                    # optional: shows the green gate if asked
   - workbench `http://127.0.0.1:8000/`
   - Swagger `/api/docs`
   - Grafana
-  - `docs/architecture_walkthrough` (submission folder)
+  - `docs/submission/architecture_walkthrough.md`
 - Have two browser profiles (or one normal + one private window) signed in as **analyst** and **reviewer**. Passwords are in `.env`; never show `.env` on screen.
 - Pick a dev alert that replans (scatter legs with late consolidation) and check it the day before. **Never demo a held-out case.**
 - If the network or the LLM key fails, switch to the recorded run: `python -m src.cli investigate ALT-2026-0412 --mode c1_single --llm replay --cassette eval/cassettes/e1_smoke_10.jsonl`, or play the backup video.

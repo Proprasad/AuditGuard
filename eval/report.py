@@ -205,7 +205,8 @@ def _render_limitations_section() -> str:
             "`close_benign`). LLM accuracy therefore partly measures rule following, not independent investigation; "
             "real cases have no such rule book.",
             "7. **No Human-Approved Reflexion Lessons:** the script-approved lessons were withdrawn, so playbook-on "
-            "arms run with an empty playbook until a person reviews them (`docs/audit/HUMAN_TASKS.md`).",
+            "arms run with an empty playbook until a person reviews them "
+            "(`docs/CONTRIBUTIONS.md`, pending human sign-offs).",
             "",
         ]
     )

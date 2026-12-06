@@ -1,5 +1,5 @@
 """
-Deterministic mappings used by the disposition report (tables in docs/audit/DISPOSITION_REPORT_PLAN.md).
+Deterministic mappings used by the disposition report (tables in docs/disposition_report.md).
 
 * `normalise_disposition`: internal and legacy uppercase disposition values -> one internal value.
 * `report_outcome`: internal value -> (code, outcome text) shown on the report.

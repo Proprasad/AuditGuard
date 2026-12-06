@@ -1,5 +1,5 @@
 """
-Audit Wave 1 regression tests (docs/audit/AUDIT_REPORT.md).
+Audit Wave 1 regression tests (AG-* finding IDs from the first code audit, kept for traceability).
 
 Covers AG-01, AG-02, AG-03, AG-15, AG-16, AG-17, AG-30, AG-35 and AG-38.
 """

@@ -143,7 +143,7 @@ Legacy dataset: `golden_v2`. On 2026-11-30 every mode was tuned on all its label
 | `pep_layering` | 100.0% / 0.00 | 100.0% / 0.00 |
 | `sanctions` | 100.0% / 0.00 | 100.0% / 0.00 |
 
-### 6. Adversarial Challenge Slice (`30` Cases)
+### 6. Adversarial Challenge Slice (`32` Cases)
 
 | Configuration | Accuracy (95% CI) | Weighted Error Cost (95% CI) | False-Close Rate |
 |---|---|---|---|
@@ -224,7 +224,7 @@ Legacy dataset: `golden_v2`. On 2026-11-30 every mode was tuned on all its label
 | `pep_layering` | 100.0% / 0.00 | 12.5% / 1.75 | 75.0% / 0.50 | 100.0% / 0.00 |
 | `sanctions` | 100.0% / 0.00 | 100.0% / 0.00 | 100.0% / 0.00 | 100.0% / 0.00 |
 
-#### 6. Adversarial Challenge Slice (`30` Cases)
+#### 6. Adversarial Challenge Slice (`32` Cases)
 
 | Configuration | Accuracy (95% CI) | Weighted Error Cost (95% CI) | False-Close Rate |
 |---|---|---|---|
@@ -474,4 +474,4 @@ Legacy dataset: `golden_v2`. On 2026-11-30 every mode was tuned on all its label
 4. **Keyless Replay Scope vs Full Live LLM Matrix:** `make replay` reproduces the recorded 10-case `golden_v3_sg` dev E1 LLM cassette (`c0_fixed`, `rule_engine`, `c1_single`, `c2_multi`), the full 192-case `held_out` + 32-case `challenge` deterministic E1 baselines, the full E2 red-team v2 security suite, and the full 110-query Retrieval v2 benchmark without API keys. It also replays the legacy `golden_v2` 10-case `v2_dev` smoke cassette; the 30-case `fresh_holdout` live result is archived (C1 prompt 2.2.0). Since 2026-12-05 all agent roles default to `openai/gpt-5-mini` and the judge to `google/gemini-3.1-flash-lite` (cross-family), both via OpenRouter; earlier results used local Qwen and Gemma. The live LLM held-out E1 was run once (1 repeat, 192 + 32 challenge); 3-repeat live sweeps and live E3/E4 have not been run, so the live results carry no run-to-run variance estimate.
 5. **One Retrieval Pipeline Everywhere:** since 2026-12-05 the app, evaluations, replay and CI all use BM25 + `all-MiniLM-L6-v2` vectors in Qdrant (embedded outside Compose) + the MiniLM-L-6 cross-encoder. The LSA dense arm was removed; results recorded before that date used it.
 6. **Prompt Rules Mirror The Labelling Logic:** the C1 decision rules (`config/prompts/c1_investigator.yaml`) and the C2 reporter rules restate how the datasets were labelled (pending documents -> `request_info`; turnover covering the flows at least 5 times -> `close_benign`). LLM accuracy therefore partly measures rule following, not independent investigation; real cases have no such rule book.
-7. **No Human-Approved Reflexion Lessons:** the script-approved lessons were withdrawn, so playbook-on arms run with an empty playbook until a person reviews them (`docs/audit/HUMAN_TASKS.md`).
+7. **No Human-Approved Reflexion Lessons:** the script-approved lessons were withdrawn, so playbook-on arms run with an empty playbook until a person reviews them (`docs/CONTRIBUTIONS.md`, pending human sign-offs).

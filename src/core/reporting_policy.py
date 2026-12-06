@@ -5,7 +5,7 @@ Compliance owns these lists, so they live in config, not code:
 * `alert_categories`: alert rule (`alerts.rule_triggered`) -> closed `AlertCategory` + a typology label. An unmapped
   rule is reported as `OTHER` with its raw name and a logged warning.
 * `regulatory_categories`: FIU-IND reporting buckets a human may record with an STR filing decision. The list is NOT
-  verified against current FIU-IND formats (docs/audit/HUMAN_TASKS.md).
+  verified against current FIU-IND formats (docs/disposition_report.md).
 * `str_timeline_passage`: corpus passage the report cites next to the days elapsed since an escalation was committed.
   The report never states a deadline of its own.
 """

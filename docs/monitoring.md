@@ -44,7 +44,7 @@ There are 13 rules in `monitoring/alerts.yml`, each with a severity and a runboo
 
 `make alert-tests` runs `promtool` (through Docker, also in CI): every alert fires on its failure and stays silent on healthy traffic.
 
-A live check, also used in the demo: `docker compose stop mcp-compliance-kb`. `ScrapeTargetDown` fires after about a minute, and `MCPRepeatedFailures` after several failed calls. Captured: [alert_mcp_server_down.png](audit/evidence/alert_mcp_server_down.png).
+A live check, also used in the demo: `docker compose stop mcp-compliance-kb`. `ScrapeTargetDown` fires after about a minute, and `MCPRepeatedFailures` after several failed calls. Captured: [alert_mcp_server_down.png](images/alert_mcp_server_down.png).
 
 ## Scraping
 

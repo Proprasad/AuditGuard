@@ -1,5 +1,5 @@
 """
-Disposition report builder and renderers (Prompt 20; docs/audit/DISPOSITION_REPORT_PLAN.md).
+Disposition report builder and renderers (docs/disposition_report.md).
 
 Every investigation here is a SYNTHETIC fixture on the per-test isolated DB (tests/reporting_fixtures.py).
 """

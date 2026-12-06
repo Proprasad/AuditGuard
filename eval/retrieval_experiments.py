@@ -1,5 +1,5 @@
 """
-Retrieval experiment harness (RAG review Wave 1, docs/audit/RAG_REVIEW.md).
+Retrieval experiment harness (docs/retrieval.md).
 
 One YAML file per arm (`config/experiments/retrieval/*.yaml`):
 
