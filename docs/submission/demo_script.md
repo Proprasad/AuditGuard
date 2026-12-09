@@ -24,7 +24,7 @@ make verify                    # optional: shows the green gate if asked
 | Step | Do | Say (one line) |
 |---|---|---|
 | 1 | As **analyst**: choose the alert, mode `c2_multi`, **Run investigation** | "The analyst starts; everything below is streamed from real node events." |
-| 2 | Point at the plan and the specialist hand-offs as they stream | "The supervisor proposes a bounded plan; code enforces 30 days, 5 hops, 15 tool calls, $0.15." |
+| 2 | Point at the plan and the specialist hand-offs as they stream | "The supervisor proposes a bounded plan; code enforces 90 days, 5 hops, 15 tool calls, $0.15." |
 | 3 | When `supervisor_replan_check` → `flow_replan` appears | "Evidence contradicts plan v1: scatter legs but no consolidation inside the window. It replans, within a budget counted by the supervisor." |
 | 4 | Open the worksheet: INR figures and evidence IDs | "Every rupee is Decimal in code; every claim cites a TXN/KYC/CALC/REG ID that Verifier v2 resolved." |
 | 5 | Show the competing hypotheses and missing evidence | "Suspicious vs benign, both scored against the evidence registry." |

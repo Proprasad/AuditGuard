@@ -255,7 +255,7 @@ function bindUIEvents() {
       `<p style="color:#cbd5e1;"><strong>Primary Principle:</strong> The detector proposes. The agent investigates. The evidence supports. The human decides.</p>
        <ul style="color:#cbd5e1;padding-left:18px;line-height:1.6;">
          <li><strong>Zero LLM Arithmetic:</strong> All INR outflows, consolidations, and retention percentages are calculated in Python <code>decimal.Decimal</code>.</li>
-         <li><strong>Bounded Replanning (Challenge A):</strong> Expands <code>time_window_days</code> [1..30], <code>max_hops</code> [2..5], and <code>amount_tolerance</code> [0.01..0.25] when initial 7-day scans miss staggered/layered legs.</li>
+         <li><strong>Bounded Replanning (Challenge A):</strong> Expands <code>time_window_days</code> [1..90], <code>max_hops</code> [2..5], and <code>amount_tolerance</code> [0.00..0.25] when initial 7-day scans miss staggered/layered legs.</li>
          <li><strong>Cryptographic Human Gate (Challenge B):</strong> Dispositions pause behind <code>interrupt()</code> bound to a canonical <code>SHA-256</code> hash and single-use HMAC token. Any edit invalidates prior approval.</li>
        </ul>
        <p><a href="/api/docs" target="_blank" style="color:#38bdf8;">Open Swagger / OpenAPI Specification (/api/docs) ↗</a></p>`
