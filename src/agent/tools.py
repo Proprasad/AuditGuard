@@ -8,6 +8,7 @@ from __future__ import annotations
 import asyncio
 from collections import Counter
 from collections.abc import Callable
+from decimal import Decimal
 from typing import Any, Optional
 
 from pydantic import ValidationError
@@ -33,9 +34,9 @@ from src.agent.tool_schemas import (
 from src.agent.tooling import GuardedToolbox, error_envelope, is_error
 from src.config import get_policy
 from src.core.adapters import flow_paths_from_result, graph_tx_payload
-from src.core.canonical import NumericError, to_ratio
+from src.core.canonical import NumericError, to_decimal, to_money, to_ratio
 from src.db.database import append_audit_log
-from src.guardrails.hooks import AGENT_TOOL_ALLOWLIST, post_tool_hook, pre_tool_hook
+from src.guardrails.hooks import AGENT_TOOL_ALLOWLIST, post_tool_hook, pre_tool_hook, validate_graph_bounds
 from src.mcp_servers.client import call_mcp_tool
 from src.models import Alert, FundFlowPath, GraphParams, InvestigationPlan
 from src.observability.case_metrics import record_llm_output_error, record_tool_error
@@ -97,16 +98,84 @@ def _on_counterparty(rt: AgentToolRuntime, res: dict[str, Any]) -> None:
     rt.evidence_registry[ev_id] = res
 
 
+def _bank_sourced_tx_ids(rt: AgentToolRuntime) -> set[str]:
+    return {str(t["tx_id"]) for t in rt.transactions if t.get("tx_id")}
+
+
+def _path_edges_are_bank_sourced(path: FundFlowPath, bank_tx_ids: set[str]) -> bool:
+    edges = list(path.edge_tx_ids or [])
+    return bool(edges) and all(str(tx_id) in bank_tx_ids for tx_id in edges)
+
+
+def _as_grounded_money(value: Any) -> Decimal | None:
+    try:
+        return to_money(value)
+    except (NumericError, TypeError, ValueError):
+        return None
+
+
+def _ingest_grounded_mapping(source: Any, amounts: set[Decimal], *, depth: int = 0) -> None:
+    if not isinstance(source, dict) or depth > 2:
+        return
+    for key, value in source.items():
+        lk = str(key).lower()
+        if isinstance(value, dict):
+            _ingest_grounded_mapping(value, amounts, depth=depth + 1)
+            continue
+        if ("inr" in lk or "amount" in lk) and (m := _as_grounded_money(value)) is not None:
+            amounts.add(m)
+
+
+def grounded_calc_amounts(rt: AgentToolRuntime) -> set[Decimal]:
+    """INR figures the calc tool may accept: alert, bank txs, paths, KYC, and prior calc results (and their sums)."""
+    amounts: set[Decimal] = set()
+    if (alert_amt := _as_grounded_money(rt.alert.total_amount_inr)) is not None:
+        amounts.add(alert_amt)
+    for tx in rt.transactions:
+        _ingest_grounded_mapping(tx, amounts)
+    for path in rt.fund_flow_paths:
+        _ingest_grounded_mapping(path.model_dump(mode="json"), amounts)
+    for profile in rt.kyc_profiles:
+        _ingest_grounded_mapping(profile, amounts)
+    for src in (*rt.evidence_registry.values(), *rt.calc_log):
+        _ingest_grounded_mapping(src, amounts)
+    # Pairwise sums of known figures (same idea as verifier grounding for multi-leg totals).
+    known = sorted(amounts)
+    for i, left in enumerate(known):
+        for right in known[i:]:
+            amounts.add(to_money(left + right))
+    return amounts
+
+
+def ungrounded_calc_values(values: list[str], allowed: set[Decimal]) -> list[str]:
+    bad: list[str] = []
+    for raw in values:
+        try:
+            num = to_decimal(raw, Decimal("0.0001"))
+        except (NumericError, TypeError, ValueError):
+            bad.append(raw)
+            continue
+        money = to_money(num)
+        if money not in allowed and num not in allowed:
+            bad.append(raw)
+    return bad
+
+
 def _on_flows(rt: AgentToolRuntime, res: dict[str, Any]) -> None:
     if res.get("calc_id"):
         rt.evidence_registry[str(res["calc_id"])] = res.get("graph_stats", {})
         rt.calc_log.append({"calc_id": res["calc_id"], **dict(res.get("graph_stats") or {})})
-    returned = flow_paths_from_result(res, limit=len(res.get("paths") or []))
+    bank_tx_ids = _bank_sourced_tx_ids(rt)
+    returned = [
+        p
+        for p in flow_paths_from_result(res, limit=len(res.get("paths") or []))
+        if _path_edges_are_bank_sourced(p, bank_tx_ids)
+    ]
     paths = returned[:5]
     if not rt.initial_fund_flow_paths and not rt.graph_runs:
         rt.initial_fund_flow_paths = list(paths)
     rt.fund_flow_paths = paths
-    # Every path the model was shown is citable evidence; the worksheet still carries the top 5.
+    # Every bank-sourced path the model was shown is citable evidence; the worksheet still carries the top 5.
     for p in returned:
         rt.evidence_registry[p.path_id] = p.model_dump(mode="json")
     rt.graph_runs.append(res)
@@ -257,6 +326,13 @@ class AgentToolRuntime:
             return await self._record_local_error("calc", hook.error_code, hook.message)
         try:
             parsed = CalcInput.model_validate(args)
+            bad = ungrounded_calc_values(parsed.values, grounded_calc_amounts(self))
+            if bad:
+                msg = (
+                    "calc values must copy INR amounts from the alert, bank transactions, paths, "
+                    f"KYC, or prior calc results; ungrounded: {bad[:4]}"
+                )
+                return await self._record_local_error("calc", "CALC_UNGROUNDED", msg)
             raw = execute_decimal_calc(parsed)
         except (ValidationError, NumericError, ValueError) as exc:
             return await self._record_local_error("calc", "CALC_INPUT_ERROR", str(exc)[:240])
@@ -402,10 +478,11 @@ class AgentToolRuntime:
         self, tool_name: str, mcp_args: dict[str, Any]
     ) -> tuple[Optional[dict[str, Any]], str, str]:
         if tool_name == "find_candidate_fund_flows":
-            if not mcp_args.get("transactions"):
-                if not self.transactions:
-                    return None, "NO_TRANSACTIONS", "Call get_alert_context before find_candidate_fund_flows"
-                mcp_args["transactions"] = graph_tx_payload(self.transactions)
+            # Never trust a model-supplied edge list; only bank-fetched session transactions are scanned.
+            mcp_args.pop("transactions", None)
+            if not self.transactions:
+                return None, "NO_TRANSACTIONS", "Call get_alert_context before find_candidate_fund_flows"
+            mcp_args["transactions"] = graph_tx_payload(self.transactions)
             if not self.configurable_graph:
                 fixed_p = GraphParams.policy_default()
                 self.current_graph_params = fixed_p
@@ -420,6 +497,10 @@ class AgentToolRuntime:
             )
             return mcp_args, "", ""
         if tool_name == "compute_flow_conservation":
+            if mcp_args.get("amount_tolerance") is not None:
+                bounds = validate_graph_bounds({"amount_tolerance": mcp_args["amount_tolerance"]})
+                if not bounds.allowed:
+                    return None, bounds.error_code, bounds.message
             wanted = set(mcp_args.pop("path_ids", []) or [])
             chosen = [p for p in self.fund_flow_paths if not wanted or p.path_id in wanted][:3]
             if not chosen:
@@ -481,6 +562,8 @@ class AgentToolRuntime:
             return self._log_tool_call(tool_name, err)
         server, model_cls, _ = TOOL_SPECS[tool_name]
         if tool_name == "find_candidate_fund_flows":
+            # Drop any model-supplied edge list before schema validation (extra=forbid) and hydration.
+            arguments = {k: v for k, v in arguments.items() if k != "transactions"}
             pre_bounds = pre_tool_hook(self.role, tool_name, arguments, ledger=None)
             if not pre_bounds.allowed:
                 return self._log_tool_call(

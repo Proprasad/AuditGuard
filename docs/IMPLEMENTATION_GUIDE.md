@@ -83,9 +83,9 @@ Copy-Item .env.example .env
 | `AUTH_REQUIRED` | `false` | When `true`, every `/api/v1/*` request requires a valid `Authorization: Bearer <jwt>` header |
 | `HMAC_SECRET` | `auditguard-dev-hmac...` | Server-side secret signing single-use SHA-256 human approval tokens |
 | `MAX_TOOL_BUDGET_USD` | `0.15` | Hard per-case spend cap |
-| `GRAPH_TIME_WINDOW_DAYS` | `7` | Initial lookback window (bounded to `[1, 30]`) |
+| `GRAPH_TIME_WINDOW_DAYS` | `7` | Initial lookback window (bounded to `[1, 90]`) |
 | `GRAPH_MAX_HOPS` | `3` | Initial max traversal hops (bounded to `[2, 5]`) |
-| `GRAPH_AMOUNT_TOLERANCE` | `0.10` | Initial conservation tolerance (bounded to `[0.01, 0.25]`) |
+| `GRAPH_AMOUNT_TOLERANCE` | `0.10` | Initial conservation tolerance (bounded to `[0.00, 0.25]`) |
 
 ---
 

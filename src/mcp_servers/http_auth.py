@@ -29,7 +29,22 @@ Send = Callable[[Message], Awaitable[None]]
 ASGIApp = Callable[[Scope, Receive, Send], Awaitable[None]]
 
 
-def mcp_service_token() -> str:
+def _server_token_env_key(server: str) -> str:
+    return f"MCP_{server.upper().replace('-', '_')}_TOKEN"
+
+
+def mcp_service_token(server: str | None = None) -> str:
+    """
+    Token for FastMCP HTTP auth.
+
+    Callers that talk to a named server (the API client) pass `server` and prefer
+    `MCP_<SERVER>_TOKEN`. Each MCP process authenticates with its own `MCP_SERVICE_TOKEN`.
+    The HMAC_SECRET-derived fallback remains for single-process local/dev when no token is set.
+    """
+    if server:
+        dedicated = os.getenv(_server_token_env_key(server), "").strip()
+        if dedicated:
+            return dedicated
     override = os.getenv("MCP_SERVICE_TOKEN", "").strip()
     if override:
         return override

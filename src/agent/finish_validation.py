@@ -88,7 +88,15 @@ def validate_finish_candidate(
     _ = verify  # gate enforcement happens in `handle_finish_attempt` / `persist_verified_worksheet`
     disp, conf, rationale = format_rationale_with_missing(sub)
     guard = apply_pending_evidence_guard(
-        disp, rationale, sub.missing_evidence, runtime.kyc_profiles, runtime.evidence_registry
+        disp,
+        rationale,
+        sub.missing_evidence,
+        runtime.kyc_profiles,
+        runtime.evidence_registry,
+        root_account=runtime.root_account,
+        transactions=runtime.transactions,
+        paths=runtime.fund_flow_paths,
+        degraded=degraded,
     )
     if guard.applied:
         record_guardrail("disposition", "deferred", f"{disp.value} -> {guard.disposition.value}")

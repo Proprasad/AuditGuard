@@ -158,7 +158,7 @@ def pre_tool_hook(
             message="submit_case_disposition requires a verified human approval token",
         )
 
-    if tool_name in ("find_candidate_fund_flows", "replan_graph"):
+    if tool_name in ("find_candidate_fund_flows", "replan_graph", "compute_flow_conservation"):
         bounds = validate_graph_bounds(params)
         if not bounds.allowed:
             return bounds
