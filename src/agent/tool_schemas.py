@@ -16,7 +16,6 @@ from pydantic import BaseModel, Field, field_validator, model_validator
 from src.core.canonical import (
     CENT,
     Confidence,
-    Money,
     Ratio,
     canonical_sha256,
     dec_str,
@@ -38,26 +37,10 @@ from src.agent.finish_repair import repair_finish_arguments
 from src.models import DispositionDecision, Hypothesis, HypothesisLabel, StrictModel
 
 
-# The LLM-facing transaction shape stays compact and unchanged (it is part of every recorded request); the
-# graph-engine MCP server additionally accepts bank-records field names (audit AG-34). Keep the class name and the
-# absence of a docstring: both are rendered into the tool JSON schema the model sees.
-class TransactionEdge(StrictModel):
-    tx_id: str
-    sender: str
-    receiver: str
-    amount_inr: Money
-    timestamp: str
-    memo: Optional[str] = None
-
-
 class LLMFindFlowsInput(StrictModel):
-    """Graph flow search input; `transactions` defaults to all transactions already loaded in state."""
+    """Graph flow search input; transactions always come from bank-fetched session state (never from the model)."""
 
     root_account: str
-    transactions: Optional[list[TransactionEdge]] = Field(
-        default=None,
-        description="Optional explicit transaction list; omit to analyze all transactions fetched in this session.",
-    )
     time_window_days: Optional[int] = Field(default=None, description="Bounded lookahead window in days")
     max_hops: Optional[int] = Field(default=None, description="Bounded maximum path hops")
     amount_tolerance: Optional[Ratio] = Field(default=None, description="Decimal tolerance ratio e.g. '0.10'")

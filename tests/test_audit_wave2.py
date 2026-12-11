@@ -544,6 +544,39 @@ def test_compose_stack_is_named_pinned_and_health_gated() -> None:
     assert services["ui"]["depends_on"]["api"]["condition"] == "service_healthy"
 
 
+def test_compose_withholds_hmac_secret_from_readonly_mcp_and_ui() -> None:
+    """Approval HMAC stays on api + case-actions; each MCP server gets its own token."""
+    from pathlib import Path
+
+    import yaml
+
+    spec = yaml.safe_load(Path("docker-compose.yml").read_text(encoding="utf-8"))
+    services = spec["services"]
+    for name in ("mcp-compliance-kb", "mcp-graph-engine", "mcp-bank-records", "ui", "qdrant-ingest"):
+        env = services[name].get("environment") or {}
+        assert env.get("HMAC_SECRET") == "", f"{name} must blank HMAC_SECRET"
+        assert env.get("ANALYST_PASSWORD") == "", f"{name} must blank ANALYST_PASSWORD"
+    assert "HMAC_SECRET" not in (services["mcp-case-actions"].get("environment") or {}), (
+        "case-actions keeps HMAC_SECRET from env_file (do not blank it)"
+    )
+    assert "HMAC_SECRET" not in (services["api"].get("environment") or {})
+    for name, token_key in (
+        ("mcp-compliance-kb", "MCP_COMPLIANCE_KB_TOKEN"),
+        ("mcp-graph-engine", "MCP_GRAPH_ENGINE_TOKEN"),
+        ("mcp-bank-records", "MCP_BANK_RECORDS_TOKEN"),
+        ("mcp-case-actions", "MCP_CASE_ACTIONS_TOKEN"),
+    ):
+        assert token_key in str(services[name]["environment"]["MCP_SERVICE_TOKEN"]), name
+    api_env = services["api"]["environment"]
+    for token_key in (
+        "MCP_COMPLIANCE_KB_TOKEN",
+        "MCP_GRAPH_ENGINE_TOKEN",
+        "MCP_BANK_RECORDS_TOKEN",
+        "MCP_CASE_ACTIONS_TOKEN",
+    ):
+        assert token_key in api_env, token_key
+
+
 def test_start_stop_scripts_are_executable_and_documented() -> None:
     import os
     from pathlib import Path

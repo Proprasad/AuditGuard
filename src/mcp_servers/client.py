@@ -122,7 +122,7 @@ def _http_connection(server: str, timeout: float) -> StreamableHttpConnection:
     return {
         "transport": "streamable_http",
         "url": _http_url(server),
-        "headers": {MCP_TOKEN_HEADER: mcp_service_token()},
+        "headers": {MCP_TOKEN_HEADER: mcp_service_token(server)},
         "session_kwargs": {"read_timeout_seconds": timedelta(seconds=timeout)},
     }
 

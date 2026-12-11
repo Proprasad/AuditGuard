@@ -26,6 +26,11 @@ GENERATED = {
     "REVIEWER_PASSWORD": lambda: secrets.token_urlsafe(18),
     "ADMIN_PASSWORD": lambda: secrets.token_urlsafe(18),
     "CHAINLIT_AUTH_SECRET": lambda: secrets.token_urlsafe(48),
+    # Distinct FastMCP HTTP tokens so Compose can withhold HMAC_SECRET from read-only MCP containers.
+    "MCP_COMPLIANCE_KB_TOKEN": lambda: secrets.token_urlsafe(32),
+    "MCP_GRAPH_ENGINE_TOKEN": lambda: secrets.token_urlsafe(32),
+    "MCP_BANK_RECORDS_TOKEN": lambda: secrets.token_urlsafe(32),
+    "MCP_CASE_ACTIONS_TOKEN": lambda: secrets.token_urlsafe(32),
     # Self-hosted Langfuse (docker-compose.tracing.yml, audit area 10); the project keys are created headless
     # from these values, so the API can export traces as soon as the profile is up.
     "LANGFUSE_PUBLIC_KEY": lambda: "pk-lf-" + secrets.token_hex(16),

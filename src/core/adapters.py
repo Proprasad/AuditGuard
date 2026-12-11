@@ -66,7 +66,8 @@ def is_registered(kyc: Mapping[str, Any]) -> bool:
 def kyc_summary_line(kyc: Mapping[str, Any]) -> str:
     return (
         f"{kyc.get('account_id', 'unknown')}: {kyc.get('entity_type', 'unknown')}, "
-        f"risk={kyc.get('risk_category', 'unknown')}, registered={is_registered(kyc)}"
+        f"risk={kyc.get('risk_category', 'unknown')}, registered={is_registered(kyc)}, "
+        f"pep={bool(kyc.get('pep_flag'))}, sanctions={bool(kyc.get('sanctions_flag'))}"
     )
 
 

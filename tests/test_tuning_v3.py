@@ -269,13 +269,19 @@ def test_c2_reporter_gets_versioned_rules_and_corroboration_facts() -> None:
 # --------------------------------------------------------------------------- pending-evidence disposition guard
 
 
-def _guard(disposition: str, *profiles: dict[str, Any]) -> Any:
+def _guard(disposition: str, *profiles: dict[str, Any], root: str = ROOT, **kwargs: Any) -> Any:
     from src.agent.disposition_guard import apply_pending_evidence_guard
     from src.models import DispositionDecision
 
     registry = {f"KYC-{p['account_id']}": p for p in profiles}
     return apply_pending_evidence_guard(
-        DispositionDecision(disposition), "Model rationale.", ["Invoices"], list(profiles), registry
+        DispositionDecision(disposition),
+        "Model rationale.",
+        ["Invoices"],
+        list(profiles),
+        registry,
+        root_account=root,
+        **kwargs,
     )
 
 
@@ -287,6 +293,26 @@ def test_guard_defers_escalation_and_closure_while_evidence_is_pending() -> None
         assert f"The model recommended {disposition}" in res.rationale
         assert f"KYC refresh pending (KYC-{ROOT})" in res.rationale
         assert res.missing_evidence[0] == "Invoices" and len(res.missing_evidence) == 2
+
+
+def test_guard_forces_escalate_on_sanctions_close() -> None:
+    hit = {"account_id": ROOT, "sanctions_flag": True, "kyc_notes": "Watchlist match."}
+    res = _guard("close_benign", hit)
+    assert res.applied and res.disposition.value == "escalate_str"
+    assert "sanctions watchlist" in res.rationale
+
+
+def test_guard_defers_pep_without_multihop() -> None:
+    pep = {"account_id": ROOT, "pep_flag": True, "kyc_notes": "Politically exposed person."}
+    res = _guard("close_benign", pep)
+    assert res.applied and res.disposition.value == "request_info"
+    assert "PEP" in res.rationale
+
+
+def test_guard_defers_when_root_kyc_never_fetched() -> None:
+    res = _guard("close_benign")
+    assert res.applied and res.disposition.value == "request_info"
+    assert any("Missing KYC profile" in e for e in res.missing_evidence)
 
 
 def test_guard_leaves_other_cases_alone() -> None:

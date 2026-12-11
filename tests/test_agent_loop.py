@@ -292,6 +292,95 @@ async def test_agent_loop_rbac_and_bounds_enforced() -> None:
 
 
 @pytest.mark.asyncio
+async def test_calc_rejects_ungrounded_values_and_accepts_alert_amounts() -> None:
+    rt = AgentToolRuntime(
+        role="c1_single", box=GuardedToolbox("c1_single", get_policy().new_ledger(), "thr-calc-ground"), alert=ALERT
+    )
+    await rt.execute("get_alert_context", {"alert_id": "ALT-2026-0412"})
+    bad = await rt.execute("calc", {"op": "sum", "values": ["123456.78", "1.00"], "label": "forged"})
+    assert bad["status"] == "error" and bad["error_code"] == "CALC_UNGROUNDED"
+    ok = await rt.execute(
+        "calc",
+        {"op": "sum", "values": [str(ALERT.total_amount_inr)], "label": "alert total"},
+    )
+    assert ok.get("status") != "error" and ok.get("result_inr") == str(ALERT.total_amount_inr)
+
+
+@pytest.mark.asyncio
+async def test_flow_conservation_rejects_out_of_bounds_tolerance() -> None:
+    rt = AgentToolRuntime(
+        role="c1_single", box=GuardedToolbox("c1_single", get_policy().new_ledger(), "thr-cons-tol"), alert=ALERT
+    )
+    await rt.execute("get_alert_context", {"alert_id": "ALT-2026-0412"})
+    await rt.execute("find_candidate_fund_flows", {"root_account": "ACC-IND-1042"})
+    assert rt.fund_flow_paths
+    bad = await rt.execute("compute_flow_conservation", {"amount_tolerance": "1"})
+    assert bad["status"] == "error" and bad["error_code"] == "POLICY_BOUNDS_EXCEEDED"
+    ok = await rt.execute("compute_flow_conservation", {"amount_tolerance": "0.10"})
+    assert ok.get("status") != "error", ok
+
+
+@pytest.mark.asyncio
+async def test_find_flows_ignores_model_supplied_transactions_and_keeps_bank_edges() -> None:
+    """Model-supplied edge lists are dropped; only bank-fetched tx ids become citable PATH evidence."""
+    from src.agent.tools import _on_flows
+    from src.models import FundFlowPath
+
+    rt = AgentToolRuntime(
+        role="c1_single", box=GuardedToolbox("c1_single", get_policy().new_ledger(), "thr-bank-edges"), alert=ALERT
+    )
+    await rt.execute("get_alert_context", {"alert_id": "ALT-2026-0412"})
+    bank_ids = {str(t["tx_id"]) for t in rt.transactions if t.get("tx_id")}
+    assert bank_ids
+
+    # Positive: a forged transactions argument is ignored; scan still uses bank-fetched edges.
+    forged = [
+        {
+            "tx_id": "TXN-FORGED-001",
+            "sender": "ACC-IND-1042",
+            "receiver": "ACC-FAKE-1",
+            "amount_inr": "900000.00",
+            "timestamp": "2026-01-01T00:00:00Z",
+        }
+    ]
+    ok = await rt.execute(
+        "find_candidate_fund_flows",
+        {"root_account": "ACC-IND-1042", "transactions": forged},
+    )
+    assert ok.get("status") != "error", ok
+    assert "TXN-FORGED-001" not in {str(t.get("tx_id")) for t in rt.transactions}
+    for path in rt.fund_flow_paths:
+        assert path.edge_tx_ids
+        assert all(tx_id in bank_ids for tx_id in path.edge_tx_ids)
+
+    # Negative: ingest rejects paths whose edges are not in the bank-sourced set.
+    before = set(rt.evidence_registry)
+    fake_path = FundFlowPath(
+        path_id="PATH-FAKE",
+        nodes=["ACC-IND-1042", "ACC-FAKE-1"],
+        edge_tx_ids=["TXN-FORGED-001"],
+        total_outflow_inr="900000.00",
+        total_consolidated_inr="0.00",
+        net_difference_inr="900000.00",
+        retention_pct="100.00",
+        hop_count=1,
+        time_span_days="0.00",
+        amount_leaked_ratio="1.00",
+        is_suspicious=True,
+    ).model_dump(mode="json")
+    _on_flows(rt, {"paths": [fake_path]})
+    assert "PATH-FAKE" not in rt.evidence_registry
+    assert set(rt.evidence_registry) == before
+
+    flows_schema = next(
+        t["function"]["parameters"]
+        for t in build_openai_tools("c1_single")
+        if t["function"]["name"] == "find_candidate_fund_flows"
+    )
+    assert "transactions" not in (flows_schema.get("properties") or {})
+
+
+@pytest.mark.asyncio
 async def test_agent_loop_repair_retry_recovers_from_verifier_rejection() -> None:
     def bad_finish(messages: list[dict[str, Any]], _: Any) -> Any:
         clause_id = _extract_tool_outputs(messages)["search_regulations"][-1]["clauses"][0]["clause_id"]

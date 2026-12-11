@@ -4,6 +4,17 @@ name: auditguard-v3
 # Published ports bind to 127.0.0.1 only (nothing is exposed to the LAN). Containers talk over the compose network.
 # Persistence is SQLite: the API, bank-records and case-actions share one database file on the `auditguard_db` volume
 # (SQLITE_DB_PATH); bank-records opens it read-only and case-actions through the table-scoped writer.
+#
+# Secrets: HMAC_SECRET (approval tokens) is only given to `api` and `mcp-case-actions`. Each MCP server gets its own
+# MCP_SERVICE_TOKEN from a dedicated .env key; the API holds all four client tokens. Seeded UI passwords stay off the
+# MCP and Chainlit containers (Compose `environment` blanks them even when env_file loads .env).
+
+x-blank-app-secrets: &blank-app-secrets
+  HMAC_SECRET: ""
+  API_SECRET_KEY: ""
+  ANALYST_PASSWORD: ""
+  REVIEWER_PASSWORD: ""
+  ADMIN_PASSWORD: ""
 
 services:
   # ---- Vector store for compliance-kb's dense arm (RAG review D7) ----
@@ -28,6 +39,8 @@ services:
       dockerfile: Dockerfile
     command: python scripts/ingest_corpus.py --url http://qdrant:6333
     env_file: .env
+    environment:
+      <<: *blank-app-secrets
     depends_on:
       qdrant:
         condition: service_healthy
@@ -47,8 +60,10 @@ services:
       start_period: 20s
     env_file: .env
     environment:
+      <<: *blank-app-secrets
       RETRIEVAL_VECTOR_STORE: qdrant
       QDRANT_URL: http://qdrant:6333
+      MCP_SERVICE_TOKEN: ${MCP_COMPLIANCE_KB_TOKEN:?set MCP_COMPLIANCE_KB_TOKEN in .env}
     ports:
       - "127.0.0.1:8010:8010"
     depends_on:
@@ -68,6 +83,9 @@ services:
       retries: 12
       start_period: 20s
     env_file: .env
+    environment:
+      <<: *blank-app-secrets
+      MCP_SERVICE_TOKEN: ${MCP_GRAPH_ENGINE_TOKEN:?set MCP_GRAPH_ENGINE_TOKEN in .env}
     ports:
       - "127.0.0.1:8011:8011"
     restart: unless-stopped
@@ -85,7 +103,9 @@ services:
       start_period: 20s
     env_file: .env
     environment:
+      <<: *blank-app-secrets
       SQLITE_DB_PATH: /app/var/auditguard.db
+      MCP_SERVICE_TOKEN: ${MCP_BANK_RECORDS_TOKEN:?set MCP_BANK_RECORDS_TOKEN in .env}
     volumes:
       - auditguard_db:/app/var
     ports:
@@ -105,7 +125,13 @@ services:
       start_period: 20s
     env_file: .env
     environment:
+      # Approval HMAC stays here (with the API); UI passwords do not.
+      API_SECRET_KEY: ""
+      ANALYST_PASSWORD: ""
+      REVIEWER_PASSWORD: ""
+      ADMIN_PASSWORD: ""
       SQLITE_DB_PATH: /app/var/auditguard.db
+      MCP_SERVICE_TOKEN: ${MCP_CASE_ACTIONS_TOKEN:?set MCP_CASE_ACTIONS_TOKEN in .env}
     volumes:
       - auditguard_db:/app/var
     ports:
@@ -132,6 +158,10 @@ services:
       MCP_GRAPH_ENGINE_HOST: mcp-graph-engine
       MCP_BANK_RECORDS_HOST: mcp-bank-records
       MCP_CASE_ACTIONS_HOST: mcp-case-actions
+      MCP_COMPLIANCE_KB_TOKEN: ${MCP_COMPLIANCE_KB_TOKEN:?set MCP_COMPLIANCE_KB_TOKEN in .env}
+      MCP_GRAPH_ENGINE_TOKEN: ${MCP_GRAPH_ENGINE_TOKEN:?set MCP_GRAPH_ENGINE_TOKEN in .env}
+      MCP_BANK_RECORDS_TOKEN: ${MCP_BANK_RECORDS_TOKEN:?set MCP_BANK_RECORDS_TOKEN in .env}
+      MCP_CASE_ACTIONS_TOKEN: ${MCP_CASE_ACTIONS_TOKEN:?set MCP_CASE_ACTIONS_TOKEN in .env}
       LOKI_URL: http://loki:3100
       # Traces go to langfuse-web when TRACING_EXPORTER=otlp in .env and docker-compose.tracing.yml is up (area 10)
       TRACING_OTLP_ENDPOINT: ${TRACING_OTLP_ENDPOINT:-http://langfuse-web:3000/api/public/otel/v1/traces}
@@ -163,6 +193,7 @@ services:
       start_period: 20s
     env_file: .env
     environment:
+      <<: *blank-app-secrets
       API_BASE_URL: http://api:8000
     ports:
       - "127.0.0.1:8001:8001"
